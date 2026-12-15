@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#e9e9e9" />
+    <meta
+      name="description"
+      content="Set your words in Draft and watch a pen plotter draw the typeface one stroke at a time."
+    />
+    <title>Draft Single Line</title>
+    <link rel="icon" type="image/svg+xml" href="./mark.svg" />
+    <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
+    <link rel="preload" href="./plotter.glb" as="fetch" crossorigin />
+    <script type="module" crossorigin src="./assets/index-DcWyATyI.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bowx4ljx.css">
+  </head>
+  <body>
+    <main>
+      <h1 class="sr">Draft Single Line</h1>
+      <section id="stage" aria-label="Pen plotter">
+        <canvas
+          id="machine"
+          tabindex="0"
+          aria-label="3D pen plotter. Drag to turn, pinch or scroll to zoom, double click to reset."
+        ></canvas>
+        <div id="fallback" hidden>
+          <img src="./plotter-blank.webp" alt="Pen plotter" />
+          <div id="ink"></div>
+        </div>
+      </section>
+      <div id="entry">
+        <div class="field">
+          <label for="words" title="Edit text">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M12 4v16m-4 0h8" /></svg>
+          </label>
+          <input
+            id="words"
+            value="Draft Single Line"
+            placeholder="Type here"
+            aria-label="Text to draw"
+            maxlength="96"
+            spellcheck="false"
+            autocorrect="off"
+            autocomplete="off"
+            enterkeyhint="go"
+            aria-describedby="hint"
+          />
+          <button id="empty" aria-label="Clear text" title="Clear text" type="button" tabindex="-1">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
+          </button>
+        </div>
+        <p id="hint" role="status"></p>
+      </div>
+      <div id="dock" aria-label="Drawing controls" role="group">
+        <div id="stylus" class="unit">
+          <button type="button" id="pen" aria-controls="pens" aria-expanded="false">
+            <span id="tool"></span><span id="pen-name">Fineliner</span>
+            <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 10.5 5-5 5 5" /></svg>
+          </button>
+          <div id="pens" role="group" aria-label="Choose a pen" aria-hidden="true" inert></div>
+        </div>
+        <div id="palette" class="unit" role="group" aria-label="Ink colour"></div>
+        <div id="actions" class="unit">
+          <button type="button" id="clear" title="Clear paper">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M5.5 19.5 2.8 16.8a1.7 1.7 0 0 1 0-2.4L13.5 3.7a1.7 1.7 0 0 1 2.4 0l5.2 5.2a1.7 1.7 0 0 1 0 2.4l-8.2 8.2zm2-9.5 7.6 7.6m-2.2 1.9H22"
+              />
+            </svg>
+            Clear
+          </button>
+          <button type="button" id="draw">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path class="play" d="M5 3.8Q5 2 6.6 3L17 9q1.6 1 0 2L6.6 17Q5 18 5 16.2Z" />
+              <path class="pause" d="M5 3h3.5v14H5zM12 3h3.5v14H12z" />
+            </svg>
+            <span>Draw</span>
+          </button>
+        </div>
+      </div>
+      <div class="sr" role="status" id="status"></div>
+      <noscript>Enable JavaScript to run the pen plotter.</noscript>
+    </main>
+  </body>
+</html>
