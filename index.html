@@ -12,8 +12,8 @@
     <link rel="icon" type="image/svg+xml" href="./mark.svg" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
     <link rel="preload" href="./plotter.glb" as="fetch" crossorigin />
-    <script type="module" crossorigin src="./assets/index-DcWyATyI.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-Bowx4ljx.css">
+    <script type="module" crossorigin src="./assets/index-Bxkx2kYD.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-TmKXKVC9.css">
   </head>
   <body>
     <main>
@@ -28,16 +28,26 @@
           <img src="./plotter-blank.webp" alt="Pen plotter" />
           <div id="ink"></div>
         </div>
+        <div
+          id="speed"
+          role="slider"
+          aria-label="Drawing speed"
+          tabindex="0"
+          aria-valuemin="0.25"
+          aria-valuemax="4"
+          aria-valuenow="1"
+          aria-valuetext="1×"
+          data-readout="Speed 1×"
+          hidden
+        ></div>
       </section>
       <div id="entry">
         <div class="field">
-          <label for="words" title="Edit text">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M12 4v16m-4 0h8" /></svg>
-          </label>
+          <label for="words" aria-hidden="true">Aa</label>
           <input
             id="words"
             value="Draft Single Line"
-            placeholder="Type here"
+            placeholder="Type something…"
             aria-label="Text to draw"
             maxlength="96"
             spellcheck="false"
@@ -46,8 +56,38 @@
             enterkeyhint="go"
             aria-describedby="hint"
           />
-          <button id="empty" aria-label="Clear text" title="Clear text" type="button" tabindex="-1">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg>
+          <button id="empty" aria-label="Clear text" title="Clear text" type="button">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="10" fill="currentColor" stroke="none" />
+              <path d="m6.8 6.8 6.4 6.4M13.2 6.8l-6.4 6.4" stroke="white" />
+            </svg>
+          </button>
+        </div>
+        <button
+          id="origin"
+          type="button"
+          aria-label="Set drawing origin"
+          aria-expanded="false"
+          aria-controls="placement"
+          title="Position and size"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="7.5" />
+            <path d="M12 1v6m0 10v6M1 12h6m10 0h6" />
+            <circle cx="12" cy="12" r="1.5" stroke="none" fill="currentColor" />
+          </svg>
+        </button>
+        <div id="placement" role="group" aria-label="Position and size" hidden>
+          <button id="smaller" type="button" aria-label="Smaller" title="Smaller">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+          </button>
+          <button id="size" type="button" title="Fit to paper" aria-label="Fit to paper">100%</button>
+          <button id="larger" type="button" aria-label="Larger" title="Larger">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+          </button>
+          <button id="centre" type="button">Centre</button>
+          <button id="apply" type="button" aria-label="Apply position" title="Apply position">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>
           </button>
         </div>
         <p id="hint" role="status"></p>
