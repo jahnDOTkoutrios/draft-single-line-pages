@@ -9,11 +9,11 @@
       content="Set your words in Draft and watch a pen plotter draw the typeface one stroke at a time."
     />
     <title>Draft Single Line</title>
-    <link rel="icon" type="image/svg+xml" href="./mark.svg" />
+    <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
     <link rel="preload" href="./plotter.glb" as="fetch" crossorigin />
-    <script type="module" crossorigin src="./assets/index-Bxkx2kYD.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-TmKXKVC9.css">
+    <script type="module" crossorigin src="./assets/index-CLavXNGw.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-D9m4vcPP.css">
   </head>
   <body>
     <main>
@@ -55,6 +55,8 @@
             autocomplete="off"
             enterkeyhint="go"
             aria-describedby="hint"
+            aria-keyshortcuts="Alt+ArrowDown"
+            aria-controls="placement"
           />
           <button id="empty" aria-label="Clear text" title="Clear text" type="button">
             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -63,20 +65,6 @@
             </svg>
           </button>
         </div>
-        <button
-          id="origin"
-          type="button"
-          aria-label="Set drawing origin"
-          aria-expanded="false"
-          aria-controls="placement"
-          title="Position and size"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="12" cy="12" r="7.5" />
-            <path d="M12 1v6m0 10v6M1 12h6m10 0h6" />
-            <circle cx="12" cy="12" r="1.5" stroke="none" fill="currentColor" />
-          </svg>
-        </button>
         <div id="placement" role="group" aria-label="Position and size" hidden>
           <button id="smaller" type="button" aria-label="Smaller" title="Smaller">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
