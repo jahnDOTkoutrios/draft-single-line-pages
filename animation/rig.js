@@ -1,0 +1,647 @@
+import * as THREE from './vendor.js'
+import { resizeBed, fasciaImage, rulerImage } from './resize.js'
+
+const qualityLevels = {
+  draft: { sides: 40, bevel: 0, shadow: 1024, environment: 256, anisotropy: 2 },
+  high: { sides: 80, bevel: 3, shadow: 2048, environment: 512, anisotropy: 8 },
+  ultra: { sides: 144, bevel: 6, shadow: 4096, environment: 1024, anisotropy: 16 },
+}
+
+// Keep the original three softboxes and add a pair of tall reflection cards
+// so the polished nib picks up a continuous highlight along its curved edge.
+function studioMap(size) {
+  const height = size / 2
+  const pixels = new Uint16Array(size * height * 4)
+  const ray = new THREE.Vector3()
+  function softbox(x, y, z, width, height, energy) {
+    const normal = new THREE.Vector3(x, y, z).normalize()
+    const right = new THREE.Vector3(z, 0, -x).normalize()
+    const up = normal.clone().cross(right)
+    return () => {
+      const front = ray.dot(normal)
+      if (front < 0.1) return 0
+      const edge = Math.max(
+        Math.abs(ray.dot(right)) / (front * width),
+        Math.abs(ray.dot(up)) / (front * height),
+      )
+      return energy * (1 - THREE.MathUtils.smoothstep(edge, 0.86, 1))
+    }
+  }
+  const key = softbox(-8, 12, 7, 0.63, 0.46, 4.7)
+  const rim = softbox(4, 10, -8, 0.77, 0.23, 5.6)
+  const fill = softbox(7, 3, 4, 0.13, 0.6, 3.8)
+  const leftStrip = softbox(-5, 1, 2, 0.13, 0.98, 3.9)
+  const rightStrip = softbox(4, 1, -3, 0.08, 0.8, 2.5)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < size; x++) {
+      const lon = ((x + 0.5) / size - 0.5) * Math.PI * 2
+      const lat = ((y + 0.5) / height - 0.5) * Math.PI
+      ray.set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon))
+      const base = 0.085 + 0.84 * THREE.MathUtils.smoothstep(-ray.y, 0.04, 0.47) + 0.16 * Math.max(0, ray.y)
+      const warm = key() + leftStrip()
+      const cool = rim() + fill() + rightStrip()
+      const offset = 4 * (x + y * size)
+      pixels[offset] = THREE.DataUtils.toHalfFloat(base + warm + 0.94 * cool)
+      pixels[offset + 1] = THREE.DataUtils.toHalfFloat(base + 0.976 * warm + 0.975 * cool)
+      pixels[offset + 2] = THREE.DataUtils.toHalfFloat(base + 0.94 * warm + cool)
+      pixels[offset + 3] = THREE.DataUtils.toHalfFloat(1)
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, size, height, THREE.RGBAFormat, THREE.HalfFloatType)
+  texture.mapping = THREE.EquirectangularReflectionMapping
+  texture.magFilter = texture.minFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+function lighting(scene, renderer) {
+  const hdr = renderer.extensions.has('EXT_color_buffer_float')
+  renderer.toneMapping = THREE.NeutralToneMapping
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  // The key light is fixed. A camera move alone never changes its shadow.
+  renderer.shadowMap.autoUpdate = false
+  const mobile = matchMedia('(pointer:coarse)').matches
+  scene.environmentIntensity = 0.36
+  const key = new THREE.DirectionalLight(16776699, hdr ? 2.16 : 2.55)
+  key.position.set(-7, 12, 6)
+  key.castShadow = true
+  Object.assign(key.shadow.camera, { near: 7, far: 23 })
+  const rim = new THREE.DirectionalLight(0xffffff, hdr ? 1.26 : 1.55)
+  rim.position.set(4.4, 10, -8.2)
+  const fill = new THREE.DirectionalLight(16448767, hdr ? 0.54 : 0.72)
+  fill.position.set(6.6, 6.6, 5.7)
+  const sky = new THREE.HemisphereLight(hdr ? 5395544 : 9606295, hdr ? 10328725 : 14144980, Math.PI)
+  scene.add(key, rim, fill, sky)
+  return function setLighting(width, depth, quality, quick) {
+    const mapWidth = Math.min(quality.environment, mobile ? 512 : 1024)
+    if (hdr && scene.environment?.image.width !== mapWidth) {
+      scene.environment?.dispose()
+      scene.environment = studioMap(mapWidth)
+    }
+    const shadow = key.shadow
+    const limit = mobile ? 2048 : 4096
+    const resolution = Math.min(quality.shadow, renderer.capabilities.maxTextureSize, quick ? 1024 : limit)
+    if (shadow.mapSize.x !== resolution) {
+      shadow.dispose()
+      shadow.map = null
+      shadow.mapSize.setScalar(resolution)
+    }
+    const radius = Math.hypot(width / 2, depth / 2, 1.9)
+    const texel = (2 * radius) / resolution
+    shadow.radius = THREE.MathUtils.clamp(0.008 / texel, 1.5, 4)
+    shadow.intensity = 0.77
+    shadow.normalBias = 0.78 * texel
+    shadow.bias = (-0.4 * texel) / (shadow.camera.far - shadow.camera.near)
+    Object.assign(shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius })
+    shadow.camera.updateProjectionMatrix()
+    renderer.shadowMap.needsUpdate = true
+  }
+}
+
+function printedSurface(image, anisotropy = 4) {
+  const texture = new THREE.CanvasTexture(image)
+  texture.flipY = false
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = anisotropy
+  return texture
+}
+
+// A changing canvas needs a fresh GPU allocation when its dimensions change.
+// During playback use bilinear sampling to avoid rebuilding an entire mip chain
+// on every pen move. Paused and exported frames use the full texture settings.
+function canvasSurface(material, anisotropy, flipY = false) {
+  let texture, width, height, preview, version
+  return (canvas, quick, changed) => {
+    if (texture?.image !== canvas || width !== canvas.width || height !== canvas.height || preview !== quick) {
+      texture?.dispose()
+      width = canvas.width
+      height = canvas.height
+      preview = quick
+      texture = printedSurface(canvas, quick ? 1 : anisotropy)
+      texture.flipY = flipY
+      if (quick) {
+        texture.generateMipmaps = false
+        texture.minFilter = THREE.LinearFilter
+      }
+      material.map = texture
+    } else if (changed && (canvas.version === undefined || canvas.version !== version)) {
+      texture.needsUpdate = true
+    }
+    version = canvas.version
+  }
+}
+
+// Each side has 19 identical, translated slats. Submit each bank as a single
+// mesh in both the beauty and shadow passes, preserving the original bevels.
+function batchVents(model) {
+  const vents = model.children.filter((piece) => piece.name.startsWith('Louvre'))
+  for (const sign of [-1, 1]) {
+    const pieces = vents.filter((piece) => Math.sign(piece.position.x) === sign)
+    if (pieces.length < 2) continue
+    const first = pieces[0]
+    const geometry = first.geometry.clone()
+    const { position, normal } = geometry.attributes
+    const count = position.count
+    const positions = new Float32Array(count * 3 * pieces.length)
+    const normals = new Float32Array(positions.length)
+    const indices = []
+    for (const [i, piece] of pieces.entries()) {
+      const offset = i * count
+      positions.set(position.array, offset * 3)
+      normals.set(normal.array, offset * 3)
+      const dz = piece.position.z - first.position.z
+      for (let j = 0; j < count; j++) positions[(offset + j) * 3 + 2] += dz
+      for (const index of geometry.index.array) indices.push(index + offset)
+      if (piece !== first) model.remove(piece)
+    }
+    geometry.setAttribute('position', new position.constructor(positions, 3))
+    geometry.setAttribute('normal', new normal.constructor(normals, 3))
+    geometry.setIndex(indices)
+    geometry.computeBoundingBox()
+    geometry.computeBoundingSphere()
+    first.geometry = geometry
+  }
+}
+
+// Keep the falloff at the four edges of the baked contact shadow constant.
+// The outer cells retain their original sizes, and the centre follows the bed.
+function fitShadow(shadow, width, depth) {
+  const geometry = shadow.geometry
+  const { position, uv } = geometry.attributes
+  for (let i = 0; i < position.count; i++) {
+    const x = ((i % 4) - 1.5) * 2.1
+    const z = (1.5 - Math.floor(i / 4)) * 1.5
+    uv.setXY(i, 0.5 + x / 12, 0.5 + z / 12)
+    position.setXY(i, x + (Math.sign(x) * (width - 4.2)) / 2, z + (Math.sign(z) * (depth - 3)) / 2)
+  }
+  position.needsUpdate = true
+  geometry.computeBoundingSphere()
+}
+
+// Revolve a top-to-bottom profile, reusing Three's indexed cylinder grid
+// and caps. The supplied normal angles keep the highlights smooth at seams.
+function turnedPart(profile, sides) {
+  const [top, maxY] = profile[0]
+  const [bottom, minY] = profile.at(-1)
+  const geometry = new THREE.CylinderGeometry(top, bottom, maxY - minY, sides, profile.length - 1)
+  const { position, normal } = geometry.attributes
+  for (let i = 0; i < profile.length; i++) {
+    const [radius, y, angle] = profile[i]
+    for (let j = 0; j <= sides; j++) {
+      const index = i * (sides + 1) + j
+      const theta = (j * 2 * Math.PI) / sides
+      const x = Math.sin(theta)
+      const z = Math.cos(theta)
+      position.setXYZ(index, radius * x, y - (maxY + minY) / 2, radius * z)
+      normal.setXYZ(index, x * Math.cos(angle), Math.sin(angle), z * Math.cos(angle))
+    }
+  }
+  geometry.translate(0, (maxY + minY) / 2, 0)
+  geometry.computeBoundingBox()
+  geometry.computeBoundingSphere()
+  geometry.userData.refined = true
+  return geometry
+}
+
+function roundedCylinder(top, bottom, height, sides, segments, bevel) {
+  if (!segments || sides === 6) return new THREE.CylinderGeometry(top, bottom, height, sides)
+  const slope = (top - bottom) / height
+  const wall = -Math.atan(slope)
+  const fillet = Math.min(bevel, height * 0.22, Math.min(top, bottom) * 0.35)
+  const profile = []
+  for (const end of [1, -1]) {
+    const centreY = end * (height / 2 - fillet)
+    const centreR = (top + bottom) / 2 + slope * centreY - fillet * Math.hypot(1, slope)
+    const start = end === 1 ? Math.PI / 2 : wall
+    const finish = end === 1 ? wall : -Math.PI / 2
+    for (let step = 0; step <= segments; step++) {
+      const angle = start + ((finish - start) * step) / segments
+      profile.push([centreR + fillet * Math.cos(angle), centreY + fillet * Math.sin(angle), angle])
+    }
+  }
+  return turnedPart(profile, sides)
+}
+
+// Radius, height and normal angle measured along the GLB fineliner tip.
+// The contact point stays at local Y = 0 for all quality levels.
+const nibProfile = [
+  [0.04599, 0.132, 1.57],
+  [0.04654, 0.13172, 0.82],
+  [0.04664, 0.13159, 0.15],
+  [0.04657, 0.13104, -0.29],
+  [0.02315, 0.05296, -0.29],
+  [0.02293, 0.05229, -0.47],
+  [0.02226, 0.05131, -0.85],
+  [0.00874, 0.03869, -0.85],
+  [0.00812, 0.03791, -0.55],
+  [0.0078, 0.037, -0.1],
+  [0.00407, 0.001, -0.1],
+  [0.00369, 0.00029, -0.78],
+  [0.00299, 0, -1.57],
+]
+
+function smoothHardware(part, detail) {
+  if (!detail.bevel) return
+  const original = part.geometry
+  if (part.name === 'Steel_nib') {
+    part.geometry = turnedPart(nibProfile, detail.sides)
+  } else if (
+    detail.full &&
+    /^(Barrel|Ferrule|Pen_band|Finial|Insert|Collet|Finger_grip|Clamp_screw|X_guide|Y_guide|Feed_dial|Dial_base)/.test(
+      part.name,
+    )
+  ) {
+    // Measure the edge roll from the original mesh after bed resizing.
+    const { max, min } = original.boundingBox
+    const { position } = original.attributes
+    let rim = 0
+    for (let i = 0; i < position.count; i++) {
+      if (Math.abs(position.getY(i) - max.y) < 0.000001) {
+        rim = Math.max(rim, Math.hypot(position.getX(i), position.getZ(i)))
+      }
+    }
+    const bevel = max.x - rim
+    if (bevel > 0) {
+      part.geometry = roundedCylinder(max.x, max.x, max.y - min.y, detail.sides, detail.bevel, bevel)
+    }
+  }
+  if (part.geometry !== original && original.userData.resized) original.dispose()
+}
+
+// Dimensions match the four interchangeable tools in Draft Single Line.
+function addPens(group, tools, tinted, detail) {
+  const black = 2105638,
+    silver = 11975359
+  function mount(name, geometry, material, y) {
+    const piece = new THREE.Mesh(geometry, material)
+    piece.position.y = y
+    piece.visible = false
+    piece.castShadow = piece.receiveShadow = true
+    tools[name].push(piece)
+    group.add(piece)
+    return piece
+  }
+  function section(name, from, to, bottom, top, paint, sides = 40, metalness = 0.12) {
+    const tip = from === 0
+    const refine = detail.bevel && (detail.full || from < 0.15)
+    const radial = refine && sides > 6 ? detail.sides : sides
+    const bevel = tip ? 0.0035 : 0.0016
+    const surface = new THREE.MeshStandardMaterial({
+      color: paint ?? 0xffffff,
+      metalness,
+      roughness: tip ? 0.78 : metalness > 0.6 ? 0.25 : 0.39,
+      flatShading: sides <= 8,
+    })
+    const part = mount(
+      name,
+      roundedCylinder(top, bottom, to - from, radial, refine ? detail.bevel : 0, bevel),
+      surface,
+      (from + to) / 2,
+    )
+    if (paint === null) tinted.push(part)
+  }
+  function blade(name, profile, color) {
+    const bevel = detail.bevel ? 0.00085 : 0
+    const geometry = new THREE.ExtrudeGeometry(profile, {
+      depth: 0.009 - bevel * 2,
+      bevelEnabled: bevel > 0,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelSegments: detail.bevel,
+      curveSegments: 6,
+    })
+    geometry.translate(0, -0.135 + bevel, -0.0045 + bevel)
+    return mount(
+      name,
+      geometry,
+      new THREE.MeshStandardMaterial({ color, metalness: 0.76, roughness: 0.235 }),
+      0.135,
+    )
+  }
+  const shape = new THREE.Shape()
+  ;(shape.moveTo(-0.018, 0).lineTo(0.018, 0).lineTo(0.042, 0.075),
+    shape.lineTo(0.042, 0.14).lineTo(-0.042, 0.14).lineTo(-0.042, 0.075).closePath(),
+    (blade('Broad nib', shape, silver).rotation.y = Math.PI / 4),
+    section('Broad nib', 0.135, 0.176, 0.048, 0.061, silver, 40, 0.76),
+    section('Broad nib', 0.176, 0.49, 0.061, 0.065, black),
+    section('Broad nib', 0.49, 0.85, 0.069, 0.069, silver, 40, 0.76),
+    section('Broad nib', 0.85, 0.872, 0.069, 0.069, black),
+    section('Broad nib', 0.872, 1.09, 0.069, 0.069, null),
+    section('Broad nib', 1.09, 1.112, 0.069, 0.061, silver, 40, 0.76),
+    section('Marker', 0, 0.055, 0.017, 0.024, null),
+    section('Marker', 0.055, 0.15, 0.041, 0.077, black),
+    section('Marker', 0.15, 0.48, 0.077, 0.077, black),
+    section('Marker', 0.48, 0.91, 0.086, 0.086, 16118503),
+    section('Marker', 0.54, 0.56, 0.087, 0.087, null),
+    section('Marker', 0.91, 0.94, 0.085, 0.081, black),
+    section('Marker', 0.94, 1.08, 0.081, 0.081, null),
+    section('Marker', 1.08, 1.095, 0.081, 0.067, null),
+    section('Jumbo', 0, 0.018, 0.05, 0.0635, null),
+    section('Jumbo', 0.018, 0.078, 0.0635, 0.0635, null),
+    section('Jumbo', 0.078, 0.109, 0.067, 0.08, black),
+    section('Jumbo', 0.109, 0.49, 0.08, 0.08, black),
+    section('Jumbo', 0.49, 0.57, 0.08, 0.126, black),
+    section('Jumbo', 0.57, 0.69, 0.126, 0.126, black),
+    section('Jumbo', 0.69, 0.89, 0.126, 0.126, 16184039),
+    section('Jumbo', 0.89, 0.95, 0.126, 0.126, black),
+    section('Jumbo', 0.95, 0.97, 0.126, 0.129, null),
+    section('Jumbo', 0.97, 1.15, 0.129, 0.129, null),
+    section('Jumbo', 1.15, 1.17, 0.129, 0.112, null),
+    section('Jumbo', 1.17, 1.172, 0.078, 0.078, black),
+    section('Pencil', 0, 0.047, 0.005, 0.015, null, 12),
+    section('Pencil', 0.047, 0.17, 0.015, 0.057, 15517331, 12),
+    section('Pencil', 0.17, 1.12, 0.057, 0.057, null, 6),
+    section('Pencil', 1.12, 1.197, 0.056, 0.056, silver, 32, 0.78))
+  for (let y = 0; y < 3; y++)
+    section('Pencil', 1.125 + y * 0.012, 1.129 + y * 0.012, 0.057, 0.057, 8947849, 32, 0.68)
+  section('Pencil', 1.197, 1.257, 0.052, 0.052, 15833225)
+}
+
+// The paper and the close-up patch share world-space lighting. The small
+// contact shadow follows the actual pen lift even below one shadow texel.
+function makePaperDetail(model, sheet, bed, quality) {
+  const nib = { value: new THREE.Vector3() }
+  const halfPaper = { value: [bed.width / 2, bed.depth / 2] }
+  function shade(shader) {
+    shader.uniforms.nib = nib
+    shader.uniforms.halfPaper = halfPaper
+    shader.vertexShader =
+      'varying vec2 paperPoint;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+       paperPoint = (modelMatrix * vec4(position, 1.0)).xz;`,
+      )
+    shader.fragmentShader =
+      `
+      varying vec2 paperPoint;
+      uniform vec3 nib;
+      uniform vec2 halfPaper;
+    ` +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+       if (any(greaterThan(abs(paperPoint), halfPaper))) discard;
+       vec2 delta = paperPoint - nib.xz;
+       float lift = clamp(nib.y, 0.0, 0.4);
+       float radius = 0.034 + 0.60 * lift;
+       vec2 foot = (delta - lift * vec2(0.45, -0.35)) / radius;
+       float contact = exp(-dot(foot, foot)) * (0.50 / (1.0 + 31.0 * lift));
+       vec2 head = (delta + vec2(0.0, 0.10)) / vec2(0.19, 0.23);
+       float occlusion = 0.105 * exp(-dot(head, head));
+       float rail = (delta.y + 0.33) / 0.23;
+       diffuseColor.rgb *= 1.0 - contact - occlusion - 0.045 * exp(-rail * rail);`,
+      )
+  }
+  const patch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sheet.material.clone())
+  sheet.material.onBeforeCompile = shade
+  patch.material.onBeforeCompile = shade
+  patch.material.map = null
+  patch.rotation.x = -Math.PI / 2
+  patch.receiveShadow = true
+  patch.visible = false
+  model.add(patch)
+  // PlaneGeometry's top vertices use V=1, unlike the Blender sheet.
+  const updatePatch = canvasSurface(patch.material, quality.anisotropy, true)
+  return function update(point, detail, quick) {
+    nib.value.set(point.x, point.h, point.z)
+    patch.visible = !!detail
+    if (!detail) return
+    updatePatch(detail.canvas, quick, true)
+    patch.position.set(detail.x, 0.32615, detail.z)
+    patch.scale.set(detail.size, detail.size, 1)
+  }
+}
+
+function parts(model, paper, environment, bed, detail) {
+  const origin = model.getObjectByName('Steel_nib').position.clone()
+  const tools = { Fineliner: [], Marker: [], Jumbo: [], 'Broad nib': [], Pencil: [] }
+  const moving = []
+  const group = new THREE.Group()
+  group.position.copy(origin)
+  model.traverse((part) => {
+    if (!part.isMesh) return
+    part.castShadow = part.receiveShadow = true
+    const name = part.name
+    smoothHardware(part, detail)
+    if (name === 'Steel_nib') part.material.roughness = 0.22
+    if (detail.full && !environment && !part.material.map && part.material.metalness > 0.48) {
+      part.material.emissive.copy(part.material.color).multiplyScalar(0.1)
+      part.material.metalness = 0.42
+    }
+    if (/^(Steel_nib|Barrel|Ferrule|Pen_band|Finial|Insert)/.test(name)) {
+      tools.Fineliner.push(part)
+    }
+    const head = /^(Slider|Carriage|Bracket|Pen_yoke|Collet|Clamp|Finger|Bolt00[89]|Hex00[89])/.test(name)
+    if (
+      head ||
+      /^(Linear_bearing|Gantry|End_cap|Belt_cover|Crossbar|T_slot|X_|Bolt00[4-7]|Hex00[4-7])/.test(name)
+    ) {
+      moving.push({ part, head, start: part.position.clone() })
+    }
+  })
+  model.add(group)
+  for (const piece of tools.Fineliner) {
+    group.add(piece)
+    piece.position.sub(origin)
+  }
+  const tinted = tools.Fineliner.filter((piece) => /Barrel|Finial/.test(piece.name))
+  addPens(group, tools, tinted, detail)
+  const sheet = model.getObjectByName('A4_2')
+  const updateSheet = canvasSurface(sheet.material, detail.anisotropy)
+  const updatePaper = detail.full ? makePaperDetail(model, sheet, bed, detail) : null
+  const dial = model.getObjectByName('Feed_dial')
+  dial.attach(model.getObjectByName('Index'))
+  let tool, color, speed
+  const smallParts = model.children.filter((piece) => /^(Hex|Bolt|Louvre|Indicator|Pin)/.test(piece.name))
+  return {
+    setPreview(quick) {
+      for (const piece of smallParts) piece.castShadow = !quick
+    },
+    ink(point, patch, quick, changed) {
+      updateSheet(paper, quick, changed)
+      updatePaper?.(point, patch, quick)
+    },
+    pose(pen, position) {
+      const toolChanged = tool !== pen.tool
+      if (toolChanged) {
+        tool = group.userData.tool = pen.tool
+        for (const [name, components] of Object.entries(tools)) {
+          for (const piece of components) piece.visible = tool === name
+        }
+      }
+      if (color !== pen.color) {
+        color = pen.color
+        for (const piece of tinted) piece.material.color.set(color)
+      }
+      const dialChanged = speed !== pen.speed
+      if (dialChanged) {
+        speed = pen.speed
+        dial.rotation.y = -Math.min(2, Math.max(-2, Math.log2(speed))) * 0.95
+      }
+      const y = origin.y + position.h
+      if (group.position.x === position.x && group.position.z === position.z) {
+        const lifted = group.position.y !== y
+        group.position.y = y
+        return lifted || toolChanged || dialChanged
+      }
+      group.position.set(position.x, y, position.z)
+      for (const { part, head, start } of moving) {
+        part.position.set(
+          start.x + (head ? position.x - origin.x : 0),
+          start.y,
+          start.z + position.z - origin.z,
+        )
+      }
+      return true
+    },
+  }
+}
+
+export const cameras = {
+  Studio: [19, 43, 100],
+  Overhead: [0, 90, 100],
+  'Follow pen': [-20, 48, 100],
+  'Pen mount': [18, 23, 100],
+  'Low angle': [-24, 22, 100],
+}
+
+export async function makeRig(canvas, paper) {
+  const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
+  const renderer = context
+    ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
+    : (await import('./software.js')).softwareRenderer(canvas, paper)
+  if (context) renderer.setClearColor(0xe9e9e9, 1)
+  const scene = new THREE.Scene()
+  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
+  const mount = new THREE.PerspectiveCamera(42, 1, 0.005, 60)
+  const [gltf, shadowMap] = await Promise.all([
+    new THREE.GLTFLoader().loadAsync('../plotter.glb'),
+    new THREE.TextureLoader().loadAsync('../shadow.png'),
+  ])
+  const setLighting = context ? lighting(scene, renderer) : null
+  if (context) batchVents(gltf.scene)
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(6.3, 4.5, 3, 3),
+    new THREE.MeshBasicMaterial({
+      map: shadowMap,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      color: 2169881,
+    }),
+  )
+  shadow.rotation.x = -Math.PI / 2
+  shadow.position.y = -0.002
+  scene.add(shadow)
+  let bed, model, rig, camera, aspect
+  let currentQuality = 'high'
+  let preview = false
+  function setBed(next, quality = 'high') {
+    if (model) {
+      scene.remove(model)
+      model.traverse((part) => {
+        if (!part.isMesh) return
+        if (!part.name || part.geometry.userData.resized || part.geometry.userData.refined) {
+          part.geometry.dispose()
+        }
+        if (part.material.map?.isCanvasTexture) part.material.map.dispose()
+        part.material.dispose()
+      })
+    }
+    bed = next
+    currentQuality = quality
+    const detail = { ...qualityLevels[quality], full: !!context }
+    if (!context) {
+      // Spend the software renderer's triangle budget on the nib, where it
+      // matters at macro distances. Leave the chassis at its original density.
+      detail.sides = Math.min(detail.sides, quality === 'ultra' ? 64 : 48)
+      detail.bevel = Math.min(detail.bevel, quality === 'ultra' ? 2 : 1)
+    }
+    model = gltf.scene.clone(true)
+    model.traverse((part) => {
+      if (part.isMesh) part.material = part.material.clone()
+    })
+    resizeBed(model, bed.width, bed.depth)
+    const width = bed.width + 1.23
+    const depth = bed.depth + 0.9
+    const fascia = model.getObjectByName('Folded_aluminium_2').material
+    if (fascia.map && bed.width !== 2.97) {
+      fascia.map = printedSurface(fasciaImage(fascia.map.image, bed.width), detail.anisotropy)
+    }
+    model.getObjectByName('Rule_2').material.map = printedSurface(rulerImage(bed.width), detail.anisotropy)
+    fitShadow(shadow, width, depth)
+    setLighting?.(width, depth, detail, preview)
+    rig = parts(model, paper, scene.environment, bed, detail)
+    if (preview) rig.setPreview(true)
+    scene.add(model)
+  }
+  function resize(w, h, quick = false) {
+    aspect = w / h
+    if (context) {
+      if (preview !== quick) {
+        preview = quick
+        if (rig) {
+          rig.setPreview(preview)
+          setLighting(bed.width + 1.23, bed.depth + 0.9, qualityLevels[currentQuality], preview)
+        }
+      }
+      if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false)
+    } else renderer.setSize(w, h, quick, currentQuality)
+  }
+  function render(shot, point, focus, paint = true, detail = null) {
+    const moved = rig.pose(shot, point)
+    if (context && moved) renderer.shadowMap.needsUpdate = true
+    rig.ink(point, detail, preview, paint)
+    const yaw = (shot.yaw * Math.PI) / 180
+    const tilt = (shot.tilt * Math.PI) / 180
+    const scale = shot.zoom / 100
+    const follow = shot.camera === 'Follow pen'
+    const attached = shot.camera === 'Pen mount'
+    camera = attached ? mount : ortho
+    camera.rotation.set(-tilt, yaw, 0, 'YXZ')
+    let distance = 12
+    if (attached) {
+      mount.aspect = aspect
+      mount.fov =
+        (2 * Math.atan(Math.tan((Math.PI * 42) / 360) / Math.min(1, aspect) / scale) * 180) / Math.PI
+      distance = 0.57
+      camera.position.set(point.x, 0.361 + point.h, point.z)
+    } else {
+      const width = bed.width + 1.23,
+        depth = bed.depth + 0.9
+      const x = Math.abs(Math.cos(yaw)),
+        z = Math.abs(Math.sin(yaw))
+      const extentX = width * x + depth * z
+      // Include the lifted pencil at either end of its full travel. A fixed
+      // shot then stays still as the pen moves, even on a small, shallow bed.
+      const bottom = (-(depth * x + width * z) * Math.sin(tilt)) / 2
+      const railTop = -bottom + 0.77 * Math.cos(tilt)
+      const travel = (bed.depth * x + bed.width * z) / 2
+      const penTop = (travel + 0.13) * Math.sin(tilt) + 1.89 * Math.cos(tilt)
+      const top = Math.max(railTop, penTop)
+      // Paper-relative shots keep the same magnification during camera rolls.
+      // The writing area is offset to leave room for the carriage at the back.
+      let halfHeight = Math.max(extentX / aspect, top - bottom) * 0.565
+      if (follow) halfHeight = Math.max(1.13, 1.58 / aspect)
+      else if (shot.paper) halfHeight = (bed.depth - 0.7) / 2
+      halfHeight /= scale
+      camera.top = halfHeight
+      camera.bottom = -halfHeight
+      camera.left = -halfHeight * aspect
+      camera.right = halfHeight * aspect
+      if (follow) camera.position.set(focus.x, 0.44, focus.z)
+      else if (shot.paper) camera.position.set(0, 0.326, 0.16)
+      else {
+        camera.position.set(0, 0, 0)
+        camera.translateY((top + bottom) / 2)
+      }
+    }
+    camera.translateZ(distance)
+    camera.updateProjectionMatrix()
+    if (context) renderer.render(scene, camera)
+    else renderer.render(scene, camera, detail)
+  }
+  return { resize, setBed, render, hardware: !!context }
+}

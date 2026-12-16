@@ -1,0 +1,471 @@
+import { Vector3, OrthographicCamera } from './vendor.js'
+
+// Software rendering for browsers where WebGL is disabled. Both renderers use
+// the same Three scene, including the moving carriage and pen-mounted camera.
+export function softwareRenderer(canvas, paper) {
+  const output = canvas.getContext('2d', { alpha: false })
+  const image = document.createElement('canvas')
+  const surface = image.getContext('2d', { alpha: false })
+  const textures = new WeakMap()
+  const buffers = new WeakMap()
+  let pixels,
+    depth,
+    width,
+    height,
+    bytes,
+    filtered,
+    fast = false
+  function setSize(w, h, quick, quality = 'high') {
+    fast = quick
+    canvas.width = w
+    canvas.height = h
+    filtered = !quick && quality !== 'draft'
+    const ultra = filtered && quality === 'ultra'
+    // Supersample within a fixed pixel budget, independent of export size.
+    const budget = ultra ? 6000000 : 1600000
+    const scale = quick
+      ? Math.min(1, Math.sqrt(235000 / (w * h)))
+      : filtered
+        ? Math.min(ultra ? 3 : 2, Math.max(1, Math.sqrt(budget / (w * h))))
+        : 1
+    width = image.width = Math.max(1, Math.round(w * scale))
+    height = image.height = Math.max(1, Math.round(h * scale))
+    output.imageSmoothingQuality = filtered ? 'high' : 'low'
+    pixels = surface.createImageData(width, height)
+    bytes = new Uint32Array(pixels.data.buffer)
+    depth = new Float32Array(bytes.length)
+  }
+  function texture(source, dynamic = false) {
+    const cached = textures.get(source)
+    const reusable = !dynamic || Number.isFinite(source.version)
+    if (reusable && cached && cached.version === source.version) return cached.image
+    // The ink delta normally covers just a few millimetres. Avoid reading
+    // and copying the entire paper back on every frame.
+    if (
+      dynamic &&
+      source.dirty &&
+      cached &&
+      cached.version === source.version - 1 &&
+      cached.image.width === source.width &&
+      cached.image.height === source.height
+    ) {
+      const { l, t, w, h } = source.dirty
+      const { data } = source.getContext('2d').getImageData(l, t, w, h)
+      const stride = cached.image.width
+      for (let y = 0; y < h; y++)
+        cached.image.data.set(data.subarray(y * w * 4, (y + 1) * w * 4), ((t + y) * stride + l) * 4)
+      cached.version = source.version
+      return cached.image
+    }
+    let buffer = source
+    if (!source.getContext) {
+      buffer = document.createElement('canvas')
+      buffer.width = source.width
+      buffer.height = source.height
+      buffer.getContext('2d').drawImage(source, 0, 0)
+    }
+    // Keep host-object getters out of the texture sampler's per-pixel loop.
+    const { width, height } = buffer
+    const { data } = buffer.getContext('2d').getImageData(0, 0, width, height)
+    const tex = { width, height, data }
+    if (reusable) textures.set(source, { version: source.version, image: tex })
+    return tex
+  }
+  const key = new Vector3(-7, 12, 6).normalize()
+  const fill = new Vector3(4, 10, -8).normalize()
+  const light = new Vector3()
+  const view = new Vector3()
+  const right = new Vector3()
+  const normal = new Vector3()
+  const position = new Vector3()
+  function vertexBuffer(geometry) {
+    if (!buffers.has(geometry)) {
+      buffers.set(
+        geometry,
+        Array.from({ length: geometry.attributes.position.count }, () => ({})),
+      )
+    }
+    return buffers.get(geometry)
+  }
+  function illuminate(v, n, mat) {
+    const metal = mat.metal
+    const brightness = 0.54 + 0.33 * Math.max(0, n.dot(key)) + 0.22 * Math.max(0, n.dot(fill)) + 0.07 * n.y
+    const reflection = Math.max(0, n.dot(light))
+    const facing = Math.max(0, n.dot(view))
+    const edge = (1 - facing) ** 4
+    const highlight = (14 + 98 * metal) * reflection ** 18 + metal * 20 * reflection ** 3
+    // Long studio strips give the steel cylinders soft, continuous reflections.
+    const lateral = n.dot(right)
+    const leftBox = 1 / (1 + 52 * (lateral + 0.46) ** 2)
+    const rightBox = 1 / (1 + 85 * (lateral - 0.79) ** 2)
+    const strips = (leftBox + 0.8 * rightBox) * (1 - n.y * n.y)
+    v.shade = brightness * (1 - 0.23 * metal)
+    v.shine = highlight + mat.gloss * (strips * (17 + 103 * metal) + edge * (10 + 28 * metal))
+    if (mat.pen) {
+      const localY = position.y - mat.tipY
+      // Occlusion beneath the lower clamp, and light reflected from the sheet.
+      const underClamp = Math.max(0, 1 - Math.abs(localY - 0.2) * 7.5)
+      const bounce = Math.max(0, 1 - localY * 7)
+      v.shade *= 1.08 - 0.32 * underClamp + 0.17 * bounce
+      v.shine *= 1.18 - 0.38 * underClamp
+    }
+  }
+  // Project the head and nib onto the sheet in the direction opposite the key.
+  // The tip's contact shadow diffuses and recedes every time the pen lifts.
+  function paperLight(px, pz, mat) {
+    const rail = Math.max(0, 1 - ((pz + 0.44) * 3.8) ** 2)
+    const head = Math.max(0, 1 - ((px - 0.13) ** 2 + (pz + 0.16) ** 2) * 8)
+    let amount = 0.992 - 0.09 * rail ** 2 - 0.21 * head ** 2
+    if (Math.abs(px) > 0.33 || Math.abs(pz) > 0.33) return amount
+    const diagonal = (px - pz) * 0.707107
+    const cross = (px + pz) * 0.707107
+    const d = diagonal - mat.shadowOffset
+    const base = Math.max(0, 1 - d * d * mat.along - cross * cross * mat.across)
+    const spread = mat.radius + Math.max(0, d) * 0.55
+    const shaft = Math.max(0, 1 - (cross * cross) / (spread * spread))
+    const distance = Math.max(0, 1 - ((d - 0.1) / 0.14) ** 2)
+    amount -= mat.strength * (0.46 * base ** 2 + 0.22 * shaft ** 2 * distance)
+    return amount
+  }
+  function clipEdge(a, b) {
+    const k = (0.008 - a.z) / (b.z - a.z)
+    const result = { z: 0.008 }
+    for (const key of ['x', 'y', 'u', 'v', 'shine', 'shade']) result[key] = a[key] + k * (b[key] - a[key])
+    return result
+  }
+  function clipped(a, b, c, material) {
+    const polygon = [a, b, c]
+    const visible = []
+    for (let i = 0; i < 3; i++) {
+      const current = polygon[i],
+        next = polygon[(i + 1) % 3]
+      if (current.z >= 0.008) visible.push(current)
+      if (current.z >= 0.008 !== next.z >= 0.008) visible.push(clipEdge(current, next))
+    }
+    for (let i = 2; i < visible.length; i++) raster(visible[0], visible[i - 1], visible[i], material)
+  }
+  let perspective = false
+  function raster(a, b, c, mat) {
+    const ia = perspective ? 1 / a.z : 1,
+      ib = perspective ? 1 / b.z : 1,
+      ic = perspective ? 1 / c.z : 1
+    const x0 = a.x * ia + (width - 1) * 0.5,
+      y0 = a.y * ia + (height - 1) * 0.5
+    const x1 = b.x * ib + (width - 1) * 0.5,
+      y1 = b.y * ib + (height - 1) * 0.5
+    const x2 = c.x * ic + (width - 1) * 0.5,
+      y2 = c.y * ic + (height - 1) * 0.5
+    const minX = Math.max(0, Math.ceil(Math.min(x0, x1, x2))),
+      maxX = Math.min(width - 1, Math.floor(Math.max(x0, x1, x2)))
+    const minY = Math.max(0, Math.ceil(Math.min(y0, y1, y2))),
+      maxY = Math.min(height - 1, Math.floor(Math.max(y0, y1, y2)))
+    if (minX > maxX || minY > maxY) return
+    const area = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+    if (area >= -1e-6) return
+    const dx0 = (y1 - y2) / area,
+      dy0 = (x2 - x1) / area
+    const dx1 = (y2 - y0) / area,
+      dy1 = (x0 - x2) / area
+    // A long diagonal guide can cover the screen with thin triangles. Bound
+    // the span at each row by the three barycentric half-planes.
+    const span = maxX - minX > 24
+    const dx2 = -dx0 - dx1
+    for (let y = minY; y <= maxY; y++) {
+      const m0 = dx0 * (minX - x2) + dy0 * (y - y2)
+      const n0 = dx1 * (minX - x2) + dy1 * (y - y2)
+      let start = 0,
+        end = maxX - minX
+      if (span) {
+        const o0 = 1 - m0 - n0
+        if (dx0 > 0) start = Math.max(start, (-0.00001 - m0) / dx0)
+        if (dx1 > 0) start = Math.max(start, (-0.00001 - n0) / dx1)
+        if (dx2 > 0) start = Math.max(start, (-0.00001 - o0) / dx2)
+        if (dx0 < 0) end = Math.min(end, (-0.00001 - m0) / dx0)
+        if (dx1 < 0) end = Math.min(end, (-0.00001 - n0) / dx1)
+        if (dx2 < 0) end = Math.min(end, (-0.00001 - o0) / dx2)
+        start = Math.ceil(start)
+      }
+      let m = m0 + dx0 * start,
+        n = n0 + dx1 * start
+      for (let x = minX + start; x <= minX + end; x++, m += dx0, n += dx1) {
+        const o = 1 - m - n
+        if (m < -0.00001 || n < -0.00001 || o < -0.00001) continue
+        const index = y * width + x
+        const z = perspective ? 1 / (m * ia + n * ib + o * ic) : m * a.z + n * b.z + o * c.z
+        if (z > depth[index] + 0.000001) continue
+        const p = perspective ? m * ia * z : m,
+          q = perspective ? n * ib * z : n,
+          r = 1 - p - q
+        let red = mat.r,
+          green = mat.g,
+          blue = mat.b
+        let shade = a.shade * p + b.shade * q + c.shade * r
+        let spec = a.shine * p + b.shine * q + c.shine * r
+        if (mat.blade) {
+          // On the flat broad nib the softbox crosses the entire face, so
+          // vertex lighting alone would lose the highlight between the edges.
+          const offset = (a.u * p + b.u * q + c.u * r + mat.shift) / 0.022
+          const band = 1 / (1 + offset * offset)
+          spec += mat.gloss * (81 * band * band + 15 * band)
+        }
+        if (mat.tex) {
+          let tex = mat.tex
+          let u = p * a.u + q * b.u + r * c.u,
+            v = p * a.v + q * b.v + r * c.v
+          if (mat.sheet) {
+            const wx = (u - 0.5) * mat.w,
+              wz = (v - 0.5) * mat.h
+            shade = paperLight(wx - mat.x, wz - mat.z, mat)
+            if (mat.detail) {
+              const du = (wx - mat.detail.x) / mat.detail.size + 0.5
+              const dv = (wz - mat.detail.z) / mat.detail.size + 0.5
+              if (du >= 0 && du < 1 && dv >= 0 && dv < 1) {
+                u = du
+                v = dv
+                tex = mat.patch
+              }
+            }
+          }
+          const tx = Math.max(0, Math.min(tex.width - 1, u * tex.width - 0.5))
+          const ty = Math.max(0, Math.min(tex.height - 1, v * tex.height - 0.5))
+          const data = tex.data
+          const left = Math.floor(tx),
+            top = Math.floor(ty)
+          const i = 4 * (top * tex.width + left)
+          if (filtered || mat.shadow) {
+            const next = left === tex.width - 1 ? i : i + 4
+            const row = top === tex.height - 1 ? 0 : tex.width * 4
+            const fx = tx - left,
+              fy = ty - top
+            const tl = (1 - fx) * (1 - fy),
+              tr = fx * (1 - fy)
+            const bl = (1 - fx) * fy,
+              br = fx * fy
+            if (mat.shadow) {
+              const alpha =
+                tl * data[i + 3] + tr * data[next + 3] + bl * data[i + row + 3] + br * data[next + row + 3]
+              const luma = Math.round(233 - (203 / 255) * alpha)
+              bytes[index] = 0xff000000 | (luma * 65793)
+              continue
+            }
+            red = tl * data[i] + tr * data[next] + bl * data[i + row] + br * data[next + row]
+            green =
+              tl * data[i + 1] + tr * data[next + 1] + bl * data[i + row + 1] + br * data[next + row + 1]
+            blue = tl * data[i + 2] + tr * data[next + 2] + bl * data[i + row + 2] + br * data[next + row + 2]
+          } else {
+            const sample = 4 * (Math.round(ty) * tex.width + Math.round(tx))
+            red = data[sample]
+            green = data[sample + 1]
+            blue = data[sample + 2]
+          }
+        }
+        const rr = Math.min(255, red * shade + spec) | 0
+        const gg = Math.min(255, green * shade + spec) | 0
+        const bb = Math.min(255, blue * shade + spec) | 0
+        bytes[index] = 0xff000000 | (bb << 16) | (gg << 8) | rr
+        depth[index] = z
+      }
+    }
+  }
+  const nibRadius = { Fineliner: 0.012, Pencil: 0.008, Marker: 0.024, Jumbo: 0.068, 'Broad nib': 0.022 }
+  function render(scene, camera, detail = paper.detail) {
+    if (fast && !camera.isPerspectiveCamera && camera.rotation.x === -Math.PI / 2) {
+      topView(scene, camera)
+      return
+    }
+    scene.updateMatrixWorld()
+    camera.updateMatrixWorld()
+    perspective = !!camera.isPerspectiveCamera
+    const matrix = camera.projectionMatrix.elements
+    const sx = width * 0.5 * matrix[0],
+      sy = -height * 0.5 * matrix[5]
+    const holder = scene.getObjectByName('Steel_nib').parent
+    const nib = holder.position
+    const page = scene.getObjectByName('A4')
+    const tool = holder.userData.tool
+    const lift = Math.max(0, nib.y - 0.326)
+    const radius = (nibRadius[tool] || 0.018) + 0.55 * lift
+    const detailLayer = detail?.canvas && detail.size > 0 ? detail : null
+    bytes.fill(layer ? 0 : 0xffe9e9e9)
+    depth.fill(Infinity)
+    view.set(0, 0, 1).transformDirection(camera.matrixWorld)
+    right.set(1, 0, 0).transformDirection(camera.matrixWorld)
+    light.copy(view).add(key).normalize()
+    const foreground = [],
+      parts = [],
+      background = []
+    scene.traverseVisible((mesh) => {
+      if (!mesh.isMesh) return
+      if (layer && kind(mesh, holder) !== layer) return
+      // Avoid transforming the entire chassis in a magnified view.
+      const geometry = mesh.geometry
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+      const sphere = geometry.boundingSphere
+      const radius = sphere.radius * mesh.matrixWorld.getMaxScaleOnAxis()
+      position.copy(sphere.center).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+      const extent = perspective ? -position.z + radius : 1
+      if (
+        position.z > radius ||
+        (Math.abs(position.x) - radius) * matrix[0] > extent ||
+        (Math.abs(position.y) - radius) * matrix[5] > extent
+      )
+        return
+      if (mesh.parent === holder || mesh.name === 'A4_2') foreground.push(mesh)
+      else if (mesh.material.transparent) background.push(mesh)
+      else parts.push(mesh)
+    })
+    // Draw the nib before the page, then the rails and finally the ground
+    // shadow. Close-ups can reject hidden pixels before sampling textures.
+    for (const mesh of [...foreground.reverse(), ...parts, ...background]) {
+      const geometry = mesh.geometry,
+        material = mesh.material
+      const { position: coords, normal: normals, uv } = geometry.attributes
+      const rgb = material.color.getHex()
+      const mat = {
+        r: rgb >> 16,
+        g: (rgb >> 8) & 255,
+        b: rgb & 255,
+        tex: material.map ? texture(material.map.image, material.map.image === paper) : null,
+        shadow: material.transparent && material.depthWrite === false,
+        sheet: mesh.name === 'A4_2',
+        pen: mesh.parent === holder,
+        blade: mesh.parent === holder && geometry.type === 'ExtrudeGeometry',
+        shift: (view.z - view.x) * 0.038,
+        tipY: nib.y,
+        metal: material.metalness || 0,
+        gloss: 1 - (material.roughness ?? 1) * 0.95,
+      }
+      if (mat.sheet) {
+        Object.assign(mat, {
+          x: nib.x,
+          z: nib.z,
+          w: page.scale.x * 2.97,
+          h: page.scale.z * 2.1,
+          radius,
+          along: 1 / (radius * radius),
+          across: 1 / (tool === 'Broad nib' ? (radius - 0.013) ** 2 : radius * radius),
+          strength: 1 / (1 + 31 * lift),
+          shadowOffset: 0.72 * lift,
+          detail: detailLayer,
+          patch: detailLayer && texture(detailLayer.canvas, true),
+        })
+      }
+      const vertices = vertexBuffer(geometry)
+      for (let i = 0; i < coords.count; i++) {
+        const v = vertices[i]
+        position.fromBufferAttribute(coords, i).applyMatrix4(mesh.matrixWorld)
+        normal.fromBufferAttribute(normals, i).transformDirection(mesh.matrixWorld)
+        illuminate(v, normal, mat)
+        position.applyMatrix4(camera.matrixWorldInverse)
+        v.x = position.x * sx
+        v.y = position.y * sy
+        v.z = -position.z
+        v.u = mat.blade ? coords.getX(i) + coords.getY(i) * 0.17 : uv ? uv.getX(i) : 0
+        v.v = uv ? (material.map?.flipY ? 1 - uv.getY(i) : uv.getY(i)) : 0
+      }
+      const indices = geometry.index?.array
+      const count = indices?.length || coords.count
+      for (let i = 0; i < count; i += 3) {
+        const a = vertices[indices ? indices[i] : i],
+          b = vertices[indices ? indices[i + 1] : i + 1],
+          c = vertices[indices ? indices[i + 2] : i + 2]
+        if (a.z >= 0.008 && b.z >= 0.008 && c.z >= 0.008) raster(a, b, c, mat)
+        else if (a.z >= 0.008 || b.z >= 0.008 || c.z >= 0.008) clipped(a, b, c, mat)
+      }
+    }
+    surface.putImageData(pixels, 0, 0)
+    if (!layer) output.drawImage(image, 0, 0, canvas.width, canvas.height)
+  }
+
+  // With the orthographic camera directly overhead, translation and rotation
+  // are exact in screen space. Cache the original top projections of the
+  // chassis, moving rail and head, and composite live ink at display resolution.
+  let layer, atlas
+  function kind(mesh, holder) {
+    if (
+      mesh.parent === holder ||
+      /^(Slider|Carriage|Bracket|Pen_yoke|Collet|Clamp|Finger|Bolt00[89]|Hex00[89])/.test(mesh.name)
+    )
+      return 'head'
+    if (
+      /^(Linear_bearing|Gantry|End_cap|Belt_cover|Crossbar|T_slot|X_|Bolt00[4-7]|Hex00[4-7])/.test(mesh.name)
+    )
+      return 'rail'
+    if (mesh.name === 'A4_2') return 'paper'
+    if (/^(Paper_stop|Bolt00[0-3]|Hex00[0-3])/.test(mesh.name)) return 'stops'
+    return 'bed'
+  }
+  function project(scene, name, x, z, w, h, density) {
+    const saved = { pixels, depth, bytes, width, height, filtered, fast }
+    const view = new OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 0.01, 60)
+    view.rotation.x = -Math.PI / 2
+    view.position.set(x, 12, z)
+    layer = name
+    fast = false
+    filtered = true
+    width = image.width = Math.round(w * density)
+    height = image.height = Math.round(h * density)
+    pixels = surface.createImageData(width, height)
+    bytes = new Uint32Array(pixels.data.buffer)
+    depth = new Float32Array(bytes.length)
+    render(scene, view, null)
+    const result = document.createElement('canvas')
+    result.width = width
+    result.height = height
+    result.getContext('2d').putImageData(pixels, 0, 0)
+    layer = null
+    ;({ pixels, depth, bytes, width, height, filtered, fast } = saved)
+    image.width = width
+    image.height = height
+    return (ctx, cx, cz) => ctx.drawImage(result, cx - w / 2, cz - h / 2, w, h)
+  }
+  function topView(scene, camera) {
+    const holder = scene.getObjectByName('Steel_nib').parent
+    const { x, z } = holder.position
+    const page = scene.getObjectByName('A4')
+    const w = page.scale.x * 2.97,
+      h = page.scale.z * 2.1
+    if (atlas?.page !== page) {
+      const density = Math.min(260, 1750 / (w + 3.33), 1750 / (h + 2.4))
+      atlas = {
+        page,
+        heads: new Map(),
+        bed: project(scene, 'bed', 0, 0, w + 3.33, h + 2.4, density),
+        stops: project(scene, 'stops', 0, 0, w + 0.3, h + 0.3, density),
+        rail: project(scene, 'rail', 0, z - 0.28, w + 1.23, 0.54, density * 1.6),
+      }
+    }
+    const key = holder.userData.tool + ':' + scene.getObjectByName('Barrel').material.color.getHex()
+    if (!atlas.heads.has(key)) {
+      if (atlas.heads.size > 40) atlas.heads.delete(atlas.heads.keys().next().value)
+      atlas.heads.set(key, project(scene, 'head', x, z - 0.14, 0.54, 0.66, 640))
+    }
+    const ctx = output
+    ctx.save()
+    ctx.fillStyle = '#e9e9e9'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.translate(canvas.width / 2, canvas.height / 2)
+    const scale = canvas.height / (camera.top - camera.bottom)
+    ctx.scale(scale, scale)
+    ctx.rotate(camera.rotation.y)
+    ctx.translate(-camera.position.x, -camera.position.z)
+    atlas.bed(ctx, 0, 0)
+    ctx.drawImage(paper, -w / 2, -h / 2, w, h)
+    atlas.stops(ctx, 0, 0)
+    const shadow = ctx.createLinearGradient(0, z - 0.69, 0, z - 0.14)
+    shadow.addColorStop(0, '#0000')
+    shadow.addColorStop(0.5, '#0000001b')
+    shadow.addColorStop(1, '#0000')
+    ctx.fillStyle = shadow
+    ctx.fillRect(-w / 2 - 0.2, z - 0.69, w + 0.4, 0.55)
+    const shade = ctx.createRadialGradient(x + 0.08, z - 0.12, 0, x + 0.08, z - 0.12, 0.31)
+    shade.addColorStop(0, '#0003')
+    shade.addColorStop(1, '#0000')
+    ctx.fillStyle = shade
+    ctx.fillRect(x - 0.23, z - 0.43, 0.62, 0.62)
+    atlas.rail(ctx, 0, z - 0.28)
+    atlas.heads.get(key)(ctx, x, z - 0.14)
+    ctx.restore()
+  }
+  return { setSize, render }
+}

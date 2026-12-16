@@ -1,0 +1,465 @@
+import { font } from './draft.js'
+
+export const pens = {
+  Fineliner: { width: 0.016, flow: 0.98, bleed: 0.9 },
+  Pencil: { width: 0.012, flow: 0.73, bleed: 0 },
+  'Broad nib': { width: 0.031, flow: 1, bleed: 0.44 },
+  Marker: { width: 0.036, flow: 0.82, bleed: 0.58 },
+  Jumbo: { width: 0.127, flow: 0.96, bleed: 0.48 },
+}
+
+export const ratios = {
+  '16:9': [16, 9],
+  '9:16': [9, 16],
+  '1:1': [1, 1],
+  '4:5': [4, 5],
+  '3:2': [3, 2],
+  A4: [297, 210],
+}
+export const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
+
+export function sheet(project) {
+  if (project.bed === 'Custom') {
+    return { width: (project.width - 123) / 100, depth: (project.depth - 90) / 100 }
+  }
+  const [a, b] = ratios[project.bed === 'Auto' ? project.ratio : project.bed]
+  return { width: 2.1 * Math.max(1, a / b), depth: 2.1 * Math.max(1, b / a) }
+}
+
+const cache = new Map()
+function trace(path) {
+  if (cache.has(path)) return cache.get(path)
+  const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  curve.setAttribute('d', path)
+  const length = curve.getTotalLength()
+  const count = Math.max(2, Math.ceil(length / 5))
+  const points = Array.from({ length: count + 1 }, (_, i) => curve.getPointAtLength((length * i) / count))
+  cache.set(path, points)
+  return points
+}
+
+function lettering(shot, bed) {
+  const aliases = { '‘': "'", '⌀': 'Ø', '−': '-' }
+  const missing = new Set()
+  const lines = shot.text.normalize('NFC').replace(/\r/g, '').split('\n')
+  const rows = []
+  let top = Infinity,
+    bottom = -Infinity,
+    width = 0
+  for (const [index, line] of lines.entries()) {
+    let left = Infinity,
+      right = -Infinity,
+      cursor = 0
+    const glyphs = []
+    const baseline = index * 950
+    for (const letter of line) {
+      const char = aliases[letter] ?? letter
+      if (char === ' ' || !Object.hasOwn(font.strokes, char)) {
+        if (char !== ' ') missing.add(letter)
+        cursor += 630
+        continue
+      }
+      const key =
+        shot.alternate && font.strokes[char + '.' + shot.alternate] ? char + '.' + shot.alternate : char
+      const [x0, y0, x1, y1] = font.bounds[key]
+      left = Math.min(left, cursor + x0)
+      right = Math.max(right, cursor + x1)
+      top = Math.min(top, baseline + y0)
+      bottom = Math.max(bottom, baseline + y1)
+      glyphs.push({ key, cursor })
+      cursor += font.advance[char] ?? 630
+    }
+    if (!glyphs.length) continue
+    width = Math.max(width, right - left)
+    rows.push({ glyphs, center: (left + right) / 2, baseline })
+  }
+  const paths = []
+  if (!rows.length) return { paths, missing }
+  const availW = bed.width - 0.24,
+    availH = bed.depth - 0.7
+  const scale =
+    (Math.min(availW / Math.max(1, width), availH / Math.max(1, bottom - top), 0.0033) * shot.size) / 100
+  const midX = (availW - width * scale) * (shot.x / 100 - 0.5)
+  const startZ = -bed.depth / 2 + 0.51 + ((availH - (bottom - top) * scale) * shot.y) / 100
+  for (const { glyphs, center, baseline } of rows) {
+    for (const { key, cursor } of glyphs) {
+      for (const path of font.strokes[key]) {
+        paths.push(
+          trace(path).map((p) => ({
+            x: midX + (p.x + cursor - center) * scale,
+            z: startZ + (p.y + baseline - top) * scale,
+          })),
+        )
+      }
+    }
+  }
+  return { paths, missing, scale }
+}
+
+const lift = 0.048
+function movement(shot, from, park, swap) {
+  const drawing = lettering(shot, park.bed)
+  const points = [{ ...from, time: 0, ink: false }]
+  let seconds = 0
+  const head = () => points.at(-1)
+  function step(pos, h, dt, ink = false) {
+    if (dt < 0.0000001) return
+    seconds += dt
+    points.push({ x: pos.x, z: pos.z, h, time: seconds, ink })
+  }
+  function travel(pos) {
+    const dist = Math.hypot(pos.x - head().x, pos.z - head().z)
+    step(pos, lift, 0.054 + 0.145 * dist)
+  }
+  if (swap) {
+    step(head(), 0.3, 0.16)
+    step(head(), lift, 0.16)
+  }
+  for (const path of drawing.paths) {
+    travel(path[0])
+    step(head(), 0, 0.047)
+    for (const pos of path.slice(1)) {
+      const dist = Math.hypot(pos.x - head().x, pos.z - head().z)
+      step(pos, 0, 0.435 * dist, true)
+    }
+    step(head(), lift, 0.047)
+  }
+  if (shot.park) travel(park)
+  return { points, base: seconds, scale: drawing.scale, missing: [...drawing.missing], swap }
+}
+
+// Absolute time samples keep pen lift, ink and camera cuts identical on seek and export.
+export function compile(project) {
+  const bed = sheet(project)
+  const park = { x: bed.width / 2 - 0.06, z: -bed.depth / 2 + 0.465, bed }
+  let from = { x: park.x, z: park.z, h: lift }
+  let cursor = 0
+  const clips = project.shots.map((shot, i) => {
+    if (shot.fresh) from = { x: park.x, z: park.z, h: lift }
+    const prior = shot.fresh ? null : project.shots[i - 1]
+    const previous = prior?.changes?.at(-1) ?? prior
+    const swap = !!previous && (previous.tool !== shot.tool || previous.color !== shot.color)
+    const motion = movement(shot, from, park, swap)
+    const start = cursor,
+      write = start + shot.delay
+    const finish = write + motion.base / shot.speed
+    const end = Math.max(start + 0.1, finish + shot.hold)
+    from = motion.points.at(-1)
+    cursor = end
+    return { ...motion, start, write, finish, end, shot, previous }
+  })
+  return { bed, clips, duration: cursor }
+}
+
+function localTime(clip, time) {
+  return clamp((time - clip.write) * clip.shot.speed, 0, clip.base)
+}
+
+export function position(clip, time) {
+  const t = localTime(clip, time)
+  const points = clip.points
+  if (t <= 0) return { ...points[0], index: 0 }
+  if (t >= clip.base - 1e-8) return { ...points.at(-1), index: points.length - 1 }
+  let lo = 0,
+    hi = points.length - 1
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (points[mid].time > t) hi = mid
+    else lo = mid
+  }
+  const a = points[lo],
+    b = points[hi]
+  const f = (t - a.time) / (b.time - a.time)
+  const k = b.ink ? f : f * f * (3 - 2 * f)
+  return {
+    x: a.x + (b.x - a.x) * k,
+    z: a.z + (b.z - a.z) * k,
+    h: a.h + (b.h - a.h) * k,
+    index: lo,
+    ink: b.ink,
+    time: t,
+  }
+}
+
+export function focusPoint(clip, time) {
+  // A short, symmetric tracking window dampens abrupt changes in pen direction.
+  let x = 0,
+    z = 0
+  for (let i = -6; i <= 6; i++) {
+    const p = position(clip, time + i * 0.024)
+    x += p.x * (7 - Math.abs(i))
+    z += p.z * (7 - Math.abs(i))
+  }
+  return { x: x / 49, z: z / 49 }
+}
+
+export function currentClip(timeline, time) {
+  const index = timeline.clips.findIndex((clip) => time < clip.end)
+  return index < 0 ? timeline.clips.length - 1 : index
+}
+
+export function cleanChanges(changes) {
+  const valid = new Map()
+  if (Array.isArray(changes))
+    for (const change of changes) {
+      if (
+        !Number.isFinite(change?.at) ||
+        change.at <= 0 ||
+        change.at >= 1 ||
+        !Object.hasOwn(pens, change.tool) ||
+        !/^#[a-f0-9]{6}$/i.test(change.color)
+      )
+        continue
+      valid.set(change.at, { at: change.at, tool: change.tool, color: change.color })
+      if (valid.size >= 100) break
+    }
+  return [...valid.values()].sort((a, b) => a.at - b.at)
+}
+
+export function penAt(clip, t) {
+  let pen = clip.shot
+  for (const next of clip.shot.changes || []) {
+    if (next.at * clip.base > t + 1e-8) break
+    pen = next
+  }
+  return pen
+}
+
+// Each nib deposits eight transparent dabs per width. The same dab sequence
+// is used for preview, random access, the moving close-up and video export.
+function dye(color, flow) {
+  return (
+    'rgb(' +
+    color
+      .slice(1)
+      .match(/../g)
+      .map((channel) => Math.round(255 * Math.pow(0.08 + (0.84 * parseInt(channel, 16)) / 255, flow / 8)))
+      .join(',') +
+    ')'
+  )
+}
+function deposits(clip) {
+  if (clip.dabs) return clip.dabs
+  const { points, scale } = clip
+  const dots = []
+  let seed = 147
+  function grain() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  let carry = 0,
+    pen,
+    width,
+    ink,
+    soak
+  function pool(p) {
+    const radius = pens[pen.tool].bleed * width
+    if (!radius) return
+    for (let i = 0; i < 7; i++) {
+      const m = i / 6
+      dots.push({
+        x: p.x,
+        z: p.z,
+        r: radius * (0.59 + 0.55 * m),
+        time: Math.min(clip.base, p.time + i * 0.016),
+        color: soak,
+        alpha: (1 - m * 0.94) ** 2,
+      })
+    }
+  }
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i],
+      a = points[i - 1]
+    if (!p.ink) continue
+    const next = penAt(clip, a.time)
+    const changed = pen !== next
+    if (changed) {
+      const nib = pens[next.tool]
+      width = nib.width * Math.min(1, scale / (next.tool === 'Jumbo' ? 0.0008 : 0.00037))
+      ink = dye(next.color, nib.flow)
+      soak = dye(next.color, nib.flow * 2.5)
+      pen = next
+    }
+    if (!a.ink || changed) {
+      carry = 0
+      if (!a.ink) pool(a)
+    }
+    const dx = p.x - a.x,
+      dz = p.z - a.z,
+      dist = Math.hypot(dx, dz)
+    const w =
+      pen.tool === 'Broad nib'
+        ? width * (0.27 + (0.73 * Math.abs(dx + dz) * Math.SQRT1_2) / (dist || 1))
+        : width
+    const count = (dist * 8) / w
+    for (; carry < count; carry++) {
+      const k = carry / count
+      dots.push({
+        x: a.x + dx * k,
+        z: a.z + dz * k,
+        r: w * (pen.tool === 'Pencil' ? 0.36 + 0.18 * grain() : 0.5),
+        time: a.time + (p.time - a.time) * k,
+        color: ink,
+        alpha: 1,
+      })
+    }
+    carry -= count
+    if (!points[i + 1]?.ink) pool(p)
+  }
+  return (clip.dabs = dots.sort((a, b) => a.time - b.time))
+}
+
+function writeInk(ctx, clip, start, t, region) {
+  const dots = deposits(clip)
+  let i = start,
+    color,
+    alpha
+  ctx.save()
+  ctx.globalCompositeOperation = 'multiply'
+  for (; i < dots.length && dots[i].time <= t; i++) {
+    const d = dots[i]
+    if (
+      region &&
+      (Math.abs(d.x - region.x) > region.half + d.r || Math.abs(d.z - region.z) > region.half + d.r)
+    )
+      continue
+    if (color !== d.color) ctx.fillStyle = color = d.color
+    if (alpha !== d.alpha) ctx.globalAlpha = alpha = d.alpha
+    ctx.beginPath()
+    ctx.arc(d.x, d.z, d.r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+  return i
+}
+
+function sheetStart(timeline, index) {
+  while (index > 0 && !timeline.clips[index].shot.fresh) index--
+  return index
+}
+
+function registration(bg, width, depth) {
+  bg.strokeStyle = '#93938f'
+  bg.lineWidth = 0.003
+  bg.beginPath()
+  for (const x of [-width / 2 + 0.097, width / 2 - 0.097]) {
+    for (const z of [-depth / 2 + 0.105, depth / 2 - 0.105]) {
+      bg.moveTo(x - 0.021, z)
+      bg.lineTo(x + 0.021, z)
+      bg.moveTo(x, z - 0.021)
+      bg.lineTo(x, z + 0.021)
+    }
+  }
+  bg.stroke()
+}
+
+// Advance from the last rendered dab. Only a backwards seek or a new sheet
+// requires clearing the texture. A pen lift never uploads fresh paper.
+export function paperRenderer(paper, longSide) {
+  const ink = paper.getContext('2d', { alpha: false, willReadFrequently: true })
+  let last,
+    previous = -1,
+    offset = 0,
+    lastT = 0
+  return function paint(timeline, index, tip) {
+    let updated = false,
+      reset = false
+    const first = sheetStart(timeline, index)
+    if (
+      last !== timeline ||
+      previous < first ||
+      previous > index ||
+      (previous === index && tip.time < lastT)
+    ) {
+      const { width, depth } = timeline.bed
+      const px = longSide / Math.max(2.8, width, depth)
+      const w = Math.round(width * px),
+        h = Math.round(depth * px)
+      if (paper.width !== w || paper.height !== h) {
+        paper.width = w
+        paper.height = h
+      }
+      ink.setTransform(w / width, 0, 0, h / depth, w / 2, h / 2)
+      ink.fillStyle = '#fffef9'
+      ink.fillRect(-width, -depth, width * 2, depth * 2)
+      registration(ink, width, depth)
+      last = timeline
+      reset = true
+      previous = first
+      offset = 0
+      updated = true
+    }
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity
+    for (let i = previous; i <= index; i++) {
+      const stop = writeInk(ink, timeline.clips[i], offset, i === index ? tip.time : Infinity)
+      if (stop !== offset) updated = true
+      if (!reset)
+        for (let k = offset; k < stop; k++) {
+          const d = timeline.clips[i].dabs[k]
+          left = Math.min(left, d.x - d.r)
+          right = Math.max(right, d.x + d.r)
+          top = Math.min(top, d.z - d.r)
+          bottom = Math.max(bottom, d.z + d.r)
+        }
+      offset = i === index ? stop : 0
+    }
+    if (updated) {
+      paper.version = (paper.version || 0) + 1
+      paper.dirty = null
+      if (!reset) {
+        const { width, depth } = timeline.bed
+        const l = Math.max(0, Math.floor((left / width + 0.5) * paper.width) - 2)
+        const t = Math.max(0, Math.floor((top / depth + 0.5) * paper.height) - 2)
+        const w = Math.min(paper.width, Math.ceil((right / width + 0.5) * paper.width) + 2) - l
+        const h = Math.min(paper.height, Math.ceil((bottom / depth + 0.5) * paper.height) + 2) - t
+        if (w > 0 && h > 0) paper.dirty = { l, t, w, h }
+      }
+    }
+    lastT = tip.time
+    previous = index
+    return updated
+  }
+}
+
+// Re-rasterize original strokes within the camera's field of view. The extra
+// texture follows the nib without allocating a giant canvas for the whole bed.
+export function detailRenderer(software) {
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: software })
+  let last
+  return function detail(timeline, index, tip, pose, quality, viewport) {
+    const mounted = pose.camera === 'Pen mount'
+    const follow = pose.camera === 'Follow pen'
+    if (quality === 'draft' || (!mounted && (!follow || pose.zoom < 145))) return null
+    const cap = software ? (quality === 'ultra' ? 2560 : 1600) : quality === 'ultra' ? 4096 : 2560
+    const resolution = Math.min(cap, Math.max(768, Math.round(viewport * (quality === 'ultra' ? 2.1 : 1.55))))
+    const { width, depth } = timeline.bed
+    const size = Math.min(width, depth, ((mounted ? 1.06 : 2.7) * 100) / pose.zoom)
+    const x = clamp(tip.x, (size - width) / 2, (width - size) / 2)
+    const z = clamp(tip.z, (size - depth) / 2, (depth - size) / 2)
+    const clip = timeline.clips[index]
+    if (
+      last &&
+      last.clip === clip &&
+      last.t === tip.time &&
+      size === last.size &&
+      resolution === canvas.width
+    )
+      return last
+    if (canvas.width !== resolution) canvas.width = canvas.height = resolution
+    const scale = resolution / size
+    ctx.setTransform(scale, 0, 0, scale, resolution / 2 - x * scale, resolution / 2 - z * scale)
+    ctx.fillStyle = '#fffef9'
+    ctx.fillRect(-width, -depth, width * 2, depth * 2)
+    registration(ctx, width, depth)
+    const region = { x, z, half: size / 2 }
+    for (let i = sheetStart(timeline, index); i <= index; i++)
+      writeInk(ctx, timeline.clips[i], 0, i === index ? tip.time : Infinity, region)
+    canvas.version = (canvas.version || 0) + 1
+    last = { canvas, x, z, size, clip, t: tip.time }
+    return last
+  }
+}
