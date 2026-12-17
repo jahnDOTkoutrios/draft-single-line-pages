@@ -8,8 +8,8 @@
     <meta name="description" content="Animate the Draft pen plotter, choreograph camera moves, and export your sequence as a video." />
     <link rel="icon" href="../mark.svg" />
     <link rel="preload" href="../plotter.glb" as="fetch" crossorigin />
-    <link rel="stylesheet" href="style.css?v=3" />
-    <script type="module" src="app.js?v=4"></script>
+    <link rel="stylesheet" href="style.css?v=4" />
+    <script type="module" src="app.js?v=5"></script>
   </head>
   <body>
     <header>
@@ -223,12 +223,13 @@
         <div id="frame">
           <canvas
             id="canvas"
-            aria-label="3D plotter preview. Drag to orbit, scroll to zoom, double click to reset."
+            aria-label="3D plotter preview. Drag to orbit, scroll to zoom. Play or double-click to return to the saved camera."
           ></canvas>
           <span class="corner"></span><span class="corner"></span><span class="corner"></span
           ><span class="corner"></span>
         </div>
         <div id="loading" role="status">Loading plotter…</div>
+        <button id="resetPreview" hidden>Reset preview</button>
       </div>
 
       <aside>
@@ -367,6 +368,10 @@ Plotter</button>
           </div>
         </div>
         <div id="inspector">
+          <section id="gapPanel" hidden>
+            <h3>Empty space</h3>
+            <button type="button" class="primary" id="insertShot">+ Add shot here</button>
+          </section>
           <section id="writingPanel">
             <div class="section text">
               <p id="missing" hidden></p>
@@ -992,7 +997,8 @@ Fit plotter in view</button>
 
           </button>
           <div class="time">
-            <span id="time">00:00.00</span><span class="division">/</span><span id="total">00:00.00</span>
+            <span id="time">00:00.00</span><span class="division">/</span>
+            <button type="button" id="total" aria-label="Set timeline duration" title="Set timeline duration" aria-haspopup="dialog">00:00.00</button>
           </div>
         </div>
         <div class="tools zoom">
@@ -1039,7 +1045,7 @@ Fit plotter in view</button>
 </svg>
 
           </button>
-          <input id="trackZoom" type="range" min="0" max="6" step=".1" value="0" aria-label="Timeline zoom" />
+          <input id="trackZoom" type="range" min="-3" max="6" step="any" value="0" aria-label="Timeline zoom" />
           <button id="more" class="" aria-label="Zoom into timeline" title="Zoom into timeline">
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-plus"
@@ -1129,12 +1135,34 @@ Fit plotter in view</button>
             <div id="ruler" aria-label="Seek" role="slider" tabindex="0" aria-valuemin="0"></div>
             <div id="clips"></div>
             <div id="cameraTrack"></div>
+            <div id="outsideDuration"></div>
+            <button id="endHandle" type="button" aria-label="Set timeline end" title="Drag to set the end or click to enter a duration"></button>
             <div id="cursor"><span></span></div>
             <div id="guide" hidden><span></span></div>
           </div>
         </div>
       </div>
     </footer>
+    <dialog id="durationDialog" aria-labelledby="durationTitle">
+      <form id="durationForm">
+        <div class="heading">
+          <h2 id="durationTitle">Timeline duration</h2>
+          <button type="button" id="durationClose" aria-label="Close">×</button>
+        </div>
+        <div class="content">
+          <label for="durationSeconds">Total length in seconds</label>
+          <div class="value">
+            <input id="durationSeconds" type="number" inputmode="decimal" min="0.01" step="0.01" required />
+            <span>s</span>
+          </div>
+          <p id="durationHint"></p>
+          <div class="line">
+            <button type="button" id="autoDuration" class="muted">Fit to shots</button>
+            <button type="submit" class="primary">Set duration</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
     <dialog id="projectDialog">
       <form method="dialog">
         <div class="heading">

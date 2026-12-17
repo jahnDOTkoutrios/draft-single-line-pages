@@ -1,9 +1,11 @@
 import { installMenus, openMenu } from './menus.js'
 import { specimen, overprintsReel } from './specimen.js?v=3'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { detailRenderer, penAt, cleanChanges } from './sequence.js'
 import { makeRig, cameras } from './rig.js'
 import {
+  detailRenderer,
+  penAt,
+  cleanChanges,
   pens,
   ratios,
   sheet,
@@ -13,15 +15,17 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js'
+} from './sequence.js?v=2'
 import { penIcons } from './pens.js'
 import { videoFormat, renderVideo } from './export.js'
 
 const el = (id) => document.getElementById(id)
 const canvas = el('canvas'),
-  frame = el('frame')
+  frame = el('frame'),
+  wordField = document.querySelector('.wordField')
 const paper = document.createElement('canvas')
 let paint, detail, renderQuality, previewMode
+let previewPose = null
 let snapping = true
 let panel = 'writing'
 const decimal = (value) => Math.round(value * 100) / 100
@@ -68,6 +72,7 @@ let playing = false,
 let anchor, animation, timer, lastGroup, lastEdit, downloadUrl
 const selected = () => project.shots[active]
 const clip = () => timeline.clips[active]
+const inGap = () => time < clip().start || time > clip().end
 const two = (n) => String(n).padStart(2, '0')
 function clock(seconds) {
   const n = Math.round(seconds * 100)
@@ -367,6 +372,7 @@ function normalizeProject(value) {
     result.keys = importKeys(result, item.keys)
     result.color = item.color
     result.delay = clamp(Number(item.delay) || 0, 0, 600)
+    if (Number.isFinite(item.startAt) && item.startAt > 0) result.startAt = item.startAt
     return result
   })
   const width = clamp(Math.round(Number(value.width) || 420), 233, 873)
@@ -379,6 +385,7 @@ function normalizeProject(value) {
     width,
     depth,
     shots,
+    duration: Number.isFinite(value.duration) && value.duration >= 0.01 ? value.duration : undefined,
     story: ['specimen', 'ecal-2027'].includes(value.story) ? value.story : undefined,
   }
 }
@@ -439,10 +446,12 @@ function restore(from, to) {
 function draw(seconds) {
   const index = currentClip(timeline, seconds),
     section = timeline.clips[index]
+  seconds = clamp(seconds, section.start, section.end)
   const point = position(section, seconds)
   const updated = paint(timeline, index, point)
   const fraction = localFraction(section, seconds)
   const camera = { ...section.shot, ...poseAt(section.shot, fraction) }
+  if (previewPose && !playing && !running) Object.assign(camera, previewPose)
   for (const key of section.shot.keys) {
     if (key.at > fraction + 1e-9) break
     if (key.scene) camera.paper = key.paper
@@ -560,8 +569,7 @@ function editInk(field, value) {
     // Retain already painted ink. A new stop changes the remainder of this
     // drawing and may add a tool swap before the following shot.
     const updated = compile(project)
-    timeline.clips = updated.clips
-    timeline.duration = updated.duration
+    Object.assign(timeline, updated)
     buildTrack()
     inspect()
     store()
@@ -623,10 +631,19 @@ function showPanel(name) {
     button.setAttribute('aria-pressed', chosen)
     el(button.dataset.panel + 'Panel').hidden = !chosen
   }
-  el('shotHeader').hidden = name === 'plotter'
+  syncGap()
   el('inspector').scrollTop = 0
   if (panel === 'camera') updateCameraPanel()
   if (panel === 'plotter') syncPlotter()
+}
+function syncGap() {
+  const gap = inGap()
+  el('inspector').classList.toggle('gap', gap && panel !== 'plotter')
+  el('gapPanel').hidden = !gap || panel === 'plotter'
+  el('shotHeader').hidden = gap || panel === 'plotter'
+  el('addKey').disabled = gap
+  wordField.inert = gap
+  wordField.classList.toggle('inactive', gap)
 }
 function slider(id, value) {
   const input = el(id)
@@ -649,8 +666,8 @@ function inspect(preserve) {
   }
   const c = clip()
   if (preserve !== el('start')) el('start').value = c.write.toFixed(2)
-  el('start').min = Math.floor(c.start * 100) / 100
-  el('start').max = Math.ceil(c.start + 600)
+  el('start').min = Math.floor((timeline.clips[active - 1]?.end ?? 0) * 100) / 100
+  el('start').max = Math.ceil(Math.max(c.write + 600, timeline.span))
   const duration = el('drawTime')
   duration.min = Math.max(0.001, Math.floor(c.base * 10) / 100)
   duration.max = Math.ceil(c.base * 1000) / 100
@@ -807,7 +824,7 @@ function updateCameraPanel(preserve) {
   if (labelNode.textContent !== caption) labelNode.textContent = caption
   for (const element of el('cameraTrack').querySelectorAll('.key,.camClip')) {
     const marker = element.classList.contains('key')
-    const chosen = +element.dataset.index === active &&
+    const chosen = !inGap() && +element.dataset.index === active &&
       (marker ? +element.dataset.key === index : +element.dataset.first === scene.first)
     element.setAttribute('aria-pressed', chosen)
     if (!marker) element.classList.toggle('active', chosen)
@@ -898,6 +915,7 @@ function setPose(values) {
   shot.keys = cleanKeys([...shot.keys, { ...view, at: localFraction(clip(), time), ease: 'smooth' }])
 }
 function updateKeys(preserve) {
+  resetPreview()
   keyList()
   buildTrack()
   updateCameraPanel(preserve)
@@ -919,6 +937,7 @@ function editMode(camera) {
   poster = true
 }
 function toggleKey(addOnly = false) {
+  if (inGap()) return
   pause()
   const i = keyIndex()
   showPanel('camera')
@@ -977,21 +996,28 @@ function bindCamera() {
 
 function layoutRuler() {
   if (!timeline || clean) return
-  const area = el('timeline').clientWidth - 20
-  const width = Math.max(area, Math.min(64000, area * 2 ** Number(el('trackZoom').value)))
-  el('track').style.width = width + 'px'
-  const scale = width / timeline.duration
+  const area = Math.max(1, el('timeline').clientWidth - 20)
+  const zoom = el('trackZoom')
+  const width = Math.min(64000, area * 2 ** Number(zoom.value))
+  const rulerWidth = Math.max(area, width)
+  const track = el('track')
+  track.style.width = width + 'px'
+  track.style.setProperty('--extent', rulerWidth + 'px')
+  track.style.setProperty('--end', 100 * timeline.duration / timeline.span + '%')
+  el('less').disabled = +zoom.value <= +zoom.min
+  el('more').disabled = +zoom.value >= +zoom.max || width >= 64000
+  const scale = width / timeline.span
   const gap =
-    [0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 2400, 4800].find(
+    [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 2400, 4800].find(
       (x) => x * scale >= 55,
-    ) || 10000
+    ) || Math.ceil(60 / scale)
   const ticks = document.createDocumentFragment()
-  for (let i = 0; i < (timeline.duration * 5) / gap; i++) {
+  for (let i = 0; i < (rulerWidth * 5) / (scale * gap); i++) {
     const tick = document.createElement('div')
     const seconds = (i * gap) / 5
     tick.className = 'tick'
     tick.style.left = seconds * scale + 'px'
-    if (i % 5 === 0 && seconds * scale < width - 30) {
+    if (i % 5 === 0 && seconds * scale < rulerWidth - 40) {
       tick.classList.add('major')
       const label = document.createElement('span')
       label.textContent = +seconds.toFixed(2) + 's'
@@ -1000,9 +1026,17 @@ function layoutRuler() {
     ticks.append(tick)
   }
   el('ruler').replaceChildren(ticks)
+  for (const node of el('clips').children) {
+    const c = timeline.clips[+node.dataset.index]
+    node.classList.toggle('compact', (c.end - c.start) * scale < 36)
+  }
+  for (const node of el('cameraTrack').querySelectorAll('.key')) {
+    const c = timeline.clips[+node.dataset.index]
+    node.hidden = (c.end - c.start) * scale < 16
+  }
   for (const cam of el('cameraTrack').querySelectorAll('.camClip')) {
     const c = timeline.clips[+cam.dataset.index]
-    const space = ((width * (c.end - c.start)) / timeline.duration) * Number(cam.dataset.span || 1)
+    const space = ((width * (c.end - c.start)) / timeline.span) * Number(cam.dataset.span || 1)
     const full = cam.dataset.mode
     const compact = {
       'Follow pen': 'Follow',
@@ -1019,17 +1053,18 @@ function layoutRuler() {
 }
 function highlight() {
   for (const node of el('clips').querySelectorAll('.clip')) {
-    const chosen = Number(node.dataset.index) === active
+    const chosen = !inGap() && Number(node.dataset.index) === active
     node.classList.toggle('active', chosen)
     node.setAttribute('aria-pressed', chosen)
   }
 }
 function buildTrack() {
   el('total').textContent = clock(timeline.duration)
-  el('ruler').setAttribute('aria-valuemax', timeline.duration)
+  el('total').classList.toggle('fixed', project.duration != null)
+  el('ruler').setAttribute('aria-valuemax', timeline.span)
   const shots = [],
     views = []
-  const pct = (t) => (100 * t) / timeline.duration + '%'
+  const pct = (t) => (100 * t) / timeline.span + '%'
   for (const [index, c] of timeline.clips.entries()) {
     const item = c.shot,
       duration = c.end - c.start
@@ -1038,7 +1073,7 @@ function buildTrack() {
       button.className = kind
       button.dataset.index = index
       button.style.left = pct(c.start)
-      button.style.width = 'calc(' + pct(duration) + ' - 3px)'
+      button.style.width = 'max(1px, ' + pct(duration) + ' - 3px)'
       button.style.setProperty('--color', item.color)
       return button
     }
@@ -1084,7 +1119,7 @@ function buildTrack() {
       const cam = block('camClip')
       const length = scene.end - scene.at
       cam.style.left = pct(atTime(c, scene.at))
-      cam.style.width = 'calc(' + pct(duration * length) + ' - 3px)'
+      cam.style.width = 'max(1px, ' + pct(duration * length) + ' - 3px)'
       cam.dataset.first = scene.first
       cam.dataset.end = scene.end
       cam.dataset.mode = scene.start.camera
@@ -1114,14 +1149,97 @@ function buildTrack() {
 
 function changeZoom(value) {
   const scroll = el('timeline')
-  const fraction = time / timeline.duration
+  const fraction = time / timeline.span
   const previous = el('track').offsetWidth * fraction - scroll.scrollLeft
-  slider('trackZoom', clamp(value, 0, 6))
+  const zoom = el('trackZoom')
+  slider('trackZoom', clamp(value, +zoom.min, +zoom.max))
   layoutRuler()
   scroll.scrollLeft = el('track').offsetWidth * fraction - previous
 }
 
+function bindDuration() {
+  const dialog = el('durationDialog')
+  const input = el('durationSeconds')
+  const track = el('track')
+  const handle = el('endHandle')
+  function apply(seconds, keepScale = false) {
+    dialog.close()
+    pause()
+    const oldSpan = timeline.span
+    const scroll = el('timeline').scrollLeft
+    if (seconds !== project.duration) {
+      record()
+      if (seconds == null) delete project.duration
+      else project.duration = seconds
+      rebuild()
+      seek(Math.min(time, timeline.duration))
+    }
+    if (keepScale) {
+      const zoom = el('trackZoom')
+      slider('trackZoom', clamp(+zoom.value + Math.log2(timeline.span / oldSpan), +zoom.min, +zoom.max))
+      layoutRuler()
+      el('timeline').scrollLeft = scroll
+    } else changeZoom(0)
+  }
+  function hint() {
+    const delta = decimal(+input.value - timeline.contentEnd)
+    el('durationHint').textContent = 'Shots end at ' + clock(timeline.contentEnd) + '. ' +
+      (delta > 0 ? 'The last frame holds for ' + delta + 's.'
+        : delta < 0 ? 'Playback and export stop early. Later shots stay editable.'
+        : 'Fit to shots keeps the length in sync as you edit.')
+  }
+  function open() {
+    pause()
+    input.value = timeline.duration.toFixed(2)
+    hint()
+    dialog.showModal()
+    input.focus()
+    input.select()
+  }
+  el('total').onclick = open
+  input.oninput = hint
+  el('durationClose').onclick = () => dialog.close()
+  el('autoDuration').onclick = () => apply(undefined)
+  el('durationForm').onsubmit = (e) => {
+    e.preventDefault()
+    apply(+input.value)
+  }
+  let drag
+  handle.onpointerdown = (e) => {
+    if (e.button !== 0) return
+    pause()
+    drag = { x: e.clientX, scale: timeline.span / track.getBoundingClientRect().width }
+    handle.setPointerCapture(e.pointerId)
+  }
+  handle.onpointermove = (e) => {
+    if (!drag || !handle.hasPointerCapture(e.pointerId)) return
+    const dx = e.clientX - drag.x
+    if (Math.abs(dx) < 3 && !drag.seconds) return
+    const target = timeline.duration + dx * drag.scale
+    drag.seconds = Math.max(0.01, decimal(target))
+    if (snapping && !e.altKey && Math.abs(target - timeline.contentEnd) < 5 * drag.scale)
+      drag.seconds = timeline.contentEnd
+    track.style.setProperty('--end', 100 * drag.seconds / timeline.span + '%')
+    el('total').textContent = clock(drag.seconds)
+  }
+  handle.onpointerup = () => {
+    if (!drag) return
+    const seconds = drag.seconds
+    drag = null
+    if (seconds) apply(seconds, true)
+    else open()
+  }
+  handle.onlostpointercapture = () => {
+    if (!drag) return
+    drag = null
+    layoutRuler()
+    el('total').textContent = clock(timeline.duration)
+  }
+  handle.onclick = e => { if (!e.detail) open() }
+}
+
 function bindTimeline() {
+  bindDuration()
   const track = el('track'),
     guide = el('guide'),
     container = el('timeline')
@@ -1151,7 +1269,7 @@ function bindTimeline() {
   )
   function timeFor(e, snap = true) {
     const rect = track.getBoundingClientRect()
-    const scale = timeline.duration / rect.width
+    const scale = timeline.span / rect.width
     const raw = (e.clientX - rect.left) * scale
     if (snapping && snap && !e.altKey) {
       let distance = 6 * scale,
@@ -1173,7 +1291,7 @@ function bindTimeline() {
       }
       if (closest !== undefined) return closest
     }
-    return clamp(snapping && !e.altKey ? Math.round(raw * fps()) / fps() : raw, 0, timeline.duration)
+    return clamp(snapping && !e.altKey ? Math.round(raw * fps()) / fps() : raw, 0, timeline.span)
   }
   const ruler = el('ruler')
   ruler.onpointerdown = (e) => {
@@ -1184,6 +1302,13 @@ function bindTimeline() {
   ruler.onpointermove = (e) => {
     if (ruler.hasPointerCapture(e.pointerId)) seek(timeFor(e))
   }
+  for (const lane of [el('clips'), el('cameraTrack')]) {
+    lane.onclick = (e) => {
+      if (e.target !== lane) return
+      pause()
+      seek(timeFor(e))
+    }
+  }
   function select(index) {
     pause()
     const c = timeline.clips[index]
@@ -1193,13 +1318,13 @@ function bindTimeline() {
   }
   function guideAt(t, label) {
     guide.hidden = false
-    guide.style.left = clamp(t / timeline.duration, 0, 1) * 100 + '%'
+    guide.style.left = clamp(t / timeline.span, 0, 1) * 100 + '%'
     const text = guide.firstElementChild
     text.textContent = label
     text.style.transform =
-      t / timeline.duration > 0.9
+      t / timeline.span > 0.9
         ? 'translateX(-100%)'
-        : t / timeline.duration < 0.1
+        : t / timeline.span < 0.1
           ? 'none'
           : 'translateX(-50%)'
   }
@@ -1207,6 +1332,8 @@ function bindTimeline() {
   function finish() {
     if (!drag) return
     drag.node.classList.remove('dragging')
+    if (drag.mode === 'key') drag.node.style.left = drag.left
+    guide.classList.remove('keyGuide')
     guide.hidden = true
     drag = null
   }
@@ -1217,7 +1344,7 @@ function bindTimeline() {
     const index = Number(node.dataset.index)
     const k = Number(node.dataset.key)
     const mode = node.classList.contains('key') ? 'key' : e.target.dataset.trim || 'move'
-    drag = { node, mode, index, k, x: e.clientX, scroll: container.scrollLeft, id: e.pointerId }
+    drag = { node, mode, index, k, x: e.clientX, left: node.style.left, scroll: container.scrollLeft, id: e.pointerId }
     track.setPointerCapture(e.pointerId)
   })
   track.addEventListener('pointermove', (e) => {
@@ -1231,22 +1358,35 @@ function bindTimeline() {
     if (e.clientX > viewport.right - 24) container.scrollLeft += 12
     const c = timeline.clips[index]
     const raw =
-      ((e.clientX - drag.x + container.scrollLeft - drag.scroll) / track.offsetWidth) * timeline.duration
+      ((e.clientX - drag.x + container.scrollLeft - drag.scroll) / track.offsetWidth) * timeline.span
     const diff = snapping && !e.altKey ? Math.round(raw * fps()) / fps() : raw
     if (mode === 'move') {
       const at = timeFor(e, false)
+      const gap = !timeline.clips.some(other => at >= other.start && at < other.end)
+      if (gap || (c.shot.startAt && at >= c.start && at < c.end)) {
+        const before = timeline.clips.findLast(other => other !== c && other.end <= at)
+        const start = Math.max(before?.end ?? 0, c.start + diff)
+        const insert = timeline.clips.indexOf(before) + 1
+        drag.to = insert - (insert > index ? 1 : 0)
+        drag.startAt = start
+        guideAt(start, clock(start))
+        return
+      }
+      drag.startAt = undefined
       let insert = timeline.clips.findIndex((other) => at < (other.start + other.end) / 2)
       if (insert === -1) insert = timeline.clips.length
       drag.to = insert - (insert > index ? 1 : 0)
-      guideAt(timeline.clips[insert]?.start ?? timeline.duration, 'Shot ' + two(drag.to + 1))
+      guideAt(timeline.clips[insert]?.start ?? timeline.contentEnd, 'Shot ' + two(drag.to + 1))
     } else if (mode === 'key') {
       // A move cannot cross a scene boundary or replace a neighbouring key.
       const keys = c.shot.keys
       const min = atTime(c, keys[drag.k - 2]?.at ?? 0)
       const max = atTime(c, keys[drag.k]?.at ?? 1)
       const gap = Math.min(1 / fps(), (max - min) / 3)
-      const target = clamp(timeFor(e, false), min + gap, keys[drag.k] ? max - gap : clipEnd(c))
+      const target = clamp(atTime(c, keys[drag.k - 1].at) + diff, min + gap, keys[drag.k] ? max - gap : clipEnd(c))
       drag.at = localFraction(c, target)
+      node.style.left = 100 * target / timeline.span + '%'
+      guide.classList.add('keyGuide')
       guideAt(target, clock(target))
     } else if (mode === 'lead') {
       drag.patch = { delay: clamp(c.shot.delay + diff, 0, 600) }
@@ -1272,7 +1412,7 @@ function bindTimeline() {
   })
   track.addEventListener('pointerup', (e) => {
     if (!drag || drag.id !== e.pointerId) return
-    const { index, k, mode, moved, to, patch, at } = drag
+    const { index, k, mode, moved, to, patch, at, startAt } = drag
     finish()
     if (!moved) {
       if (mode === 'key') gotoKey(index, k)
@@ -1280,19 +1420,20 @@ function bindTimeline() {
       return
     }
     if (mode === 'move') {
-      if (to === index) return
+      if (to === index && startAt == null) return
       record()
-      project.shots.splice(to, 0, project.shots.splice(index, 1)[0])
+      const [item] = project.shots.splice(index, 1)
+      if (startAt > 0) item.startAt = startAt
+      else delete item.startAt
+      project.shots.splice(to, 0, item)
       newSelection(to)
       showPanel('writing')
     } else if (mode === 'key') {
-      record()
       const shot = project.shots[index]
+      if (shot.keys[k - 1].at === at) return
+      record()
       shot.keys[k - 1].at = at
-      buildTrack()
-      keyList()
-      store()
-      gotoKey(index, k)
+      updateKeys()
     } else if (patch) {
       record()
       Object.assign(project.shots[index], patch)
@@ -1330,7 +1471,7 @@ function rebuild(preserve) {
 function revealPlayhead() {
   if (clean) return
   const container = el('timeline')
-  const x = (el('track').offsetWidth * time) / timeline.duration
+  const x = (el('track').offsetWidth * time) / timeline.span
   if (x < container.scrollLeft || x > container.scrollLeft + container.clientWidth - 20)
     container.scrollLeft = Math.max(0, x - Math.min(120, container.clientWidth / 3))
 }
@@ -1338,13 +1479,18 @@ let lastRefresh = 0,
   frameCount = 0,
   measureStart = 0
 function seek(seconds, scroll = false) {
-  time = clamp(seconds, 0, timeline.duration)
+  resetPreview()
+  time = clamp(seconds, 0, timeline.span)
   const index = currentClip(timeline, time)
-  if (index !== active) {
+  const changed = index !== active
+  if (changed) {
     active = index
     inspect()
-    highlight()
     lastGroup = null
+  }
+  if (!playing || changed || wordField.inert !== inGap()) {
+    syncGap()
+    highlight()
   }
   if (lastInk !== currentInk()) syncColor()
   const refresh = !playing || performance.now() - lastRefresh > 85
@@ -1354,7 +1500,7 @@ function seek(seconds, scroll = false) {
     el('ruler').setAttribute('aria-valuenow', time.toFixed(3))
     lastRefresh = performance.now()
   }
-  el('cursor').style.left = (time / timeline.duration) * 100 + '%'
+  el('cursor').style.left = (time / timeline.span) * 100 + '%'
   if (scroll && refresh) revealPlayhead()
   draw(time)
 }
@@ -1409,7 +1555,7 @@ function tick(now) {
     next = clip().start + ((next - clip().start) % (clip().end - clip().start))
     anchor = now - next * 1000
   }
-  if (next >= timeline.duration) {
+  if (looping !== 2 && next >= timeline.duration) {
     if (looping) {
       next %= timeline.duration
       anchor = now - next * 1000
@@ -1426,9 +1572,10 @@ function togglePlay() {
     pause()
     return
   }
-  if (looping === 2 && (poster || time >= clip().end - 0.001)) seek(clip().start, true)
+  resetPreview()
+  if (looping === 2 && (poster || inGap() || time >= clip().end - 0.001)) seek(clip().start, true)
   else if (poster === 'full') seek(0, true)
-  else if (poster) seek(clip().start, true)
+  else if (poster && clip().start < timeline.duration) seek(clip().start, true)
   else if (time >= timeline.duration - 0.001) seek(0, true)
   poster = false
   playing = true
@@ -1447,7 +1594,12 @@ function changeShot(key, value, preserve) {
   const before = clip()
   const fraction = (time - before.write) / (before.finish - before.write || 1)
   const item = selected()
-  if (key === 'start') item.delay = clamp(value - before.start, 0, 600)
+  if (key === 'start') {
+    const earliest = timeline.clips[active - 1]?.end ?? 0
+    item.delay = Math.min(item.delay, Math.max(0, value - earliest))
+    if (value - item.delay > earliest) item.startAt = value - item.delay
+    else delete item.startAt
+  }
   else if (key === 'drawTime') item.speed = clamp(before.base / value, 0.1, 10)
   else item[key] = value
 
@@ -1476,7 +1628,12 @@ function add(duplicate) {
   const item = duplicate
     ? structuredClone(selected())
     : shot('Text', { size: 40, tool: selected().tool, color: selected().color })
-  const at = duplicate ? active + 1 : project.shots.length
+  let at = duplicate ? active + 1 : project.shots.length
+  if (duplicate) delete item.startAt
+  else if (inGap()) {
+    item.startAt = time
+    at = time < clip().start ? 0 : active + 1
+  }
   project.shots.splice(at, 0, item)
   newSelection(at)
   showPanel('writing')
@@ -1500,7 +1657,7 @@ function replace(next) {
 }
 function newSequence() {
   const { ratio, quality } = project
-  const blank = { ratio, quality, bed: 'Auto', shots: [shot('')] }
+  const blank = { ratio, quality, bed: 'Auto', duration: 10, shots: [shot('')] }
   emptySequence = JSON.stringify(blank)
   replace(blank)
   showPanel('writing')
@@ -1575,9 +1732,10 @@ function bind() {
   }
   el('forward').onclick = () => {
     pause()
-    seek(clip().end, true)
+    const next = timeline.clips.find(c => c.start > time + 1e-7)
+    seek(Math.min(next?.start ?? timeline.duration, timeline.duration), true)
   }
-  el('add').onclick = () => add(false)
+  el('add').onclick = el('insertShot').onclick = () => add(false)
   el('copy').onclick = () => add(true)
   el('remove').onclick = () => {
     if (project.shots.length === 1) return
@@ -1736,14 +1894,26 @@ function bind() {
   exportsUI()
 }
 
+function resetPreview() {
+  if (!previewPose) return
+  previewPose = null
+  el('resetPreview').hidden = true
+}
 function gestures() {
   const pointers = new Map()
   const distance = () => {
     const [a, b] = pointers.values()
     return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
   }
-  const updateCamera = (values) => editCamera(values)
-  const zoom = (factor) => updateCamera({ zoom: clamp(Math.round(viewNow().zoom * factor), 25, 600) })
+  const preview = () => previewPose ?? viewNow()
+  function updateCamera(values) {
+    if (running) return
+    if (playing) pause()
+    previewPose = pose({ ...preview(), ...values })
+    el('resetPreview').hidden = false
+    draw(time)
+  }
+  const zoom = (factor) => updateCamera({ zoom: preview().zoom * factor })
   el('view').onclick = () => {
     if (clean) hideUI(false)
   }
@@ -1761,13 +1931,14 @@ function gestures() {
       dy = e.clientY - point.y
     point.x = e.clientX
     point.y = e.clientY
+    if (!dx && !dy) return
     if (dist) zoom(distance() / dist)
     else {
       const k = 220 / Math.min(canvas.clientWidth, canvas.clientHeight)
-      const yaw = viewNow().yaw - dx * k
+      const yaw = preview().yaw - dx * k
       updateCamera({
-        yaw: Math.round(((((yaw + 540) % 360) + 360) % 360) - 180),
-        tilt: clamp(Math.round(viewNow().tilt + dy * k), 5, 90),
+        yaw: ((((yaw + 540) % 360) + 360) % 360) - 180,
+        tilt: preview().tilt + dy * k,
       })
     }
   }
@@ -1780,8 +1951,10 @@ function gestures() {
     },
     { passive: false },
   )
-  canvas.ondblclick = () => {
-    if (!clean) updateCamera(preset(currentScene().start.camera))
+  el('resetPreview').onclick = canvas.ondblclick = () => {
+    if (clean || !previewPose) return
+    resetPreview()
+    draw(time)
   }
 }
 

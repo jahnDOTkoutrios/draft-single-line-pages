@@ -140,7 +140,7 @@ export function compile(project) {
     const previous = prior?.changes?.at(-1) ?? prior
     const swap = !!previous && (previous.tool !== shot.tool || previous.color !== shot.color)
     const motion = movement(shot, from, park, swap)
-    const start = cursor,
+    const start = Math.max(cursor, shot.startAt ?? 0),
       write = start + shot.delay
     const finish = write + motion.base / shot.speed
     const end = Math.max(start + 0.1, finish + shot.hold)
@@ -148,7 +148,9 @@ export function compile(project) {
     cursor = end
     return { ...motion, start, write, finish, end, shot, previous }
   })
-  return { bed, clips, duration: cursor }
+  // An explicit out point limits playback and full exports, never the editable shots.
+  const duration = project.duration ?? cursor
+  return { bed, clips, contentEnd: cursor, duration, span: Math.max(cursor, duration) }
 }
 
 function localTime(clip, time) {
@@ -194,8 +196,8 @@ export function focusPoint(clip, time) {
 }
 
 export function currentClip(timeline, time) {
-  const index = timeline.clips.findIndex((clip) => time < clip.end)
-  return index < 0 ? timeline.clips.length - 1 : index
+  // Hold the previous sheet and camera across gaps, even before a fresh sheet.
+  return Math.max(0, timeline.clips.findLastIndex(clip => time >= clip.start))
 }
 
 export function cleanChanges(changes) {
