@@ -1,4 +1,4 @@
-import { penIcons } from './pens.js'
+import { toolArt as penIcons } from './tool-art.js'
 
 // Keep the real form controls for labels, validation, live playback and saved files.
 // Only their pickers are replaced. Pointer input lands on the surrounding pill.
@@ -23,7 +23,7 @@ const styles = `
 .hasPicker.open:after { transform:translateY(2px) rotate(225deg) }
 .hasPicker.open, #inspector .hasPicker.open { color:#007ba9; box-shadow:var(--shadow) }
 .hasPicker #penArt { left:15px; width:24px }
-.hasPicker #penArt svg, .draftPicker svg { height:30px; width:24px; transform:rotate(30deg) }
+.hasPicker #penArt svg, .draftPicker.pens svg { height:30px; width:24px; transform:rotate(30deg) }
 .hasPicker #tool { padding-left:47px; height:max(41px, var(--ui)) }
 .hasPicker #camera { padding-left:39px }
 .hasPicker > select:first-child { padding-left:15px }
@@ -39,18 +39,24 @@ const styles = `
 }
 .draftPicker.above { transform-origin:bottom }
 .draftPicker::-webkit-scrollbar { display:none }
-.draftPicker [role=option] {
+.draftPicker .pickerRow {
   display:flex; align-items:center; gap:8px; padding:0 13px;
   min-height:44px; border-radius:100px; cursor:pointer;
   user-select:none; white-space:nowrap; touch-action:manipulation;
   transition:color .12s, background .12s;
 }
-.draftPicker [role=option]:focus-visible { outline:1.5px solid var(--sky);outline-offset:-2px }
-.draftPicker [aria-selected=true] { background:var(--ink); color:white }
+.draftPicker .pickerRow::after {
+  content:''; flex:0 0 20px; height:20px; margin-left:auto;
+}
+.draftPicker .pickerRow:is([aria-selected=true], [aria-checked=true])::after {
+  background:var(--check-mark) center / 100% no-repeat;
+}
+.draftPicker .pickerRow:focus-visible { outline:1.5px solid var(--sky);outline-offset:-2px }
+.draftPicker .pickerRow:is([aria-selected=true], [aria-checked=true]) { background:var(--ink); color:white }
 .draftPicker.pens { color:white; background:#141414 }
-.draftPicker.pens [aria-selected=true] { background:none; color:#65ceff }
+.draftPicker.pens .pickerRow[aria-selected=true] { background:none; color:var(--sky) }
 @media (hover:hover) {
-  .draftPicker [aria-selected=false]:hover { background:#0001 }
+  .draftPicker .pickerRow:is([aria-selected=false], [aria-checked=false]):hover { background:#0001 }
   .draftPicker.pens [role=option]:hover { color:#65ceff; background:none }
   .hasPicker:not(:has(:disabled)):hover { color:#007ba9 }
 }
@@ -89,13 +95,7 @@ export function installMenus() {
 }
 
 export function openMenu(select, anchor = select.parentElement) {
-  const toggle = current?.anchor === anchor
-  current?.close()
-  if (toggle || select.disabled) return
-
-  const pill = select.parentElement
   const pen = select.id === 'tool'
-  const dialog = select.closest('dialog')
   const picker = document.createElement('div')
   picker.id = 'draftPicker'
   picker.className = 'draftPicker' + (pen ? ' pens' : '')
@@ -104,29 +104,18 @@ export function openMenu(select, anchor = select.parentElement) {
     'aria-label',
     select.getAttribute('aria-label') || select.labels[0]?.textContent || select.id,
   )
-  const events = new AbortController()
-  const { signal } = events
-  function close(restore = false) {
-    events.abort()
-    clearInterval(timer)
-    picker.remove()
-    pill.classList.remove('open')
-    select.setAttribute('aria-expanded', 'false')
-    select.removeAttribute('aria-controls')
-    current = null
-    if (restore) (anchor === pill ? select : anchor).focus({ preventScroll: true })
-  }
-
+  const firstOption = select.options[0]
   const rows = [...select.options].map((option) => {
     const row = document.createElement('div')
+    row.className = 'pickerRow'
     row.setAttribute('role', 'option')
     row.tabIndex = -1
     if (pen)
       row.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 32">' + penIcons[option.value] + '</svg>'
     row.append(option.label)
     row.onclick = (event) => {
-      close(event.detail === 0)
-      if (option.selected || option.disabled) return
+      menu.close(event.detail === 0)
+      if (option.parentElement !== select || option.selected || option.disabled) return
       option.selected = true
       select.dispatchEvent(new Event('input', { bubbles: true }))
       select.dispatchEvent(new Event('change', { bubbles: true }))
@@ -138,7 +127,8 @@ export function openMenu(select, anchor = select.parentElement) {
   // Follow the pen while the sequence runs, without moving the user's focus.
   let lastIndex, lastColor
   function sync() {
-    if (select.disabled || document.body.classList.contains('clean')) return close()
+    if (firstOption !== select.options[0] || select.disabled || document.body.classList.contains('clean'))
+      return menu.close()
     if (lastIndex !== select.selectedIndex) {
       lastIndex = select.selectedIndex
       rows.forEach((row, i) => row.setAttribute('aria-selected', String(i === lastIndex)))
@@ -148,13 +138,36 @@ export function openMenu(select, anchor = select.parentElement) {
       if (color !== lastColor) picker.style.setProperty('--paint', (lastColor = color))
     }
   }
+  const menu = showPicker(anchor, picker, rows, { select, pen, initial: rows[select.selectedIndex] })
+  if (!menu) return
+  const timer = setInterval(sync, 100)
+  menu.signal.addEventListener('abort', () => clearInterval(timer))
+  sync()
+}
+
+// Native select replacements and the two-group machine picker share one popover.
+export function showPicker(anchor, picker, rows, { select, pen, initial, centered }) {
+  const toggle = current?.anchor === anchor
+  current?.close()
+  if (toggle || select?.disabled) return
+  const pill = select?.parentElement || anchor
+  const control = select || anchor
+  const dialog = control.closest('dialog')
+  const events = new AbortController()
+  const { signal } = events
+  function close(restore = false) {
+    events.abort()
+    picker.remove()
+    pill.classList.remove('open')
+    control.setAttribute('aria-expanded', 'false')
+    control.removeAttribute('aria-controls')
+    current = null
+    if (restore) (anchor === pill ? control : anchor).focus({ preventScroll: true })
+  }
   current = { anchor, close }
   pill.classList.add('open')
-  select.setAttribute('aria-expanded', 'true')
-  select.setAttribute('aria-controls', picker.id)
-  const timer = setInterval(sync, 100)
-  sync()
-  if (signal.aborted) return
+  control.setAttribute('aria-expanded', 'true')
+  control.setAttribute('aria-controls', picker.id)
   // A manual popover avoids clipping inside the export dialog and mobile inspector.
   if (picker.showPopover) picker.popover = 'manual'
   ;(dialog || document.body).append(picker)
@@ -170,10 +183,11 @@ export function openMenu(select, anchor = select.parentElement) {
     const above = rect.top - top - 8
     const below = bottom - rect.bottom - 8
     picker.style.minWidth = Math.min(right - left, Math.max(rect.width, pen ? 187 : 130)) + 'px'
-    const up = above >= picker.scrollHeight ? pen || below < picker.scrollHeight : below < above
+    const up = above >= picker.scrollHeight ? centered || pen || below < picker.scrollHeight : below < above
     picker.classList.toggle('above', up)
     picker.style.maxHeight = Math.max(50, up ? above : below) + 'px'
-    picker.style.left = Math.max(left, Math.min(rect.left, right - picker.offsetWidth)) + 'px'
+    const x = rect.left + (centered ? (rect.width - picker.offsetWidth) / 2 : 0)
+    picker.style.left = Math.max(left, Math.min(x, right - picker.offsetWidth)) + 'px'
     picker.style.top = (up ? rect.top - 8 - picker.offsetHeight : rect.bottom + 8) + 'px'
   }
   position()
@@ -182,7 +196,7 @@ export function openMenu(select, anchor = select.parentElement) {
     row.focus({ preventScroll: true })
     row.scrollIntoView({ block: 'nearest' })
   }
-  focus(rows[select.selectedIndex] || rows[0])
+  focus(initial || rows[0])
 
   let typed = '',
     lastKey = 0
@@ -221,4 +235,5 @@ export function openMenu(select, anchor = select.parentElement) {
   window.addEventListener('resize', position, { signal })
   window.visualViewport?.addEventListener('resize', position, { signal })
   dialog?.addEventListener('close', () => close(), { signal })
+  return { close, signal }
 }

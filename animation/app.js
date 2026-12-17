@@ -1,12 +1,13 @@
-import { installMenus, openMenu } from './menus.js'
-import { specimen, overprintsReel } from './specimen.js?v=3'
+import { drafts, videoCache } from './storage.js'
+import { prepareFile, projectFiles, resetFile } from './files.js'
+import { installMenus, openMenu, showPicker } from './menus.js?v=6'
+import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js'
+import { makeRig, cameras } from './rig.js?v=6'
 import {
   detailRenderer,
   penAt,
   cleanChanges,
-  pens,
   ratios,
   sheet,
   compile,
@@ -15,9 +16,11 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js?v=2'
-import { penIcons } from './pens.js'
-import { videoFormat, renderVideo } from './export.js'
+} from './sequence.js?v=6'
+import { toolArt as penIcons, machineArt } from './tool-art.js'
+import { machines, machineOf, toolsFor, convert, cameraName, readTool } from './machines.js'
+import { study, crossCuts } from './study.js'
+import { videoFormat, renderVideo } from './export.js?v=6'
 
 const el = (id) => document.getElementById(id)
 const canvas = el('canvas'),
@@ -53,8 +56,13 @@ const colors = {
   Green: '#00896a',
   Violet: '#9e55f6',
 }
-const storage = 'draft-animator-v1'
+const parseProject = raw => normalizeProject(JSON.parse(raw))
+const vault = drafts(parseProject, showSaveState)
+let initialized = false,
+  rememberQueued = false,
+  lastViewSave = 0
 let openingPreview, reelPreview, emptySequence
+let editingDraft = false
 const undo = [],
   redo = []
 let rendered,
@@ -69,7 +77,7 @@ let playing = false,
   poster = true,
   running,
   clean = false
-let anchor, animation, timer, lastGroup, lastEdit, downloadUrl
+let anchor, animation, timer, lastGroup, lastEdit
 const selected = () => project.shots[active]
 const clip = () => timeline.clips[active]
 const inGap = () => time < clip().start || time > clip().end
@@ -268,6 +276,26 @@ function previewStory() {
 }
 
 function applyFormat(ratio, bed, width, depth) {
+  // Keep the editable specimen upright in a reel. Swap only untouched
+  // layout values and keep the user's text, palette and custom keyframes.
+  if (project.story === 'machines' && ratio !== project.ratio && bed === 'Auto' && project.bed === 'Auto') {
+    const from = study(project.ratio).shots,
+      to = study(ratio).shots
+    project.shots.forEach((current, i) => {
+      const ref = from[i],
+        next = to[i]
+      if (!ref || current.text !== ref.text) return
+      current.text = next.text
+      if (current.size === ref.size) current.size = next.size
+      if (JSON.stringify(current.keys) === JSON.stringify(ref.keys)) current.keys = next.keys
+      if (machineOf(current) !== ref.machine) return
+      if (current.speed === ref.speed) current.speed = next.speed
+      current.changes.forEach((stop, j) => {
+        if (stop.at === ref.changes[j]?.at && next.changes[j]) stop.at = next.changes[j].at
+      })
+      current.changes = cleanChanges(current.changes, ref.machine)
+    })
+  }
   if (project.story === 'specimen' && ratio !== project.ratio) {
     const from = specimen(project.ratio).shots
     const to = specimen(ratio).shots
@@ -335,6 +363,8 @@ function demo() {
 
 function normalizeProject(value) {
   if (
+    typeof value?.ratio !== 'string' ||
+    typeof value.bed !== 'string' ||
     !Object.hasOwn(ratios, value.ratio) ||
     !(value.bed === 'Auto' || value.bed === 'Custom' || Object.hasOwn(ratios, value.bed)) ||
     !Array.isArray(value.shots) ||
@@ -343,10 +373,16 @@ function normalizeProject(value) {
   )
     throw Error('Invalid sequence')
   const shots = value.shots.map((item) => {
+    const machine = item.machine ?? 'plotter'
     if (
       typeof item.text !== 'string' ||
       item.text.length > 400 ||
-      !Object.hasOwn(pens, item.tool) ||
+      typeof item.color !== 'string' ||
+      typeof item.tool !== 'string' ||
+      typeof item.camera !== 'string' ||
+      typeof machine !== 'string' ||
+      !Object.hasOwn(machines, machine) ||
+      !machines[machine].tools.includes(readTool(item.tool, machine)) ||
       !Object.hasOwn(cameras, item.camera) ||
       !/^#[a-f0-9]{6}$/i.test(item.color) ||
       typeof item.park !== 'boolean'
@@ -355,18 +391,24 @@ function normalizeProject(value) {
     const result = shot(item.text)
     for (const input of fields) {
       const k = input.id,
-        v =
-          k === 'zoom' && item.paper === true && Number.isFinite(item[k]) ? clamp(item[k], 25, 600) : item[k]
+        v = item[k] ?? result[k]
       if (input.type === 'number') {
         const min = k === 'yaw' ? -180 : +input.min
         const max = k === 'tilt' ? 90 : k === 'yaw' ? 180 : +input.max
-        if (!Number.isFinite(v) || v < min || v > max) throw Error('Invalid ' + k)
+        if (!Number.isFinite(v)) throw Error('Invalid ' + k)
+        result[k] = clamp(v, min, max)
+        continue
       }
       if (input.tagName === 'SELECT' && !Array.from(input.options).some((option) => option.value === v))
         throw Error('Invalid ' + k)
       result[k] = v
     }
-    result.changes = cleanChanges(item.changes)
+    if (item.machine) result.machine = machine
+    result.tool = readTool(item.tool, machine)
+    result.changes = cleanChanges(item.changes, machine)
+    if (Number.isFinite(item.layers)) result.layers = clamp(Math.round(item.layers), 1, 6)
+    if (Number.isFinite(item.cutDepth)) result.cutDepth = clamp(item.cutDepth, 0.3, 2.5)
+    if (Number.isFinite(item.stitchPitch)) result.stitchPitch = clamp(item.stitchPitch, 0.8, 9)
     result.fresh = item.fresh === true
     result.paper = item.paper === true
     result.keys = importKeys(result, item.keys)
@@ -386,32 +428,86 @@ function normalizeProject(value) {
     depth,
     shots,
     duration: Number.isFinite(value.duration) && value.duration >= 0.01 ? value.duration : undefined,
-    story: ['specimen', 'ecal-2027'].includes(value.story) ? value.story : undefined,
+    story: ['specimen', 'ecal-2027', 'machines', 'cross-cuts'].includes(value.story)
+      ? value.story
+      : undefined,
   }
+}
+function showSaveState(mode, stamp, recovered, invalid) {
+  const at = stamp ? new Date(stamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+  let label = 'Save',
+    desc = 'Edits save automatically in this browser.'
+  if (mode === 'localStorage') {
+    label = 'Saved'
+    desc = at ? 'Autosaved at ' + at + ' in this browser.' : 'Saved in this browser.'
+  } else if (mode === 'sessionStorage' || mode === 'history') {
+    label = 'Tab only'
+    desc = 'Saved for this tab only. Download or copy the project before closing it.'
+  } else if (mode === 'failed') {
+    label = 'Save needed'
+    desc = 'This browser blocked autosave. Download or copy the project before leaving.'
+  }
+  if (recovered) desc = 'Restored your previous backup. ' + desc
+  if (invalid) desc += ' An unreadable draft is available below.'
+  el('saveLabel').textContent = label
+  el('saved').textContent = desc
+  el('saved').hidden = !mode && !invalid && !recovered
+  el('saveStatus').dataset.mode = invalid || recovered ? 'warning' : mode || 'new'
+  el('saveStatus').title = desc + ' Open project options.'
+  if (mode === 'failed' || recovered || (invalid && !mode)) toast(desc)
+}
+function flushView() {
+  if (!initialized || !editingDraft || !timeline) return
+  lastViewSave = performance.now()
+  vault.remember({
+    active,
+    time,
+    poster,
+    panel,
+    zoom: +el('trackZoom').value,
+    fps: el('fps').value,
+    resolution: el('resolution').value,
+    exportQuality: el('exportQuality').value,
+  })
+}
+function rememberView() {
+  if (!initialized || rememberQueued) return
+  rememberQueued = true
+  queueMicrotask(() => {
+    rememberQueued = false
+    flushView()
+  })
 }
 function store() {
-  // Viewing the cover or opening a blank sheet must not overwrite the last edit.
+  if (!initialized) return
   const current = JSON.stringify(project)
-  if (current === openingPreview || current === reelPreview || current === emptySequence) return
-  try {
-    localStorage.setItem(storage, JSON.stringify({ ...project, formatVersion: 3 }))
-  } catch {
-    toast('Browser storage is unavailable. Save a sequence file to keep your edits.')
-  }
-}
-function lastSequence() {
-  try {
-    const saved = localStorage.getItem(storage)
-    if (!saved) return
-    const previous = normalizeProject(JSON.parse(saved))
-    const normalized = JSON.stringify(previous)
-    if (normalized === JSON.stringify(normalizeProject(project))) return
-    // Older versions saved the untouched cover on launch.
-    if (previous.story === 'specimen' &&
-        normalized === JSON.stringify(normalizeProject(specimen(previous.ratio)))) return
-    return previous
-  } catch {
+  editingDraft = current !== openingPreview && current !== reelPreview && current !== emptySequence
+  if (!editingDraft) {
+    showSaveState()
     return
+  }
+  vault.save(project)
+  rememberView()
+}
+function offerResume() {
+  const draft = vault.current()
+  el('resume').hidden = !draft || editingDraft
+  if (el('resume').hidden) return
+  el('resume').onclick = () => {
+    const view = vault.view()
+    // Resuming an existing revision must not rotate its recovery copy.
+    record()
+    project = parseProject(draft.raw)
+    editingDraft = true
+    active = 0
+    refreshProject()
+    resize()
+    el('projectDialog').close()
+    showSaveState(draft.scope, draft.savedAt, false, !!vault.invalid())
+    if (Number.isFinite(view?.zoom)) changeZoom(view.zoom)
+    seek(Number.isFinite(view?.time) ? view.time : clip().finish, true)
+    showPanel(['writing', 'camera', 'plotter'].includes(view?.panel) ? view.panel : 'writing')
+    poster = view?.poster === 'full' ? 'full' : view?.poster === true
   }
 }
 function historyButtons() {
@@ -470,7 +566,22 @@ function draw(seconds) {
   paper.detail = playing
     ? null
     : detail(timeline, index, point, camera, renderQuality, Math.max(canvas.width, canvas.height))
-  rig.render({ ...camera, tool: pen.tool, color: pen.color }, point, focus, updated, paper.detail)
+  rig.render(
+    {
+      ...camera,
+      tool: pen.tool,
+      color: pen.color,
+      timeline,
+      index,
+      layerStart: section.layerStart,
+      machine: section.machine,
+      seconds,
+    },
+    point,
+    focus,
+    updated,
+    paper.detail,
+  )
   rendered = section
   section.lastTime = point.time
 }
@@ -478,7 +589,7 @@ function resize() {
   if (!rig || running) return
   const [a, b] = ratios[project.ratio]
   const margin = clean ? 0 : innerWidth <= 700 ? 14 : 34
-  const vertical = clean ? 0 : innerWidth <= 700 ? 8 : 28
+  const vertical = clean ? 0 : 45
   const scale = Math.min(
     (el('view').clientWidth - margin) / a,
     (el('view').clientHeight - margin - vertical) / b,
@@ -513,7 +624,7 @@ function inkList() {
       const stop = document.createElement('button')
       const at = c.write + (pen.at || 0) * (c.finish - c.write)
       stop.title = pen.tool + ' · ' + clock(at)
-      stop.setAttribute('aria-label', 'Pen ' + (index + 1) + ' · ' + stop.title)
+      stop.setAttribute('aria-label', machines[c.machine].noun + ' ' + (index + 1) + ' · ' + stop.title)
       stop.style.setProperty('--paint', pen.color)
       stop.innerHTML = '<svg viewBox="0 0 24 32" aria-hidden="true">' + penIcons[pen.tool] + '</svg>'
       stop.onclick = () => {
@@ -531,7 +642,7 @@ function editInk(field, value) {
   const insert = !field || (playing && c.base > 0 && time > c.write && time < c.finish)
   if (playing && field && pen[field] === value) return
   if (playing && field && c.base && time >= c.finish) {
-    toast('This pass is complete. Change ink as the pen draws.')
+    toast('This pass is complete. Change tools during a stroke.')
     syncColor()
     return
   }
@@ -551,7 +662,7 @@ function editInk(field, value) {
     }
   }
   if (insert && item.changes.length >= 100) {
-    toast('Maximum 100 pen changes per shot')
+    toast('Maximum 100 tool changes per shot')
     syncColor()
     return
   }
@@ -561,11 +672,11 @@ function editInk(field, value) {
     const base = penAt(c, at * c.base)
     const stop = { at, tool: base.tool, color: base.color }
     if (field) stop[field] = value
-    item.changes = cleanChanges([...item.changes, stop])
+    item.changes = cleanChanges([...item.changes, stop], machineOf(item))
     time = c.write + at * (c.finish - c.write)
   } else if (field) pen[field] = value
   const fraction = clamp((time - c.write) / (c.finish - c.write || 1), 0, 1)
-  if (playing && insert) {
+  if (playing && insert && c.machine === 'plotter') {
     // Retain already painted ink. A new stop changes the remainder of this
     // drawing and may add a tool swap before the following shot.
     const updated = compile(project)
@@ -577,7 +688,10 @@ function editInk(field, value) {
   const next = clip()
   seek(Math.min(clipEnd(next), next.write + fraction * (next.finish - next.write)), true)
   if (playing) anchor = performance.now() - time * 1000
-  if (!field) toast('Choose a pen or colour for this change.')
+  if (!field)
+    toast(
+      c.machine === 'drill' ? 'Choose a cutter for this change.' : 'Choose a tool or colour for this change.',
+    )
 }
 function syncColor() {
   const item = currentInk()
@@ -610,7 +724,7 @@ function configureRender(quality) {
   const sameBed =
     currentBed?.width === bed.width && currentBed?.depth === bed.depth && renderQuality === quality
   if (sameBed && previewMode === playing) return
-  if (!sameBed) rig.setBed(bed, quality)
+  if (!sameBed) rig.setBed(bed, quality, timeline.clips[active]?.machine)
   previewMode = playing
   currentBed = bed
   renderQuality = quality
@@ -626,6 +740,7 @@ function configureRender(quality) {
 
 function showPanel(name) {
   panel = name
+  rememberView()
   for (const button of document.querySelectorAll('nav button')) {
     const chosen = button.dataset.panel === name
     button.setAttribute('aria-pressed', chosen)
@@ -650,7 +765,192 @@ function slider(id, value) {
   input.value = value
   input.style.setProperty('--p', (100 * (+input.value - input.min)) / (input.max - input.min) + '%')
 }
+const processSettings = {
+  drill: {
+    key: 'cutDepth',
+    name: 'Depth',
+    label: 'Cut depth from the plate surface',
+    min: 0.3,
+    max: 2.5,
+    step: 0.1,
+    unit: 'mm',
+    value: 1.6,
+  },
+  printer: {
+    key: 'layers',
+    name: 'Layers',
+    label: 'Print layers',
+    min: 1,
+    max: 6,
+    step: 1,
+    unit: '',
+    value: 1,
+  },
+  sewing: {
+    key: 'stitchPitch',
+    name: 'Pitch',
+    label: 'Stitch spacing',
+    min: 0.8,
+    max: 9,
+    step: 0.1,
+    unit: 'mm',
+    value: 3.2,
+  },
+}
+const machineIcon = (id) =>
+  '<svg viewBox="0 0 32 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">' +
+  machineArt[id] +
+  '</svg>'
+function syncMachine(preserve) {
+  const shot = selected(),
+    id = machineOf(shot),
+    m = machines[id],
+    setting = processSettings[id]
+  if (el('tool').dataset.machine !== id) {
+    el('tool').dataset.machine = id
+    el('tool').replaceChildren(...toolsFor(shot).map((name) => new Option(name, name)))
+    el('toolLabel').textContent = m.noun
+    el('processName').textContent = m.action
+    el('drawTime').setAttribute('aria-label', m.action)
+    el('palette').hidden = id === 'drill'
+    el('palette').setAttribute('aria-label', m.color + ' colour')
+    el('palette').title = m.color + ' colour'
+    el('modelNumber').textContent = m.model
+    el('machineOpen').setAttribute('aria-label', 'Change machine, currently ' + m.label)
+    for (const n of document.querySelectorAll('.modelName')) n.textContent = m.label
+    for (const n of document.querySelectorAll('.modelArt')) n.innerHTML = machineIcon(id)
+    for (const o of el('camera').options) o.textContent = cameraName(o.value, id)
+    el('processSetting').hidden = !setting
+    el('fresh').parentElement.lastChild.textContent = 'Start on fresh ' + m.surface
+    el('park').parentElement.lastChild.textContent =
+      id === 'plotter' ? 'Park pen after writing' : 'Park head after pass'
+    el('paper').parentElement.lastChild.textContent = 'Frame ' + m.surface
+    if (setting) {
+      el('processLabel').textContent = setting.name
+      el('processLabel').title = setting.label
+      el('processUnit').textContent = setting.unit
+      for (const field of [el('processValue'), el('processRange')]) {
+        field.min = setting.min
+        field.max = setting.max
+        field.step = setting.step
+        field.title = setting.label
+        field.setAttribute('aria-label', setting.label)
+      }
+    }
+  }
+  if (setting) {
+    const value = shot[setting.key] ?? setting.value
+    slider('processRange', value)
+    if (preserve !== el('processValue')) el('processValue').value = value
+  }
+  const boundary = active > 0 && machineOf(project.shots[active - 1]) !== id
+  el('fresh').disabled = boundary
+  el('fresh').checked = boundary || shot.fresh
+}
+function changeMachine(target, all) {
+  const affected = project.shots.map((item, i) => (all || i === active) && machineOf(item) !== target)
+  if (!affected.some(Boolean)) return
+  const gap = inGap()
+  const fraction = localFraction(clip(), time)
+  record()
+  project.shots.forEach((s, i) => {
+    if (affected[i]) convert(s, target)
+  })
+  // Retime from measured travel. Keep cut points and camera keys intact
+  // where the 0.1–10x speed range allows, including adjacent tool lifts.
+  const next = compile(project)
+  let limited = false
+  for (const [i, c] of next.clips.entries()) {
+    const old = timeline.clips[i]
+    if (c.base === old.base || !c.base || !old.base) continue
+    const speed = c.base / (old.finish - old.write)
+    c.shot.speed = clamp(speed, 0.1, 10)
+    if (c.shot.speed !== speed) limited = true
+  }
+  rebuild()
+  seek(gap ? time : Math.min(clipEnd(clip()), atTime(clip(), fraction)), true)
+  poster = all ? 'full' : true
+  if (limited) toast('Some shots changed length at the speed limit.')
+}
+function openMachines(anchor) {
+  if (playing) pause()
+  const picker = el('machineMenuTemplate').content.firstElementChild.cloneNode(true)
+  const [whole, single] = picker.querySelectorAll('#machineScope button')
+  const options = picker.querySelector('#machineOptions')
+  const machine = machineOf(selected())
+  const uniform = project.shots.every((shot) => machineOf(shot) === machine)
+  let all = uniform || inGap()
+  single.disabled = inGap()
+  single.textContent = 'Shot ' + two(active + 1)
+  const rows = Object.entries(machines).map(([id, model]) => {
+    const row = document.createElement('button')
+    row.setAttribute('role', 'menuitemradio')
+    row.tabIndex = -1
+    row.className = 'pickerRow'
+    row.dataset.model = id
+    row.innerHTML = machineIcon(id) + model.label
+    row.title = [model.model, model.description, model.tools.join(', ')].join(' · ')
+    row.onclick = () => {
+      menu.close(true)
+      changeMachine(id, all)
+    }
+    options.append(row)
+    return row
+  })
+  function scope(value) {
+    all = value
+    whole.setAttribute('aria-checked', String(all))
+    single.setAttribute('aria-checked', String(!all))
+    for (const row of rows)
+      row.setAttribute('aria-checked', String((!all || uniform) && row.dataset.model === machine))
+  }
+  whole.onclick = () => scope(true)
+  single.onclick = () => scope(false)
+  scope(all)
+  const menu = showPicker(anchor, picker, [whole, single, ...rows].filter(row => !row.disabled), {
+    centered: anchor === el('machineOpen'),
+    initial: rows.find((row) => row.dataset.model === machine),
+  })
+}
+function bindMachines() {
+  for (const anchor of [el('machineOpen'), el('chooseMachine')]) {
+    anchor.onclick = () => openMachines(anchor)
+    anchor.onkeydown = (event) => {
+      if (event.key === ' ') event.stopPropagation()
+      if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
+        event.preventDefault()
+        openMachines(anchor)
+      }
+    }
+  }
+  el('crossCuts').onclick = () => {
+    replace({ ...crossCuts(project.ratio), quality: project.quality })
+    showPanel('writing')
+    seek(timeline.duration, true)
+    poster = 'full'
+  }
+  el('study').onclick = () => {
+    replace({ ...study(project.ratio), quality: project.quality })
+    showPanel('writing')
+    seek(atTime(timeline.clips[2], 0.66), true)
+    poster = 'full'
+  }
+  el('tool').oninput = () => editInk('tool', el('tool').value)
+  for (const input of [el('processRange'), el('processValue')]) {
+    input.oninput = () => {
+      const s = processSettings[machineOf(selected())]
+      if (!s || !input.value || !input.validity.valid) return
+      changeShot(s.key, +input.value, input)
+    }
+    input.onblur = () => syncMachine()
+    input.onkeydown = (e) => {
+      if (e.key === 'Enter') input.blur()
+    }
+  }
+}
+
 function inspect(preserve) {
+  syncMachine(preserve)
   el('empty').disabled = !selected().text
   el('text').placeholder = project.shots.length === 1 ? 'Type…' : 'Camera only'
   el('textSample').textContent = selected().text.replace(/\s*\n\s*/g, ' ')
@@ -677,7 +977,6 @@ function inspect(preserve) {
   el('missing').hidden = !c.missing.length
   el('missing').textContent = 'Missing in Draft: ' + c.missing.join(' ')
   slider('speedRange', selected().speed)
-  el('fresh').checked = selected().fresh
   el('insertInk').disabled = !c.base || !selected().text.trim()
   inkList()
   syncColor()
@@ -697,7 +996,7 @@ function syncPlotter(preserve) {
   if (preserve !== el('outerDepth')) el('outerDepth').value = depth
   slider('outerWidthRange', width)
   slider('outerDepthRange', depth)
-  el('paperSize').textContent = 'Paper ' + (width - 123) + ' × ' + (depth - 90) + ' mm'
+  el('paperSize').textContent = 'Surface ' + (width - 123) + ' × ' + (depth - 90) + ' mm'
   const schema = el('schema'),
     area = el('diagram')
   const k = Math.min(
@@ -1046,9 +1345,9 @@ function layoutRuler() {
       Studio: 'Studio',
     }
     const short = space < full.length * 8.2 + 26
-    const name = short ? compact[full] : full
+    const name = short ? compact[full] : cameraName(full, c.machine)
     cam.querySelector('b').textContent = space < name.length * 8 + 22 ? (space > 31 ? name[0] : '') : name
-    cam.setAttribute('aria-label', full + ' · Shot ' + two(+cam.dataset.index + 1))
+    cam.setAttribute('aria-label', cameraName(full, c.machine) + ' · Shot ' + two(+cam.dataset.index + 1))
   }
 }
 function highlight() {
@@ -1059,6 +1358,7 @@ function highlight() {
   }
 }
 function buildTrack() {
+  const mixed = timeline.clips.some((c) => c.machine !== timeline.clips[0].machine)
   el('total').textContent = clock(timeline.duration)
   el('total').classList.toggle('fixed', project.duration != null)
   el('ruler').setAttribute('aria-valuemax', timeline.span)
@@ -1078,26 +1378,32 @@ function buildTrack() {
       return button
     }
     const node = block('clip')
-    if (item.fresh) node.classList.add('newSheet')
+    if (item.fresh || (index > 0 && c.layerStart === index)) node.classList.add('newSheet')
+    const tone = (pen) =>
+      c.machine === 'drill'
+        ? ['#505969', '#99a0aa', '#465268', '#788591', '#343c46'][machines.drill.tools.indexOf(pen.tool)]
+        : pen.color
     if (item.changes.length) {
       const cuts = [item, ...item.changes].map((pen) => {
         const progress = (item.delay + (pen.at || 0) * (c.finish - c.write)) / duration
-        return [pen.color, 100 * progress + '%']
+        return [tone(pen), 100 * progress + '%']
       })
       const stops = cuts.map(([color, start], i) => color + ' ' + start + ' ' + (cuts[i + 1]?.[1] || '100%'))
       node.style.setProperty('--ink-track', 'linear-gradient(to right,' + stops.join(',') + ')')
       node.classList.add('multi')
     }
-    const swatch = item.text.trim() ? item.color : '#575b64'
+    const swatch = item.text.trim() ? tone(item) : '#575b64'
     const tint = 'color-mix(in srgb,' + swatch + ' 14%,white)'
     node.style.setProperty('--color', tint)
     node.style.setProperty('--outline', 'color-mix(in srgb,' + swatch + ' 32%,white)')
-    node.style.setProperty('--paint', item.color)
+    node.style.setProperty('--paint', tone(item))
     node.title =
       'Shot ' + two(index + 1) + ' · ' + clock(c.start) + ' to ' + clock(c.end) + ' · Drag to reorder'
-    const tool = item.text.trim()
-      ? '<svg class="tool" viewBox="0 0 24 32" aria-hidden="true">' + penIcons[item.tool] + '</svg>'
-      : ''
+    const tool = mixed
+      ? '<span class="clipModel">' + machineIcon(c.machine) + '</span>'
+      : item.text.trim()
+        ? '<svg class="tool" viewBox="0 0 24 32" aria-hidden="true">' + penIcons[item.tool] + '</svg>'
+        : ''
     node.innerHTML =
       '<span class="lead"></span><span class="tail"></span>' +
       tool +
@@ -1106,13 +1412,25 @@ function buildTrack() {
     node.querySelector('.tail').style.width = item.text.trim() ? (item.hold / duration) * 100 + '%' : '0%'
     node.querySelector('b').dataset.short = item.text.trim().slice(0, 1)
     node.querySelector('b').textContent = item.text.trim() || (item.park ? 'Park' : 'Camera only')
-    node.querySelector('small').textContent = item.text.trim()
-      ? item.changes.length
-        ? item.changes.length + 1 + ' pens'
-        : item.tool
-      : ''
-    if (item.fresh) node.title += ' · Fresh sheet'
-    node.setAttribute('aria-label', 'Shot ' + two(index+1) + ' · ' + (item.text.trim() || 'Camera only'))
+    node.querySelector('small').textContent = mixed
+      ? machines[c.machine].label
+      : item.text.trim()
+        ? item.changes.length
+          ? item.changes.length + 1 + ' tools'
+          : item.tool
+        : ''
+    node.title += ' · ' + machines[c.machine].label
+    if (item.fresh || (index > 0 && c.layerStart === index))
+      node.title += ' · Fresh ' + machines[c.machine].surface
+    node.setAttribute(
+      'aria-label',
+      'Shot ' +
+        two(index + 1) +
+        ' · ' +
+        (item.text.trim() || 'Camera only') +
+        ' · ' +
+        machines[c.machine].label,
+    )
     node.querySelector('.seconds').textContent = duration.toFixed(2) + 's'
     shots.push(node)
     for (const scene of cameraScenes(item)) {
@@ -1123,7 +1441,8 @@ function buildTrack() {
       cam.dataset.first = scene.first
       cam.dataset.end = scene.end
       cam.dataset.mode = scene.start.camera
-      cam.title = scene.start.camera + ' · Double-click to add a keyframe'
+      const mode = cameraName(scene.start.camera, c.machine)
+      cam.title = mode + ' · Double-click to add a keyframe'
       const caption = document.createElement('b')
       cam.append(caption)
       views.push(cam)
@@ -1136,7 +1455,7 @@ function buildTrack() {
         marker.style.left = pct(atTime(c, key.at ?? 0))
         const name = k ? 'Keyframe ' + k : 'Start keyframe'
         marker.title = name + ' · ' + clock(atTime(c, key.at ?? 0)) + (k ? ' · Drag to move' : '')
-        marker.setAttribute('aria-label', 'Shot ' + two(index + 1) + ' · ' + scene.start.camera + ' · ' + name)
+        marker.setAttribute('aria-label', 'Shot ' + two(index + 1) + ' · ' + mode + ' · ' + name)
         views.push(marker)
       }
     }
@@ -1153,6 +1472,7 @@ function changeZoom(value) {
   const previous = el('track').offsetWidth * fraction - scroll.scrollLeft
   const zoom = el('trackZoom')
   slider('trackZoom', clamp(value, +zoom.min, +zoom.max))
+  rememberView()
   layoutRuler()
   scroll.scrollLeft = el('track').offsetWidth * fraction - previous
 }
@@ -1461,12 +1781,15 @@ function bindTimeline() {
   })
 }
 function rebuild(preserve) {
+  store()
+  refreshProject(preserve)
+}
+function refreshProject(preserve) {
   timeline = compile(project)
   configureRender(project.quality)
   syncPlotter(preserve)
   buildTrack()
   inspect(preserve)
-  store()
 }
 function revealPlayhead() {
   if (clean) return
@@ -1501,6 +1824,7 @@ function seek(seconds, scroll = false) {
     lastRefresh = performance.now()
   }
   el('cursor').style.left = (time / timeline.span) * 100 + '%'
+  if (!playing || performance.now() - lastViewSave > 1500) rememberView()
   if (scroll && refresh) revealPlayhead()
   draw(time)
 }
@@ -1508,6 +1832,7 @@ function pause() {
   const wasPlaying = playing
   playing = false
   if (wasPlaying) {
+    rememberView()
     resize()
     updateCameraPanel()
     el('time').textContent = clock(time)
@@ -1605,7 +1930,22 @@ function changeShot(key, value, preserve) {
 
   rebuild(preserve)
   let t = clip().write + clamp(fraction, 0, 1) * (clip().finish - clip().write)
-  if (['text', 'size', 'x', 'y', 'alternate', 'tool', 'color', 'park'].includes(key)) t = clip().finish
+  if (
+    [
+      'text',
+      'size',
+      'x',
+      'y',
+      'alternate',
+      'tool',
+      'color',
+      'park',
+      'cutDepth',
+      'stitchPitch',
+      'layers',
+    ].includes(key)
+  )
+    t = clip().finish
   if (key === 'start') t = clip().write
   seek(Math.min(clip().end - 0.00001, t))
   poster = true
@@ -1627,7 +1967,15 @@ function add(duplicate) {
   record()
   const item = duplicate
     ? structuredClone(selected())
-    : shot('Text', { size: 40, tool: selected().tool, color: selected().color })
+    : shot('Text', {
+        size: 40,
+        machine: machineOf(selected()),
+        cutDepth: selected().cutDepth,
+        stitchPitch: selected().stitchPitch,
+        layers: selected().layers,
+        tool: selected().tool,
+        color: selected().color,
+      })
   let at = duplicate ? active + 1 : project.shots.length
   if (duplicate) delete item.startAt
   else if (inGap()) {
@@ -1649,6 +1997,7 @@ function move(direction) {
 }
 function replace(next) {
   pause()
+  vault.checkpoint()
   record()
   project = next
   newSelection(0)
@@ -1671,7 +2020,6 @@ function hideUI(value) {
 }
 
 function setup() {
-  for (const name of Object.keys(pens)) el('tool').add(new Option(name, name))
   for (const name of Object.keys(cameras)) el('camera').add(new Option(name, name))
   const names = {
     '16:9': '16:9 · Landscape',
@@ -1764,6 +2112,7 @@ function bind() {
       el('text').blur()
     }
   }
+  bindMachines()
   bindCamera()
   bindTimeline()
   el('speedRange').oninput = (e) => changeShot('speed', +e.target.value)
@@ -1773,8 +2122,7 @@ function bind() {
         return
       const value =
         input.type === 'checkbox' ? input.checked : input.type === 'number' ? +input.value : input.value
-      if (input.id === 'tool') editInk('tool', value)
-      else if (input.id === 'camera') editMode(value)
+      if (input.id === 'camera') editMode(value)
       else if (cameraFields.includes(input.id)) editCamera({ [input.id]: value }, input)
       else changeShot(input.id, value, input)
     }
@@ -1787,39 +2135,21 @@ function bind() {
   }
   el('hide').onclick = () => hideUI(true)
   el('newQuick').onclick = el('newSequence').onclick = newSequence
-  el('projectOpen').onclick = () => {
-    if (playing) pause()
-    const previous = lastSequence()
-    el('resume').hidden = !previous
-    el('resume').onclick = () => {
-      replace(previous)
-      showPanel('writing')
-    }
-    el('projectDialog').showModal()
-  }
-  el('save').onclick = () => {
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }),
-    )
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'Draft-sequence.json'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 20000)
-    el('projectDialog').close()
-  }
-  el('open').onclick = () => el('projectFile').click()
-  el('projectFile').onchange = async (e) => {
-    const file = e.target.files[0]
-    if (!file) return
-    try {
-      replace(normalizeProject(JSON.parse(await file.text())))
-    } catch {
-      el('projectDialog').close()
-      toast('Open a valid Draft sequence JSON file.')
-    }
-    e.target.value = ''
-  }
+  projectFiles({
+    vault,
+    getProject: () => project,
+    parse: parseProject,
+    replace,
+    pause: () => {
+      if (playing) pause()
+    },
+    offerResume,
+    toast,
+  })
+  window.addEventListener('pagehide', flushView)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushView()
+  })
   el('demo').onclick = () => {
     replace(demo())
     showPanel('writing')
@@ -1975,66 +2305,190 @@ function exportsUI() {
     range.value === 'shot'
       ? { offset: clip().start, duration: clip().end - clip().start }
       : { offset: 0, duration: timeline.duration }
-  let check = 0
+  const preview = el('videoPreview'),
+    info = el('exportInfo'),
+    resultPanel = el('exportResult')
+  let check = 0,
+    last = null,
+    cacheRequest = 0
+  function settings() {
+    preview.pause()
+    resultPanel.hidden = true
+    el('lastVideo').hidden = !last
+    start.hidden = el('settings').hidden = false
+    message.textContent = ''
+    dialog.scrollTop = 0
+    details()
+  }
+  function showResult(fresh = false) {
+    if (!last) return
+    ++check
+    start.hidden = el('settings').hidden = el('lastVideo').hidden = el('retrySmall').hidden = true
+    info.textContent = ''
+    message.textContent = ''
+    resultPanel.hidden = false
+    el('resultTitle').textContent = fresh ? 'Video ready' : 'Last export'
+    dialog.scrollTop = 0
+  }
+  function attachVideo(record, cached) {
+    const { blob, filename, width, height, rate, mode, stamp } = record
+    if (!(blob instanceof Blob) || !blob.size || !['video/mp4', 'video/webm'].includes(blob.type)) return
+    const url = prepareFile('video', download, blob, filename)
+    preview.src = url
+    el('openVideo').href = url
+    download.querySelector('span').textContent = 'Download ' + (blob.type === 'video/mp4' ? 'MP4' : 'WebM')
+    const rateText = mode === 'frames' ? rate + ' fps' : 'Real-time capture'
+    el('videoMeta').textContent =
+      (record.studio ? 'Studio · ' : '') +
+      width +
+      ' × ' +
+      height +
+      ' · ' +
+      rateText +
+      ' · ' +
+      (blob.size / 1e6).toFixed(1) +
+      ' MB'
+    el('videoNote').textContent = cached
+      ? 'Saved in this browser on ' + new Date(stamp).toLocaleString() + '.'
+      : ''
+    last = record
+    el('lastVideo').hidden = !resultPanel.hidden || !!running
+  }
+  function restoreVideo() {
+    const token = ++cacheRequest
+    videoCache('read')
+      .then((data) => {
+        if (data && !last && token === cacheRequest) attachVideo(data, true)
+      })
+      .catch(() => {})
+  }
+  el('lastVideo').onclick = () => showResult()
+  el('newVideo').onclick = settings
+  el('forgetVideo').onclick = async () => {
+    ++cacheRequest
+    preview.pause()
+    preview.removeAttribute('src')
+    preview.load()
+    resetFile('video')
+    download.removeAttribute('href')
+    el('openVideo').removeAttribute('href')
+    el('videoSaveAs').onclick = el('videoShare').onclick = null
+    last = null
+    settings()
+    try {
+      await videoCache('remove')
+    } catch {
+      message.textContent = 'Removed from this tab. The browser could not clear its cached copy.'
+    }
+  }
+  dialog.onclose = () => preview.pause()
   async function details() {
     const id = ++check
     start.disabled = true
+    start.textContent = 'Checking video support…'
+    el('retrySmall').hidden = true
+    el('retrySmall').textContent =
+      'Try ' + Math.min(+res.value, 720) + 'p · ' + Math.min(+fps.value, 30) + ' fps'
     const [width, height] = dimensions(+res.value)
-    const format = await videoFormat(width, height, +fps.value)
+    const studio = el('exportQuality').value === 'studio'
+    if (studio && !rig.supportsStudio) {
+      info.textContent =
+        'Studio needs WebGL 2 with floating-point colour buffers. Choose Ultra on this device.'
+      start.textContent = 'Studio unavailable'
+      return
+    }
+    let format
+    try {
+      format = await videoFormat(width, height, +fps.value, studio)
+    } catch {}
     if (id !== check) return
-    el('exportInfo').textContent = format
-      ? format + '  ·  ' + clock(bounds().duration) + '  ·  ' + project.ratio + '  ·  No UI'
-      : 'Video encoding is unavailable in this browser. Try desktop Chrome.'
+    info.textContent = format
+      ? format + ' · ' + clock(bounds().duration) + ' · ' + project.ratio + ' · No UI'
+      : 'Video encoding is unavailable here. Download your project and open it in a full browser such as Chrome or Safari.'
+    if (studio)
+      info.textContent = format
+        ? info.textContent +
+          ' · Soft shadows and contact shading. Studio renders frame by frame and takes longer.'
+        : 'Studio needs a frame encoder. Try a smaller size or choose Ultra.'
     start.disabled = !format
     start.textContent = 'Export ' + (format || 'video')
+    if (!format && !studio && (+res.value > 720 || +fps.value > 30)) el('retrySmall').hidden = false
   }
-  range.onchange = res.onchange = details
+  range.onchange =
+    res.onchange =
+    el('exportQuality').onchange =
+      () => {
+        rememberView()
+        message.textContent = ''
+        details()
+      }
   fps.onchange = () => {
     el('fpsLabel').textContent = fps.value + ' fps'
+    rememberView()
     details()
   }
   el('exportOpen').onclick = () => {
     if (playing) pause()
-    if (downloadUrl) {
-      URL.revokeObjectURL(downloadUrl)
-      downloadUrl = null
-    }
+    flushView()
     range.value = 'full'
     range.options[1].textContent = 'Shot ' + two(active + 1) + ' only'
-    el('exportQuality').value = project.quality
     for (const entry of res.options) {
       entry.textContent = dimensions(+entry.value).join(' × ') + (entry.value === '540' ? ' · Test' : '')
     }
-    message.textContent = ''
-    download.hidden = true
-    el('settings').hidden = false
-    start.hidden = false
-    details()
+    settings()
     dialog.showModal()
+    if (!last) restoreVideo()
   }
   dialog.oncancel = (e) => {
     if (running) e.preventDefault()
   }
   el('cancel').onclick = () => running?.abort()
+  el('retrySmall').onclick = async () => {
+    res.value = String(Math.min(+res.value, 720))
+    fps.value = String(Math.min(+fps.value, 30))
+    el('exportQuality').value = 'draft'
+    el('fpsLabel').textContent = fps.value + ' fps'
+    rememberView()
+    message.textContent = ''
+    await details()
+    if (dialog.open && !start.disabled && !start.hidden) start.click()
+  }
   start.onclick = async () => {
     if (running) return
+    flushView()
     running = new AbortController()
+    ++check
     const [width, height] = dimensions(+res.value)
-    start.hidden = el('settings').hidden = el('exportClose').hidden = true
+    start.hidden =
+      el('settings').hidden =
+      el('exportClose').hidden =
+      el('lastVideo').hidden =
+      el('retrySmall').hidden =
+        true
     el('progress').hidden = el('cancel').hidden = false
     el('progress').value = 0
-    message.textContent = 'Rendering…'
+    let label = 'Rendering',
+      prev = -1
+    message.textContent = 'Preparing video…'
+    let secondary
+    const studio = el('exportQuality').value === 'studio'
     try {
       rendered = null
-      configureRender(el('exportQuality').value)
+      if (studio) {
+        message.textContent = 'Preparing studio lighting…'
+        await rig.beginStudio()
+        running.signal.throwIfAborted()
+        currentBed = null
+      }
+      configureRender(studio ? 'ultra' : el('exportQuality').value)
       const { offset, duration } = bounds()
       const upper = range.value === 'shot' ? clipEnd(clip()) : timeline.duration
       const factor =
-        el('exportQuality').value === 'ultra' && rig.hardware
-          ? Math.min(2, Math.sqrt(9e6 / (width * height)))
+        (studio || el('exportQuality').value === 'ultra') && rig.hardware
+          ? Math.max(1, Math.min(2, Math.sqrt((studio ? 5e6 : 9e6) / (width * height))))
           : 1
       rig.resize(Math.round(width * factor), Math.round(height * factor))
-      const video = factor > 1 ? document.createElement('canvas') : canvas
+      const video = factor > 1 ? (secondary = document.createElement('canvas')) : canvas
       let ctx
       if (video !== canvas) {
         video.width = width
@@ -2042,49 +2496,78 @@ function exportsUI() {
         ctx = video.getContext('2d', { alpha: false })
         ctx.imageSmoothingQuality = 'high'
       }
+      const rate = +fps.value
       const result = await renderVideo({
+        framesOnly: studio,
         canvas: video,
+        width,
+        height,
+        duration,
+        fps: rate,
+        signal: running.signal,
         draw(seconds) {
           draw(Math.min(upper, offset + seconds))
           if (ctx) ctx.drawImage(canvas, 0, 0, width, height)
         },
-        width,
-        height,
-        duration,
-        fps: +fps.value,
-        signal: running.signal,
-        progress: (p) => {
+        status(text) {
+          label = text
+          prev = -1
+        },
+        progress(p) {
+          const value = Math.floor(p * 100)
+          if (value === prev) return
+          prev = value
           el('progress').value = p
-          message.textContent = 'Rendering ' + Math.floor(p * 100) + '%'
+          message.textContent = label + ' ' + value + '%'
         },
       })
-      downloadUrl = URL.createObjectURL(result.blob)
-      const file = 'Draft-' + project.ratio.replace(':', 'x') + '.' + result.extension
-      download.href = downloadUrl
-      download.download = file
-      download.textContent = 'Download ' + result.extension.toUpperCase()
-      download.hidden = false
-      el('exportInfo').textContent =
-        width +
-        ' × ' +
-        height +
-        '  ·  ' +
-        fps.value +
-        ' fps  ·  ' +
-        (result.blob.size / 1e6).toFixed(1) +
-        ' MB'
-      message.textContent = 'Video ready'
+      const filename =
+        (studio ? 'Draft-Studio-' : 'Draft-') + project.ratio.replace(':', 'x') + '.' + result.extension
+      const record = {
+        blob: result.blob,
+        studio,
+        mode: result.mode,
+        filename,
+        width,
+        height,
+        rate,
+        stamp: Date.now(),
+      }
+      const token = ++cacheRequest
+      attachVideo(record, false)
+      showResult(true)
+      const note = el('videoNote')
+      videoCache('write', record)
+        .then(() => {
+          if (token === cacheRequest && !note.textContent)
+            note.textContent =
+              'Last export saved in this browser. Download or share it to keep a separate copy.'
+        })
+        .catch(() => {
+          if (token === cacheRequest && !note.textContent)
+            note.textContent = 'This video is available in this tab only. Save it before refreshing.'
+        })
     } catch (error) {
       start.hidden = el('settings').hidden = false
-      message.textContent =
-        error.name === 'AbortError'
-          ? 'Export cancelled.'
-          : 'Export failed. Try a smaller resolution. ' + error.message
+      el('lastVideo').hidden = !last
+      const cancelled = error.name === 'AbortError'
+      message.textContent = cancelled
+        ? 'Export cancelled.'
+        : 'Export failed. ' + error.message + ' Try a smaller size or a different browser.'
+      el('retrySmall').hidden =
+        studio ||
+        cancelled ||
+        (+res.value <= 720 && +fps.value <= 30 && el('exportQuality').value === 'draft')
     } finally {
+      if (secondary) secondary.width = secondary.height = 1
+      if (studio) {
+        rig.endStudio()
+        currentBed = null
+      }
       running = null
-      configureRender(project.quality)
       el('exportClose').hidden = false
       el('progress').hidden = el('cancel').hidden = true
+      configureRender(project.quality)
       resize()
     }
   }
@@ -2092,9 +2575,22 @@ function exportsUI() {
 
 async function init() {
   setup()
+  const restored = vault.load()
+  const view = restored?.view
+  if (!restored?.recovered && !vault.invalid()) showSaveState()
   project = specimen(innerWidth <= 700 ? '9:16' : '16:9')
   openingPreview = JSON.stringify(project)
-  rig = await makeRig(canvas, paper)
+  for (const field of ['fps', 'resolution', 'exportQuality']) {
+    if (view && Array.from(el(field).options).some((o) => o.value === view[field]))
+      el(field).value = view[field]
+    else if (field === 'exportQuality') el(field).value = project.quality
+  }
+  el('fpsLabel').textContent = el('fps').value + ' fps'
+  const assets = await Promise.all([
+    makeRig(canvas, paper),
+    document.fonts?.load('35px Draft').catch(() => undefined),
+  ])
+  rig = assets[0]
   detail = detailRenderer(!rig.hardware)
   el('fpsLabel').title =
     'Measured during playback · Export rate while paused · ' + (rig.hardware ? 'WebGL' : 'Software rendering')
@@ -2105,6 +2601,7 @@ async function init() {
   bind()
   installMenus()
   previewSpecimen()
+  initialized = true
   el('loading').hidden = true
   new ResizeObserver(() => {
     resize()
@@ -2115,5 +2612,5 @@ async function init() {
 }
 init().catch((error) => {
   console.error(error)
-  el('loading').textContent = 'Could not load the 3D plotter. ' + error.message
+  el('loading').textContent = 'Could not load the 3D machine. ' + error.message
 })

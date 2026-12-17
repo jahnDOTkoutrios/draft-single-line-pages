@@ -1,4 +1,4 @@
-import { Vector3, OrthographicCamera } from './vendor.js'
+import { Vector3, OrthographicCamera } from './vendor.js?v=6'
 
 // Software rendering for browsers where WebGL is disabled. Both renderers use
 // the same Three scene, including the moving carriage and pen-mounted camera.
@@ -78,6 +78,66 @@ export function softwareRenderer(canvas, paper) {
   const right = new Vector3()
   const normal = new Vector3()
   const position = new Vector3()
+  // Milling replaces a few tiles as the end mill advances. All tiles are
+  // drawn in world coordinates, so reuse one projected buffer for the
+  // largest visible tile instead of caching every revision of every mesh.
+  const plateVertices = []
+  function projectPlate(geometry, camera, sx, sy, count) {
+    const { position, normal, uv, color } = geometry.attributes
+    const xyz = position.array,
+      normals = normal.array,
+      st = uv.array,
+      rgb = color.array
+    const matrix = camera.matrixWorldInverse.elements
+    const length = geometry.userData.vertexCount ?? (geometry.index ? position.count : count)
+    while (plateVertices.length < length)
+      plateVertices.push({
+        x: 0,
+        y: 0,
+        z: 0,
+        u: 0,
+        v: 0,
+        red: 0,
+        green: 0,
+        blue: 0,
+        shade: 0,
+        shine: 0,
+        cut: 0,
+      })
+    for (let i = 0, j = 0; i < length; i++, j += 3) {
+      const v = plateVertices[i]
+      const x = xyz[j],
+        y = xyz[j + 1],
+        z = xyz[j + 2]
+      v.x = sx * (matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12])
+      v.y = sy * (matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13])
+      v.z = -(matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14])
+      v.u = st[i * 2]
+      v.v = st[i * 2 + 1]
+      v.red = rgb[j]
+      v.green = rgb[j + 1]
+      v.blue = rgb[j + 2]
+      v.feed = geometry.attributes.feed.array[i]
+      v.cut = Math.min(1, Math.max(0, (0.326 - y) * 300))
+      const ny = normals[j + 1]
+      if (ny > 0.9999) {
+        v.shade = 0.925
+        v.shine = 0
+        continue
+      }
+      const nx = normals[j],
+        nz = normals[j + 2]
+      const lit = Math.max(0, nx * key.x + ny * key.y + nz * key.z)
+      const lateral = nx * right.x + nz * right.z
+      const front = Math.max(0, nx * view.x + ny * view.y + nz * view.z)
+      const strip = 1 / (1 + 82 * (lateral + 0.44) ** 2) + 0.72 / (1 + 115 * (lateral - 0.75) ** 2)
+      // Narrow grazing reflections pick out the chamfer above a dark wall.
+      const wall = Math.sqrt(Math.max(0, 1 - ny * ny))
+      v.shade = 0.31 + 0.34 * ny + 0.35 * lit
+      v.shine = wall * (103 * strip + 58 * lit * lit + 23 * (1 - front) ** 2)
+    }
+    return plateVertices
+  }
   function vertexBuffer(geometry) {
     if (!buffers.has(geometry)) {
       buffers.set(
@@ -131,6 +191,8 @@ export function softwareRenderer(canvas, paper) {
     const k = (0.008 - a.z) / (b.z - a.z)
     const result = { z: 0.008 }
     for (const key of ['x', 'y', 'u', 'v', 'shine', 'shade']) result[key] = a[key] + k * (b[key] - a[key])
+    if (a.cut !== undefined)
+      for (const key of ['red', 'green', 'blue', 'cut', 'feed']) result[key] = a[key] + k * (b[key] - a[key])
     return result
   }
   function clipped(a, b, c, material) {
@@ -170,6 +232,16 @@ export function softwareRenderer(canvas, paper) {
     // the span at each row by the three barycentric half-planes.
     const span = maxX - minX > 24
     const dx2 = -dx0 - dx1
+    let scallop = 0
+    if (mat.plate && !fast && (a.cut > 0 || b.cut > 0 || c.cut > 0)) {
+      const coverage =
+        2400 *
+        Math.max(
+          Math.abs((a.feed - c.feed) * dx0 + (b.feed - c.feed) * dx1),
+          Math.abs((a.feed - c.feed) * dy0 + (b.feed - c.feed) * dy1),
+        )
+      scallop = 6 * Math.max(0, Math.min(1, (3.14 - coverage) * 0.47))
+    }
     for (let y = minY; y <= maxY; y++) {
       const m0 = dx0 * (minX - x2) + dy0 * (y - y2)
       const n0 = dx1 * (minX - x2) + dy1 * (y - y2)
@@ -259,6 +331,23 @@ export function softwareRenderer(canvas, paper) {
             blue = data[sample + 2]
           }
         }
+        if (mat.plate) {
+          const wx = (a.u * p + b.u * q + c.u * r - 0.5) * mat.w
+          const wz = (a.v * p + b.v * q + c.v * r - 0.5) * mat.h
+          const cut = a.cut * p + b.cut * q + c.cut * r
+          const falloff = paperLight(wx - mat.x, wz - mat.z, mat)
+          // Two broad reflection cards across the brushed stock. The
+          // recessed tool paths reflect a narrower cone of the studio.
+          const band = wx * 0.8 - wz * 0.36 + mat.phase
+          const gloss = 37 / (1 + 2.6 * band * band) + 17 / (1 + 13 * (band - 1.42) ** 2)
+          spec = (spec + (gloss + 7) * (1 - 0.66 * cut)) * falloff
+          if (scallop)
+            spec += scallop * cut * falloff * Math.sin(2400 * (a.feed * p + b.feed * q + c.feed * r))
+          shade *= falloff
+          red *= a.red * p + b.red * q + c.red * r
+          green *= a.green * p + b.green * q + c.green * r
+          blue *= a.blue * p + b.blue * q + c.blue * r
+        }
         const rr = Math.min(255, red * shade + spec) | 0
         const gg = Math.min(255, green * shade + spec) | 0
         const bb = Math.min(255, blue * shade + spec) | 0
@@ -267,9 +356,25 @@ export function softwareRenderer(canvas, paper) {
       }
     }
   }
-  const nibRadius = { Fineliner: 0.012, Pencil: 0.008, Marker: 0.024, Jumbo: 0.068, 'Broad nib': 0.022 }
+  const nibRadius = {
+    Fineliner: 0.012,
+    Pencil: 0.008,
+    Marker: 0.024,
+    Jumbo: 0.068,
+    'Broad nib': 0.022,
+    'End mill': 0.016,
+    'Fine mill': 0.008,
+    'Face mill': 0.04,
+    'Ball nose': 0.025,
+    'V-bit': 0.02,
+  }
   function render(scene, camera, detail = paper.detail) {
-    if (fast && !camera.isPerspectiveCamera && camera.rotation.x === -Math.PI / 2) {
+    if (
+      fast &&
+      scene.userData.machine === 'plotter' &&
+      !camera.isPerspectiveCamera &&
+      camera.rotation.x === -Math.PI / 2
+    ) {
       topView(scene, camera)
       return
     }
@@ -279,7 +384,10 @@ export function softwareRenderer(canvas, paper) {
     const matrix = camera.projectionMatrix.elements
     const sx = width * 0.5 * matrix[0],
       sy = -height * 0.5 * matrix[5]
-    const holder = scene.getObjectByName('Steel_nib').parent
+    const holder =
+      scene.userData.machine === 'plotter'
+        ? scene.getObjectByName('Steel_nib').parent
+        : scene.getObjectByName('Workhead')
     const nib = holder.position
     const page = scene.getObjectByName('A4')
     const tool = holder.userData.tool
@@ -295,7 +403,7 @@ export function softwareRenderer(canvas, paper) {
       parts = [],
       background = []
     scene.traverseVisible((mesh) => {
-      if (!mesh.isMesh) return
+      if (!mesh.isMesh || mesh.geometry.drawRange.count === 0) return
       if (layer && kind(mesh, holder) !== layer) return
       // Avoid transforming the entire chassis in a magnified view.
       const geometry = mesh.geometry
@@ -328,6 +436,7 @@ export function softwareRenderer(canvas, paper) {
         tex: material.map ? texture(material.map.image, material.map.image === paper) : null,
         shadow: material.transparent && material.depthWrite === false,
         sheet: mesh.name === 'A4_2',
+        plate: mesh.name === 'MachinedPlate',
         pen: mesh.parent === holder,
         blade: mesh.parent === holder && geometry.type === 'ExtrudeGeometry',
         shift: (view.z - view.x) * 0.038,
@@ -335,8 +444,9 @@ export function softwareRenderer(canvas, paper) {
         metal: material.metalness || 0,
         gloss: 1 - (material.roughness ?? 1) * 0.95,
       }
-      if (mat.sheet) {
+      if (mat.sheet || mat.plate) {
         Object.assign(mat, {
+          phase: view.x * 0.87 + view.z * 0.27 + 0.34,
           x: nib.x,
           z: nib.z,
           w: page.scale.x * 2.97,
@@ -350,22 +460,24 @@ export function softwareRenderer(canvas, paper) {
           patch: detailLayer && texture(detailLayer.canvas, true),
         })
       }
-      const vertices = vertexBuffer(geometry)
-      for (let i = 0; i < coords.count; i++) {
-        const v = vertices[i]
-        position.fromBufferAttribute(coords, i).applyMatrix4(mesh.matrixWorld)
-        normal.fromBufferAttribute(normals, i).transformDirection(mesh.matrixWorld)
-        illuminate(v, normal, mat)
-        position.applyMatrix4(camera.matrixWorldInverse)
-        v.x = position.x * sx
-        v.y = position.y * sy
-        v.z = -position.z
-        v.u = mat.blade ? coords.getX(i) + coords.getY(i) * 0.17 : uv ? uv.getX(i) : 0
-        v.v = uv ? (material.map?.flipY ? 1 - uv.getY(i) : uv.getY(i)) : 0
-      }
       const indices = geometry.index?.array
-      const count = indices?.length || coords.count
-      for (let i = 0; i < count; i += 3) {
+      const start = geometry.drawRange.start
+      const stop = Math.min(indices?.length || coords.count, start + geometry.drawRange.count)
+      const vertices = mat.plate ? projectPlate(geometry, camera, sx, sy, stop) : vertexBuffer(geometry)
+      if (!mat.plate)
+        for (let i = 0; i < coords.count; i++) {
+          const v = vertices[i]
+          position.fromBufferAttribute(coords, i).applyMatrix4(mesh.matrixWorld)
+          normal.fromBufferAttribute(normals, i).transformDirection(mesh.matrixWorld)
+          illuminate(v, normal, mat)
+          position.applyMatrix4(camera.matrixWorldInverse)
+          v.x = position.x * sx
+          v.y = position.y * sy
+          v.z = -position.z
+          v.u = mat.blade ? coords.getX(i) + coords.getY(i) * 0.17 : uv ? uv.getX(i) : 0
+          v.v = uv ? (material.map?.flipY ? 1 - uv.getY(i) : uv.getY(i)) : 0
+        }
+      for (let i = start; i < stop; i += 3) {
         const a = vertices[indices ? indices[i] : i],
           b = vertices[indices ? indices[i + 1] : i + 1],
           c = vertices[indices ? indices[i + 2] : i + 2]

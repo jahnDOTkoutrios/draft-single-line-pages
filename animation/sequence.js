@@ -1,3 +1,5 @@
+import { machines, machineOf, readTool, millDepth } from './machines.js'
+import { markSurface, prepareMarks, drawMark } from './process.js'
 import { font } from './draft.js'
 
 export const pens = {
@@ -97,35 +99,111 @@ function lettering(shot, bed) {
 }
 
 const lift = 0.048
+// Evenly space needle contacts, including the closing stitch.
+function stations(path, pitch) {
+  const sums = [0]
+  for (let i = 1; i < path.length; i++)
+    sums.push(sums.at(-1) + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z))
+  const length = sums.at(-1)
+  if (length < 0.00001) return [path[0]]
+  const closed = Math.hypot(path.at(-1).x - path[0].x, path.at(-1).z - path[0].z) < pitch * 0.4
+  const n = Math.max(closed ? 4 : 1, Math.min(4096, Math.round(length / pitch)))
+  const out = []
+  for (let j = 0, i = 1; j <= n; j++) {
+    const at = (j * length) / n
+    while (i < sums.length - 1 && sums[i] < at) i++
+    const a = path[i - 1],
+      b = path[i],
+      k = (at - sums[i - 1]) / (sums[i] - sums[i - 1] || 1)
+    out.push({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k })
+  }
+  return out
+}
+
 function movement(shot, from, park, swap) {
   const drawing = lettering(shot, park.bed)
-  const points = [{ ...from, time: 0, ink: false }]
-  let seconds = 0
+  const machine = machineOf(shot)
+  const drill = machine === 'drill',
+    sewing = machine === 'sewing',
+    print = machine === 'printer'
+  const up = drill ? 0.065 : sewing ? 0.075 : print ? 0.078 : lift
+  const points = [{ ...from, time: 0, ink: false, layer: 0 }]
+  let seconds = 0,
+    layer = 0
   const head = () => points.at(-1)
   function step(pos, h, dt, ink = false) {
     if (dt < 0.0000001) return
     seconds += dt
-    points.push({ x: pos.x, z: pos.z, h, time: seconds, ink })
+    points.push({ x: pos.x, z: pos.z, h, time: seconds, ink, layer })
   }
   function travel(pos) {
     const dist = Math.hypot(pos.x - head().x, pos.z - head().z)
-    step(pos, lift, 0.054 + 0.145 * dist)
+    step(pos, up, 0.054 + 0.145 * dist)
   }
   if (swap) {
-    step(head(), 0.3, 0.16)
-    step(head(), lift, 0.16)
+    step(head(), machine === 'plotter' ? 0.3 : 0.15, 0.16)
+    step(head(), up, 0.16)
   }
-  for (const path of drawing.paths) {
-    travel(path[0])
-    step(head(), 0, 0.047)
-    for (const pos of path.slice(1)) {
-      const dist = Math.hypot(pos.x - head().x, pos.z - head().z)
-      step(pos, 0, 0.435 * dist, true)
+  const scale = Math.min(1, (drawing.scale || 1) / 0.00042)
+  const pitch = (shot.stitchPitch ?? 3.2) / 100
+  const passes = print ? shot.layers || 1 : 1
+  const rows = []
+  for (layer = 0; layer < passes; layer++) {
+    for (const path of drawing.paths) {
+      travel(path[0])
+      if (drill) {
+        // Feed continuously at the programmed Z, retract only between paths.
+        const h = -millDepth(shot)
+        step(head(), 0, 0.072)
+        step(head(), h, 0.062 - h * 2, true)
+        for (const pos of path.slice(1)) {
+          const length = Math.hypot(pos.x - head().x, pos.z - head().z)
+          step(pos, h, 0.96 * length, true)
+        }
+        step(head(), up, 0.095)
+      } else if (sewing) {
+        const row = []
+        const samples = stations(path, pitch * scale)
+        for (const [j, pos] of samples.entries()) {
+          const t = points.length
+          if (j) step(pos, up, 0.019)
+          // Dwell in the material while the needle reverses.
+          step(pos, 0, 0.012, true)
+          const hit = head()
+          step(pos, -0.014, 0.008, true)
+          step(pos, up, 0.013)
+          row.push({ pos, hit, first: t - (j ? 0 : 1), last: points.length - 1 })
+        }
+        rows.push(row)
+      } else {
+        step(head(), 0, 0.047)
+        for (const pos of path.slice(1)) {
+          const dist = Math.hypot(pos.x - head().x, pos.z - head().z)
+          step(pos, 0, (print ? 0.66 : 0.435) * dist, true)
+        }
+        step(head(), up, 0.047)
+      }
     }
-    step(head(), lift, 0.047)
   }
+  layer = passes - 1
   if (shot.park) travel(park)
-  return { points, base: seconds, scale: drawing.scale, missing: [...drawing.missing], swap }
+  if (sewing) {
+    for (const row of rows)
+      for (const [i, entry] of row.entries()) {
+        const { tool } = penAt({ shot, base: seconds }, entry.hit.time)
+        if (tool !== 'Zigzag' && tool !== 'Satin') continue
+        const a = (row[i - 1] || entry).pos,
+          b = (row[i + 1] || entry).pos
+        const dx = b.x - a.x,
+          dz = b.z - a.z
+        const r = ((i % 2 ? 1 : -1) * scale * (tool === 'Satin' ? 0.042 : 0.032)) / (Math.hypot(dx, dz) || 1)
+        for (let j = entry.first; j <= entry.last; j++) {
+          points[j].x -= dz * r
+          points[j].z += dx * r
+        }
+      }
+  }
+  return { points, base: seconds, scale: drawing.scale, missing: [...drawing.missing], swap, machine, rows }
 }
 
 // Absolute time samples keep pen lift, ink and camera cuts identical on seek and export.
@@ -133,12 +211,18 @@ export function compile(project) {
   const bed = sheet(project)
   const park = { x: bed.width / 2 - 0.06, z: -bed.depth / 2 + 0.465, bed }
   let from = { x: park.x, z: park.z, h: lift }
-  let cursor = 0
+  let cursor = 0,
+    layerStart = 0
   const clips = project.shots.map((shot, i) => {
-    if (shot.fresh) from = { x: park.x, z: park.z, h: lift }
-    const prior = shot.fresh ? null : project.shots[i - 1]
+    if (i === 0 || shot.fresh || machineOf(shot) !== machineOf(project.shots[i - 1])) {
+      from = { x: park.x, z: park.z, h: lift }
+      layerStart = i
+    }
+    const prior = layerStart === i ? null : project.shots[i - 1]
     const previous = prior?.changes?.at(-1) ?? prior
-    const swap = !!previous && (previous.tool !== shot.tool || previous.color !== shot.color)
+    const swap =
+      !!previous &&
+      (previous.tool !== shot.tool || (machineOf(shot) !== 'drill' && previous.color !== shot.color))
     const motion = movement(shot, from, park, swap)
     const start = Math.max(cursor, shot.startAt ?? 0),
       write = start + shot.delay
@@ -146,7 +230,7 @@ export function compile(project) {
     const end = Math.max(start + 0.1, finish + shot.hold)
     from = motion.points.at(-1)
     cursor = end
-    return { ...motion, start, write, finish, end, shot, previous }
+    return { ...motion, start, write, finish, end, shot, previous, layerStart }
   })
   // An explicit out point limits playback and full exports, never the editable shots.
   const duration = project.duration ?? cursor
@@ -178,6 +262,7 @@ export function position(clip, time) {
     z: a.z + (b.z - a.z) * k,
     h: a.h + (b.h - a.h) * k,
     index: lo,
+    layer: b.layer,
     ink: b.ink,
     time: t,
   }
@@ -200,7 +285,7 @@ export function currentClip(timeline, time) {
   return Math.max(0, timeline.clips.findLastIndex(clip => time >= clip.start))
 }
 
-export function cleanChanges(changes) {
+export function cleanChanges(changes, machine = 'plotter') {
   const valid = new Map()
   if (Array.isArray(changes))
     for (const change of changes) {
@@ -208,11 +293,13 @@ export function cleanChanges(changes) {
         !Number.isFinite(change?.at) ||
         change.at <= 0 ||
         change.at >= 1 ||
-        !Object.hasOwn(pens, change.tool) ||
+        typeof change.tool !== 'string' ||
+        typeof change.color !== 'string' ||
+        !machines[machine].tools.includes(readTool(change.tool, machine)) ||
         !/^#[a-f0-9]{6}$/i.test(change.color)
       )
         continue
-      valid.set(change.at, { at: change.at, tool: change.tool, color: change.color })
+      valid.set(change.at, { at: change.at, tool: readTool(change.tool, machine), color: change.color })
       if (valid.size >= 100) break
     }
   return [...valid.values()].sort((a, b) => a.at - b.at)
@@ -242,6 +329,7 @@ function dye(color, flow) {
 }
 function deposits(clip) {
   if (clip.dabs) return clip.dabs
+  if (clip.machine !== 'plotter') return (clip.dabs = prepareMarks(clip, penAt))
   const { points, scale } = clip
   const dots = []
   let seed = 147
@@ -317,7 +405,7 @@ function writeInk(ctx, clip, start, t, region) {
     color,
     alpha
   ctx.save()
-  ctx.globalCompositeOperation = 'multiply'
+  ctx.globalCompositeOperation = clip.machine === 'plotter' ? 'multiply' : 'source-over'
   for (; i < dots.length && dots[i].time <= t; i++) {
     const d = dots[i]
     if (
@@ -325,6 +413,10 @@ function writeInk(ctx, clip, start, t, region) {
       (Math.abs(d.x - region.x) > region.half + d.r || Math.abs(d.z - region.z) > region.half + d.r)
     )
       continue
+    if (clip.machine !== 'plotter') {
+      drawMark(ctx, d)
+      continue
+    }
     if (color !== d.color) ctx.fillStyle = color = d.color
     if (alpha !== d.alpha) ctx.globalAlpha = alpha = d.alpha
     ctx.beginPath()
@@ -336,8 +428,7 @@ function writeInk(ctx, clip, start, t, region) {
 }
 
 function sheetStart(timeline, index) {
-  while (index > 0 && !timeline.clips[index].shot.fresh) index--
-  return index
+  return timeline.clips[index].layerStart
 }
 
 function registration(bg, width, depth) {
@@ -364,6 +455,11 @@ export function paperRenderer(paper, longSide) {
     offset = 0,
     lastT = 0
   return function paint(timeline, index, tip) {
+    // The mill owns a cut mesh. Never draw those tool paths as ink.
+    if (timeline.clips[index].machine === 'drill') {
+      last = null
+      return false
+    }
     let updated = false,
       reset = false
     const first = sheetStart(timeline, index)
@@ -384,7 +480,8 @@ export function paperRenderer(paper, longSide) {
       ink.setTransform(w / width, 0, 0, h / depth, w / 2, h / 2)
       ink.fillStyle = '#fffef9'
       ink.fillRect(-width, -depth, width * 2, depth * 2)
-      registration(ink, width, depth)
+      if (timeline.clips[index].machine === 'plotter') registration(ink, width, depth)
+      else markSurface(ink, width, depth, timeline.clips[index].machine)
       last = timeline
       reset = true
       previous = first
@@ -435,6 +532,7 @@ export function detailRenderer(software) {
   return function detail(timeline, index, tip, pose, quality, viewport) {
     const mounted = pose.camera === 'Pen mount'
     const follow = pose.camera === 'Follow pen'
+    if (timeline.clips[index].machine === 'drill') return null
     if (quality === 'draft' || (!mounted && (!follow || pose.zoom < 145))) return null
     const cap = software ? (quality === 'ultra' ? 2560 : 1600) : quality === 'ultra' ? 4096 : 2560
     const resolution = Math.min(cap, Math.max(768, Math.round(viewport * (quality === 'ultra' ? 2.1 : 1.55))))
@@ -456,7 +554,8 @@ export function detailRenderer(software) {
     ctx.setTransform(scale, 0, 0, scale, resolution / 2 - x * scale, resolution / 2 - z * scale)
     ctx.fillStyle = '#fffef9'
     ctx.fillRect(-width, -depth, width * 2, depth * 2)
-    registration(ctx, width, depth)
+    if (clip.machine === 'plotter') registration(ctx, width, depth)
+    else markSurface(ctx, width, depth, clip.machine, { x, z, size })
     const region = { x, z, half: size / 2 }
     for (let i = sheetStart(timeline, index); i <= index; i++)
       writeInk(ctx, timeline.clips[i], 0, i === index ? tip.time : Infinity, region)

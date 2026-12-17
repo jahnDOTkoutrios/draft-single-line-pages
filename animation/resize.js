@@ -1,3 +1,5 @@
+import { machines } from './machines.js'
+
 // One model unit is 100 mm. The exported rails and casing consist of two
 // beveled ends. Move those ends apart so the bevels keep their physical size.
 function extend(part, dx, dy, dz) {
@@ -64,13 +66,27 @@ export function resizeBed(scene, width, depth) {
 
 // The original front panel has the model name at the left and a printed
 // barcode at the right. Expand only the unprinted part between them.
-export function fasciaImage(source, width) {
+export function fasciaImage(source, width, machine = 'plotter') {
   const panel = document.createElement('canvas')
   panel.width = Math.round((source.width * (width + 1.23)) / 4.2)
   panel.height = source.height
   const ctx = panel.getContext('2d')
   ctx.drawImage(source, 400, 0, 10, panel.height, 0, 0, panel.width, panel.height)
-  ctx.drawImage(source, 0, 0, 360, panel.height, 0, 0, 360, panel.height)
+  if (machine === 'plotter') {
+    ctx.drawImage(source, 0, 0, 360, panel.height, 0, 0, 360, panel.height)
+  } else {
+    // Keep the original SERIE 0 imprint. Match the heavier model number
+    // and the small uppercase caption on the plotter's 1480 × 82 decal.
+    ctx.drawImage(source, 208, 45, 80, 20, 208, 45, 80, 20)
+    const { model, label } = machines[machine]
+    ctx.fillStyle = ctx.strokeStyle = '#202022'
+    ctx.font = '35px Draft, monospace'
+    ctx.lineWidth = 1.2
+    ctx.fillText(model, 38, 52)
+    ctx.strokeText(model, 38, 52)
+    ctx.font = '16px Draft, monospace'
+    ctx.fillText(label.toUpperCase(), 216, 40)
+  }
   ctx.drawImage(source, source.width - 290, 0, 290, panel.height, panel.width - 290, 0, 290, panel.height)
   return panel
 }

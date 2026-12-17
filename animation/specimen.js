@@ -1,6 +1,6 @@
 // Three sheets, all set on the same A4 plotter so the registration of a
 // second pass stays exact when changing the video frame.
-import { ratios } from './sequence.js'
+import { ratios } from './sequence.js?v=6'
 
 const black = '#171920',
   blue = '#005fff',

@@ -1,5 +1,11 @@
-import * as THREE from './vendor.js'
-import { resizeBed, fasciaImage, rulerImage } from './resize.js'
+import { machinePlate } from './mill.js'
+import { machines } from './machines.js'
+import { drill } from './drill.js'
+import { printer } from './printer.js'
+import { sewing } from './sewing.js'
+import { filament } from './filament.js'
+import * as THREE from './vendor.js?v=6'
+import { resizeBed, fasciaImage, rulerImage } from './resize.js?v=6'
 
 const qualityLevels = {
   draft: { sides: 40, bevel: 0, shadow: 1024, environment: 256, anisotropy: 2 },
@@ -113,7 +119,12 @@ function printedSurface(image, anisotropy = 4) {
 function canvasSurface(material, anisotropy, flipY = false) {
   let texture, width, height, preview, version
   return (canvas, quick, changed) => {
-    if (texture?.image !== canvas || width !== canvas.width || height !== canvas.height || preview !== quick) {
+    if (
+      texture?.image !== canvas ||
+      width !== canvas.width ||
+      height !== canvas.height ||
+      preview !== quick
+    ) {
       texture?.dispose()
       width = canvas.width
       height = canvas.height
@@ -166,17 +177,62 @@ function batchVents(model) {
 
 // Keep the falloff at the four edges of the baked contact shadow constant.
 // The outer cells retain their original sizes, and the centre follows the bed.
-function fitShadow(shadow, width, depth) {
+function fitShadow(shadow, width, depth, machine) {
   const geometry = shadow.geometry
   const { position, uv } = geometry.attributes
   for (let i = 0; i < position.count; i++) {
     const x = ((i % 4) - 1.5) * 2.1
     const z = (1.5 - Math.floor(i / 4)) * 1.5
-    uv.setXY(i, 0.5 + x / 12, 0.5 + z / 12)
+    if (machine === 'plotter') uv.setXY(i, 0.5 + x / 12, 0.5 + z / 12)
+    else uv.setXY(i, 0.5 + x / 6, 0.5 + z / 4.75)
     position.setXY(i, x + (Math.sign(x) * (width - 4.2)) / 2, z + (Math.sign(z) * (depth - 3)) / 2)
   }
   position.needsUpdate = true
+  uv.needsUpdate = true
   geometry.computeBoundingSphere()
+}
+
+// The plotter retains its baked contact shadow. For a different chassis,
+// bake a small reusable alpha map on the same nine-slice floor plane.
+// The printer's centre is open between the heated plate and the rails.
+function chassisShadow(machine) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 480
+  canvas.height = 380
+  const ctx = canvas.getContext('2d')
+  const pixels = ctx.createImageData(canvas.width, canvas.height)
+  const open = machine === 'printer',
+    curved = machine === 'sewing'
+  function edge(x, z) {
+    const dx = Math.abs(x) - 2.1,
+      dz = Math.abs(z) - 1.5
+    if (open) return Math.max(dx + 0.04, Math.abs(z + 0.025) - 1.398)
+    if (!curved) return Math.max(dx, dz, (dx + dz + 0.16) * 0.7071)
+    const radius = 0.32
+    return Math.sqrt(Math.max(0, dx + radius) ** 2 + Math.max(0, dz + radius) ** 2) - radius
+  }
+  const fade = (d, spread) => 1 / (1 + Math.exp(d / spread))
+  for (let i = 0, k = 3; i < canvas.height; i++)
+    for (let j = 0; j < canvas.width; j++, k += 4) {
+      const x = (j + 0.5 - canvas.width / 2) / 80,
+        z = (i + 0.5 - canvas.height / 2) / 80
+      const d = edge(x, z)
+      const broad = fade(edge(x - 0.075, z + 0.048), 0.123)
+      let alpha = 0.19 * broad + 0.23 * fade(d + 0.01, 0.05)
+      if (open) {
+        const inFrame = Math.max(Math.abs(x) - 1.75, Math.abs(z + 0.025) - 1.203)
+        const perimeter = fade(d + 0.027, 0.033) * fade(-inFrame, 0.042)
+        const feet = Math.max(
+          Math.abs(Math.abs(x) - 1.907) - 0.129,
+          Math.abs(Math.abs(z + 0.025) - 1.301) - 0.088,
+        )
+        alpha += 0.15 * perimeter + 0.32 * fade(feet, 0.025)
+        alpha -= 0.15 * fade(inFrame, 0.065)
+      } else alpha += 0.44 * fade(d + (curved ? 0.104 : 0.06), 0.027)
+      pixels.data[k] = Math.round(255 * alpha)
+    }
+  ctx.putImageData(pixels, 0, 0)
+  return new THREE.CanvasTexture(canvas)
 }
 
 // Revolve a top-to-bottom profile, reusing Three's indexed cylinder grid
@@ -299,6 +355,7 @@ function addPens(group, tools, tinted, detail) {
       surface,
       (from + to) / 2,
     )
+    if (name === 'Marker' || name === 'Jumbo') surface.name = from < 0.055 ? 'Felt' : 'Pen housing'
     if (paint === null) tinted.push(part)
   }
   function blade(name, profile, color) {
@@ -395,6 +452,7 @@ function makePaperDetail(model, sheet, bed, quality) {
       )
   }
   const patch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sheet.material.clone())
+  patch.name = 'PaperDetail'
   sheet.material.onBeforeCompile = shade
   patch.material.onBeforeCompile = shade
   patch.material.map = null
@@ -411,6 +469,79 @@ function makePaperDetail(model, sheet, bed, quality) {
     updatePatch(detail.canvas, quick, true)
     patch.position.set(detail.x, 0.32615, detail.z)
     patch.scale.set(detail.size, detail.size, 1)
+  }
+}
+
+// The plate and the plotter share one working plane. Each new machine
+// supplies its own enclosure, axis hardware, drive system and moving head.
+function plaque({ parent, x, y, z, width, height, machine, dark }) {
+  const c = document.createElement('canvas')
+  c.width = 768
+  c.height = Math.round((c.width * height) / width)
+  const ctx = c.getContext('2d')
+  ctx.scale(768 / 800, 768 / 800)
+  const h = (800 * height) / width
+  ctx.fillStyle = dark ? '#1f2226' : '#f3f1ea'
+  ctx.fillRect(0, 0, 800, h)
+  const ink = dark ? '#f4f3ef' : '#25262b'
+  ctx.fillStyle = ctx.strokeStyle = ink
+  const { model, label } = machines[machine]
+  ctx.font = '74px Draft, monospace'
+  ctx.textBaseline = 'middle'
+  ctx.lineWidth = 2
+  ctx.fillText(model, 28, h * 0.52, 315)
+  ctx.strokeText(model, 28, h * 0.52, 315)
+  ctx.fillRect(366, h * 0.19, 2, h * 0.62)
+  ctx.font = '32px Draft,monospace'
+  ctx.fillText(label.toUpperCase(), 398, h * 0.53, 300)
+  ctx.fillStyle = { printer: '#ff7000', drill: '#ed591c', sewing: '#323941' }[machine]
+  ctx.fillRect(728, h * 0.5 - 20, 40, 40)
+  const map = printedSurface(c, 8)
+  map.flipY = true
+  const nameplate = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshStandardMaterial({ map, roughness: 0.43 }),
+  )
+  nameplate.position.set(x, y, z)
+  nameplate.receiveShadow = true
+  parent.add(nameplate)
+  return nameplate
+}
+
+function machineParts(model, paper, bed, detail, machine) {
+  const group = new THREE.Group()
+  group.name = 'Workhead'
+  group.position.y = 0.326
+  model.add(group)
+  const base = { model, bed, group, detail, plaque }
+  const update = { drill, printer, sewing }[machine](base)
+  const sheet = model.getObjectByName('A4_2')
+  const milling = machine === 'drill' ? machinePlate(base) : null
+  if (milling) model.getObjectByName('A4').visible = false
+  const updateSheet = canvasSurface(sheet.material, detail.anisotropy)
+  const updateDetail = detail.full && !milling ? makePaperDetail(model, sheet, bed, detail) : null
+  return {
+    update(shot, point, quick) {
+      update(shot, point)
+      milling?.(shot, point, quick)
+    },
+    extrude: machine === 'printer' ? filament(base) : null,
+    setPreview() {},
+    ink(point, patch, quick, changed) {
+      if (milling) return
+      updateSheet(paper, quick, changed)
+      updateDetail?.(point, patch, quick)
+    },
+    pose(shot, point) {
+      const changed =
+        group.userData.tool !== shot.tool ||
+        group.position.x !== point.x ||
+        group.position.z !== point.z ||
+        group.position.y !== 0.326 + point.h
+      group.userData.tool = shot.tool
+      group.position.set(point.x, 0.326 + point.h, point.z)
+      return changed
+    },
   }
 }
 
@@ -511,7 +642,7 @@ export async function makeRig(canvas, paper) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
   const renderer = context
     ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
-    : (await import('./software.js')).softwareRenderer(canvas, paper)
+    : (await import('./software.js?v=6')).softwareRenderer(canvas, paper)
   if (context) renderer.setClearColor(0xe9e9e9, 1)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
@@ -535,15 +666,31 @@ export async function makeRig(canvas, paper) {
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = -0.002
   scene.add(shadow)
-  let bed, model, rig, camera, aspect
+  const floorMaps = { plotter: shadowMap }
+  const originalGeometry = new Set()
+  gltf.scene.traverse((part) => {
+    if (part.isMesh) originalGeometry.add(part.geometry)
+  })
+  let bed, model, rig, camera, aspect, studio
+  const supportsStudio = !!context && renderer.extensions.has('EXT_color_buffer_float')
+  async function beginStudio() {
+    if (!supportsStudio) throw new Error('Studio needs WebGL 2 with floating-point colour buffers.')
+    const { studioSession } = await import('./studio.js')
+    studio = studioSession(scene, renderer)
+  }
+  function endStudio() {
+    studio?.dispose()
+    studio = null
+  }
   let currentQuality = 'high'
   let preview = false
-  function setBed(next, quality = 'high') {
+  function setBed(next, quality = 'high', machine = 'plotter') {
+    scene.userData.machine = machine
     if (model) {
       scene.remove(model)
       model.traverse((part) => {
         if (!part.isMesh) return
-        if (!part.name || part.geometry.userData.resized || part.geometry.userData.refined) {
+        if (!originalGeometry.has(part.geometry)) {
           part.geometry.dispose()
         }
         if (part.material.map?.isCanvasTexture) part.material.map.dispose()
@@ -559,21 +706,35 @@ export async function makeRig(canvas, paper) {
       detail.sides = Math.min(detail.sides, quality === 'ultra' ? 64 : 48)
       detail.bevel = Math.min(detail.bevel, quality === 'ultra' ? 2 : 1)
     }
-    model = gltf.scene.clone(true)
+    if (machine === 'plotter') model = gltf.scene.clone(true)
+    else {
+      model = new THREE.Group()
+      const bedSurface = gltf.scene.getObjectByName('A4').clone(true)
+      bedSurface.traverse((piece) => {
+        if (piece.isMesh) piece.receiveShadow = true
+      })
+      model.add(bedSurface)
+    }
     model.traverse((part) => {
       if (part.isMesh) part.material = part.material.clone()
     })
     resizeBed(model, bed.width, bed.depth)
     const width = bed.width + 1.23
     const depth = bed.depth + 0.9
-    const fascia = model.getObjectByName('Folded_aluminium_2').material
-    if (fascia.map && bed.width !== 2.97) {
-      fascia.map = printedSurface(fasciaImage(fascia.map.image, bed.width), detail.anisotropy)
+    if (machine === 'plotter') {
+      const fascia = model.getObjectByName('Folded_aluminium_2').material
+      if (fascia.map && bed.width !== 2.97) {
+        fascia.map = printedSurface(fasciaImage(fascia.map.image, bed.width, machine), detail.anisotropy)
+      }
+      model.getObjectByName('Rule_2').material.map = printedSurface(rulerImage(bed.width), detail.anisotropy)
     }
-    model.getObjectByName('Rule_2').material.map = printedSurface(rulerImage(bed.width), detail.anisotropy)
-    fitShadow(shadow, width, depth)
+    shadow.material.map = floorMaps[machine] ??= chassisShadow(machine)
+    fitShadow(shadow, width, depth, machine)
     setLighting?.(width, depth, detail, preview)
-    rig = parts(model, paper, scene.environment, bed, detail)
+    rig =
+      machine === 'plotter'
+        ? parts(model, paper, scene.environment, bed, detail)
+        : machineParts(model, paper, bed, detail, machine)
     if (preview) rig.setPreview(true)
     scene.add(model)
   }
@@ -588,10 +749,17 @@ export async function makeRig(canvas, paper) {
         }
       }
       if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false)
-    } else renderer.setSize(w, h, quick, currentQuality)
+    } else {
+      preview = quick
+      renderer.setSize(w, h, quick, currentQuality)
+    }
   }
   function render(shot, point, focus, paint = true, detail = null) {
+    const machine = shot.machine || 'plotter'
+    if (machine !== scene.userData.machine) setBed(bed, currentQuality, machine)
+    if (rig.extrude) point = { ...point, h: point.h + rig.extrude(shot, point) }
     const moved = rig.pose(shot, point)
+    rig.update?.(shot, point, preview)
     if (context && moved) renderer.shadowMap.needsUpdate = true
     rig.ink(point, detail, preview, paint)
     const yaw = (shot.yaw * Math.PI) / 180
@@ -619,7 +787,10 @@ export async function makeRig(canvas, paper) {
       const bottom = (-(depth * x + width * z) * Math.sin(tilt)) / 2
       const railTop = -bottom + 0.77 * Math.cos(tilt)
       const travel = (bed.depth * x + bed.width * z) / 2
-      const penTop = (travel + 0.13) * Math.sin(tilt) + 1.89 * Math.cos(tilt)
+      const penTop =
+        (travel + 0.13) * Math.sin(tilt) +
+        (machine === 'printer' ? 2.65 : machine === 'drill' ? 1.56 : machine === 'sewing' ? 1.65 : 1.89) *
+          Math.cos(tilt)
       const top = Math.max(railTop, penTop)
       // Paper-relative shots keep the same magnification during camera rolls.
       // The writing area is offset to leave room for the carriage at the back.
@@ -640,8 +811,9 @@ export async function makeRig(canvas, paper) {
     }
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
-    if (context) renderer.render(scene, camera)
+    if (studio) studio.render(model, camera)
+    else if (context) renderer.render(scene, camera)
     else renderer.render(scene, camera, detail)
   }
-  return { resize, setBed, render, hardware: !!context }
+  return { resize, setBed, render, hardware: !!context, supportsStudio, beginStudio, endStudio }
 }
