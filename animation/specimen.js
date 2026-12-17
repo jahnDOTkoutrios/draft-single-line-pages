@@ -54,9 +54,9 @@ export function specimen(ratio = '16:9') {
 
   // First sheet. Draw a hairline master, then change nib mid-word on the
   // return pass. The original, thin centre line shows through the wide marks.
-  pass(title, 'Fineliner', blue, 2.1, upright, {
+  pass(title, 'Fineliner', blue, 2.1, track(-12, 49, 194), {
     size: 90,
-    keys: [key(0.96, top(1.94, 1.54))],
+    keys: [key(0.48, track(0, 60, 211)), key(0.96, track(10, 70, 165))],
     hold: 0.12,
   })
   pass(title, 'Marker', red, 2.45, top(1.94, 1.54), {
@@ -78,7 +78,9 @@ export function specimen(ratio = '16:9') {
   // jumbo inks and leave the title visible through the accumulated colour.
   pass('8', 'Jumbo', violet, 1.77, angled(15, 54, 3.38, 1.85), { fresh: true, x: 10, size: 88 })
   pass('2', 'Jumbo', orange, 1.62, angled(15, 54, 3.38, 1.85), { x: 50, size: 88, keys: [key(1, close)] })
-  pass('3', 'Jumbo', violet, 1.83, close, { x: 90, size: 88 })
+  pass('3', 'Jumbo', violet, 1.83, track(11, 45, 164), {
+    x: 90, size: 88, keys: [key(0.94, track(-7, 62, 187))],
+  })
   pass('1234', 'Jumbo', green, 2.05, close, {
     size: 60,
     x: 25,
@@ -98,9 +100,9 @@ export function specimen(ratio = '16:9') {
   // glyphs plotted over the grid. The last camera turns with a vertical reel.
   const row = (y) => ({ y, size: 98 })
   pass(sample, 'Pencil', violet, 3.95, close, { ...row(2), fresh: true })
-  pass(sample, 'Fineliner', red, 4.14, track(-9, 57, 127), {
+  pass(sample, 'Fineliner', red, 4.14, track(-9, 57, 198), {
     ...row(26),
-    keys: [key(0.97, track(8, 68, 124), 'linear')],
+    keys: [key(0.97, track(8, 68, 175), 'linear')],
   })
   pass(sample, 'Marker', black, 3.84, angled(13, 57, 3.04, 1.8), { ...row(49) })
   pass(sample, 'Jumbo', black, 4.36, angled(13, 57, 3.04, 1.8), { ...row(75), keys: [key(0.95, close)] })
@@ -110,11 +112,11 @@ export function specimen(ratio = '16:9') {
     size: 96,
     keys: [key(0.95, macro(12, 28, 102))],
   })
-  pass('a', 'Fineliner', blue, 1.66, angled(-9, 61, 3.08, 1.83), {
+  pass('a', 'Fineliner', blue, 1.66, track(-9, 58, 181), {
     size: 96,
     x: 49,
     changes: [change(0.64, 'Pencil', orange)],
-    keys: [key(1, close)],
+    keys: [key(1, track(6, 73, 145))],
   })
   pass('6', 'Fineliner', red, 1.63, close, {
     x: 97,
@@ -134,14 +136,15 @@ export function overprintsReel(quality = 'high') {
   const top = (zoom) => pose(0, 90, zoom, 'Overhead')
   const cover = top(104)
   const close = top(118)
+  const track = (yaw, tilt, zoom) => pose(yaw, tilt, zoom, 'Follow pen')
   const set = (index, view, speed, options = {}) => {
     Object.assign(shots[index], view, { speed, keys: [] }, options)
   }
 
   // Register the hairline and second pass on three widely spaced baselines.
   const lettering = { text: title.replaceAll('\n', '\n\n'), size: 94 }
-  set(0, pose(-5, 65, 110), 3.35, {
-    ...lettering, keys: [key(0.94, close)],
+  set(0, track(-7, 54, 222), 3.35, {
+    ...lettering, keys: [key(0.48, track(0, 64, 230)), key(0.94, track(6, 72, 196))],
   })
   set(1, close, 3.6, {
     ...lettering, hold: 0.6,
@@ -153,7 +156,9 @@ export function overprintsReel(quality = 'high') {
   const angle = pose(-7, 62, 107)
   set(2, angle, 2.45, { size: 66, x: 9, y: 17 })
   set(3, angle, 2.65, { size: 70, x: 91, y: 48, keys: [key(1, close)] })
-  set(4, close, 2.55, { size: 65, x: 14, y: 81 })
+  set(4, track(9, 43, 191), 2.55, {
+    size: 65, x: 14, y: 81, keys: [key(0.94, track(-4, 60, 216))],
+  })
   set(5, close, 3.1, { size: 76, x: 27, y: 16 })
   set(6, close, 3.1, { size: 76, x: 68, y: 84 })
   set(7, close, 3.75, {
@@ -166,7 +171,6 @@ export function overprintsReel(quality = 'high') {
   // show the complete portrait machine after the last numeral is drawn.
   const rows = sample.slice(0, 9) + '\n' + sample.slice(9)
   const row = (y) => ({ text: rows, size: 91, y })
-  const track = (yaw, tilt, zoom) => pose(yaw, tilt, zoom, 'Follow pen')
   const macro = (yaw, tilt, zoom) => pose(yaw, tilt, zoom, 'Pen mount')
   const oblique = pose(6, 60, 106)
   set(8, cover, 5.3, { ...row(12), tool: 'Fineliner' })
@@ -177,8 +181,8 @@ export function overprintsReel(quality = 'high') {
   set(13, macro(-9, 24, 98), 2.3, {
     size: 62, x: 12, y: 13, tool: 'Marker', keys: [key(1, macro(9, 32, 113))],
   })
-  set(14, pose(-5, 64, 108), 2.4, {
-    size: 74, x: 89, y: 49, tool: 'Marker', keys: [key(1, cover)],
+  set(14, track(-7, 58, 206), 2.4, {
+    size: 74, x: 89, y: 49, tool: 'Marker', keys: [key(1, track(4, 74, 164))],
     changes: [change(0.64, 'Marker', orange)],
   })
   set(15, cover, 2.25, {

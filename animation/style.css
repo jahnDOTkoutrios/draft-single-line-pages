@@ -732,27 +732,59 @@ input[type='range']::-moz-range-thumb {
 #handle .icon {
   width: 15px;
 }
-#keyList {
-  max-height: 166px;
-  overflow: auto;
-  scrollbar-width: thin;
+#sceneSettings, #keySettings {
+  gap: 9px;
+  padding-bottom: 12px;
 }
-#keyList:empty {
-  display: none;
+#keySettings {
+  padding-top: 9px;
+}
+#cameraPanel #sceneLabel {
+  width: 81px;
+  white-space: nowrap;
+  font-size: 15px;
+}
+#cameraPanel .sceneActions .check {
+  width: auto;
+  white-space: nowrap;
+}
+#cameraPanel #ease {
+  padding-left: 38px;
+  font-size: 14px;
+}
+#cameraPanel .value {
+  width: 80px;
+  padding-inline: 5px;
+}
+#cameraPanel .value input {
+  width: 100%;
+  min-width: 0;
+}
+.sceneActions .muted, .keyActions .muted {
+  min-height: 31px;
+  border-radius: 20px;
+  font-size: 14px;
+}
+#splitScene {
+  margin-left: auto;
+}
+.keyActions button {
+  flex: 1;
+}
+#keyList {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 2px;
 }
 #keyList button {
-  width: 100%;
-  justify-content: flex-start;
+  flex: none;
+  background: var(--field);
+  min-height: 32px;
+  padding: 0 11px;
   font-size: 14px;
-  line-height: 1;
-  padding: 0 8px;
-}
-#keyList button span {
-  margin-left: auto;
-  color: var(--sub);
-  font:
-    13px Draft,
-    monospace;
 }
 #keyList button[aria-pressed='true'] {
   background: #deefff;
@@ -764,7 +796,51 @@ input[type='range']::-moz-range-thumb {
   transform: rotate(45deg);
   width: 7px;
   height: 7px;
-  margin: 3px 4px;
+  margin-right: 1px;
+}
+#keyList button:first-child:before {
+  background: transparent;
+  border: 1.5px solid currentColor;
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+}
+#keyStatus {
+  font-size: 14px;
+  color: var(--sub);
+}
+#keyTime {
+  font-variant-numeric: tabular-nums;
+}
+#keyHelp {
+  line-height: 1.35;
+}
+#cameraTrack .startKey, #cameraTrack .startKey:active {
+  top: 0;
+  height: 55%;
+  transform: none;
+  width: 15px;
+  cursor: pointer;
+}
+#cameraTrack .startKey:before {
+  background: white;
+  border: 1.5px solid currentColor;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  box-shadow: none;
+}
+#cameraTrack .startKey[aria-pressed=true]:before,
+#cameraTrack .startKey:hover:before {
+  color: var(--action);
+  background: var(--sky);
+}
+
+#cameraTrack .key:not(.startKey) {
+  transform: translateX(-50%);
+  top: 50%;
+  height: 46%;
+  z-index: 3;
 }
 #toggleKey[aria-pressed='true'] {
   color: var(--action);
@@ -1042,20 +1118,6 @@ footer {
   cursor: pointer;
   touch-action: pan-x;
 }
-.camClip b {
-  font-weight: 400;
-  font-size: 14px;
-}
-.camClip .icon {
-  width: 16px;
-  color: #505050;
-}
-.camClip.active {
-  background: #dedede;
-}
-.camClip.keyed {
-  padding-left: 23px;
-}
 .key {
   position: absolute;
   width: 18px;
@@ -1075,8 +1137,8 @@ footer {
 .key:before {
   content: '';
   display: block;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   transform: rotate(45deg);
   background: #141414;
   box-shadow: 0 0 0 2px #f2f2f2;
@@ -1441,9 +1503,6 @@ body.clean {
   footer {
     padding-bottom: 4px;
   }
-  .camClip .icon {
-    display: none;
-  }
   #diagram {
     height: 120px;
   }
@@ -1510,17 +1569,6 @@ body.clean {
 .quality:after {
   right: 12px;
 }
-#cameraTrack .camClip {
-  padding: 0;
-  gap: 7px;
-  container-type: inline-size;
-}
-.camClip .icon {
-  margin-left: calc(var(--label-start, 0%) + 10px);
-}
-.camClip b {
-  margin-right: calc(var(--label-end, 0%) + 11px);
-}
 .clip {
   container-type: inline-size;
 }
@@ -1544,12 +1592,6 @@ body.clean {
 @container (max-width:98px) {
   .clip .tool {
     display: none;
-  }
-  .camClip .icon {
-    display: none;
-  }
-  .camClip b {
-    margin-left: 12px;
   }
 }
 @container (max-width:42px) {
@@ -1575,9 +1617,6 @@ body.clean {
 @media (max-width: 770px) {
   .tools .quality {
     display: none;
-  }
-  .camClip b {
-    margin-left: calc(var(--label-start, 0%) + 10px);
   }
 }
 
@@ -1759,9 +1798,6 @@ input[type='number'] {
 nav .icon {
   width: 16px;
 }
-#keyList button {
-  font-size: 14px;
-}
 #toggleKey[aria-pressed='true'] {
   background: #e2f5ff;
 }
@@ -1784,12 +1820,6 @@ nav .icon {
 }
 #cameraTrack .camClip.active {
   background: #dceffa;
-}
-#cameraTrack .camClip .icon {
-  color: var(--ink);
-}
-#cameraTrack .camClip b {
-  font-size: 14px;
 }
 .quality select {
   font:
@@ -1991,21 +2021,37 @@ nav .icon {
   max-width: 60%;
 }
 #cameraTrack .camClip {
-  padding: 0 4px;
-  gap: 6px;
+  padding: 0 3px 0 16px;
+  align-items: flex-start;
 }
 #cameraTrack .camClip b {
+  display: flex;
+  align-items: center;
+  height: 50%;
+  margin: 0;
   font-size: 13px;
   font-weight: 400;
+  line-height: 1;
 }
-#cameraTrack .camClip.tiny b {
-  display: none;
+#cameraTrack .camClip:after {
+  content: '';
+  position: absolute;
+  bottom: 23%;
+  left: 7px;
+  right: 7px;
+  height: 1px;
+  background: #0002;
 }
-#cameraTrack .camClip.short .icon {
-  display: none;
+@media (max-width: 1050px) {
+  #cameraPanel #camera, #cameraPanel #ease {
+    padding-left: 12px;
+    font-size: 14px;
+  }
+  #sceneSettings .select .icon, #keySettings .select .icon { display: none; }
 }
-#cameraTrack .camClip.short b {
-  margin-left: calc(var(--label-start, 0%) + 6px);
+@media (max-width: 720px) and (orientation: portrait) {
+  #inspector #cameraPanel .section { gap: 5px; padding-block: 6px; }
+  #cameraPanel .sceneActions .muted { min-height: 28px; }
 }
 #keyList button[aria-pressed='true']:before {
   background: var(--action);
@@ -2025,7 +2071,7 @@ nav .icon {
 #toggleKey[aria-pressed='true'] .icon-diamond-plus {
   transform: none;
 }
-#toggleKey[aria-pressed='true'] .icon-diamond-plus path:last-child {
+#toggleKey[aria-pressed='true'] .icon-diamond-plus path:first-child {
   display: none;
 }
 #speed {
@@ -2081,9 +2127,6 @@ nav .icon {
   }
   .time {
     font-size: 13px;
-  }
-  #cameraTrack .camClip.tiny .icon {
-    display: block;
   }
   #play {
     min-height: 31px;

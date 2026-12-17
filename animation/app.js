@@ -1,6 +1,6 @@
 import { installMenus, openMenu } from './menus.js'
-import { specimen, overprintsReel } from './specimen.js?v=2'
-import { poseAt, cleanKeys } from './keyframes.js'
+import { specimen, overprintsReel } from './specimen.js?v=3'
+import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
 import { detailRenderer, penAt, cleanChanges } from './sequence.js'
 import { makeRig, cameras } from './rig.js'
 import {
@@ -26,11 +26,19 @@ let snapping = true
 let panel = 'writing'
 const decimal = (value) => Math.round(value * 100) / 100
 const fps = () => +el('fps').value
-const localFraction = (c, at) => clamp((at - c.start) / (c.end - c.start), 0, 1)
+// Seeking to a shot's last key stops just short of the next shot. Sample
+// the endpoint exactly, including for a hold followed by a cut.
+const localFraction = (c, at) => at >= c.end - 1e-7 ? 1 : clamp((at - c.start) / (c.end - c.start), 0, 1)
 const atTime = (c, f) => c.start + (c.end - c.start) * f
 const clipEnd = (c) => c.end - (c === timeline.clips.at(-1) ? 0 : 0.0000001)
 const viewNow = () => poseAt(selected(), localFraction(clip(), time))
-const keyIndex = () => selected().keys.findIndex((key) => Math.abs(atTime(clip(), key.at) - time) < 0.00001)
+const sceneAt = (scenes, at) => scenes.findLast(scene => scene.at <= at + 1e-9)
+const currentScene = () => sceneAt(cameraScenes(selected()), localFraction(clip(), time))
+function keyIndex() {
+  if (Math.abs(time - clip().start) < 0.00001) return 0
+  const i = selected().keys.findIndex(key => Math.abs(atTime(clip(), key.at) - time) < 0.00001)
+  return i < 0 ? -1 : i + 1
+}
 const cameraFields = ['camera', 'yaw', 'tilt', 'zoom']
 const fields = Array.from(document.querySelectorAll('[data-field]'))
 const colors = {
@@ -353,10 +361,10 @@ function normalizeProject(value) {
         throw Error('Invalid ' + k)
       result[k] = v
     }
-    result.keys = cleanKeys(item.keys)
     result.changes = cleanChanges(item.changes)
     result.fresh = item.fresh === true
     result.paper = item.paper === true
+    result.keys = importKeys(result, item.keys)
     result.color = item.color
     result.delay = clamp(Number(item.delay) || 0, 0, 600)
     return result
@@ -433,7 +441,12 @@ function draw(seconds) {
     section = timeline.clips[index]
   const point = position(section, seconds)
   const updated = paint(timeline, index, point)
-  const camera = { ...section.shot, ...poseAt(section.shot, localFraction(section, seconds)) }
+  const fraction = localFraction(section, seconds)
+  const camera = { ...section.shot, ...poseAt(section.shot, fraction) }
+  for (const key of section.shot.keys) {
+    if (key.at > fraction + 1e-9) break
+    if (key.scene) camera.paper = key.paper
+  }
   const focus = camera.camera === 'Follow pen' ? focusPoint(section, seconds) : point
   const pen = section.swap && point.time < 0.16 ? section.previous : penAt(section, point.time)
   if (
@@ -648,7 +661,6 @@ function inspect(preserve) {
   el('missing').textContent = 'Missing in Draft: ' + c.missing.join(' ')
   slider('speedRange', selected().speed)
   el('fresh').checked = selected().fresh
-  el('paper').checked = selected().paper
   el('insertInk').disabled = !c.base || !selected().text.trim()
   inkList()
   syncColor()
@@ -749,9 +761,9 @@ function bindPlotter() {
   el('fitMachine').onclick = () => {
     pause()
     record()
-    selected().paper = false
-    el('paper').checked = false
-    setPose(preset('Studio'))
+    const scene = currentScene()
+    scene.start.paper = false
+    changeView(scene, preset('Studio'))
     updateKeys()
     poster = true
   }
@@ -767,84 +779,123 @@ function bindPlotter() {
 }
 
 function keyList() {
-  const nodes = selected().keys.map((key, i) => {
+  const scene = currentScene()
+  const list = el('keyList')
+  list.dataset.first = scene.first
+  const nodes = [scene.start, ...scene.keys].map((key, i) => {
     const button = document.createElement('button')
-    button.textContent = key.camera
-    const timecode = document.createElement('span')
-    timecode.textContent = clock(atTime(clip(), key.at))
-    button.append(timecode)
-    button.onclick = () => gotoKey(active, i)
+    const seconds = (atTime(clip(), key.at ?? 0) - atTime(clip(), scene.at)).toFixed(2)
+    button.textContent = i ? seconds + 's' : 'Start'
+    button.title = (i ? 'Keyframe ' + i : 'Start keyframe') + ' · ' + clock(atTime(clip(), key.at ?? 0))
+    if (i) button.title += ' · ' + el('ease').querySelector('[value="' + key.ease + '"]').textContent
+    button.dataset.key = scene.first + i
+    button.onclick = () => gotoKey(active, scene.first + i)
     return button
   })
-  el('keyList').replaceChildren(...nodes)
+  list.replaceChildren(...nodes)
 }
 function updateCameraPanel(preserve) {
-  const pose = viewNow(),
-    index = keyIndex(),
-    keys = selected().keys
+  const index = keyIndex()
+  const scenes = cameraScenes(selected())
+  const scene = sceneAt(scenes, localFraction(clip(), time))
+  const start = index === scene.first
   el('addKey').setAttribute('aria-pressed', index >= 0)
-  for (const element of el('cameraTrack').querySelectorAll('.key')) {
-    element.setAttribute(
-      'aria-pressed',
-      Number(element.dataset.index) === active && Number(element.dataset.key) === index,
-    )
+  el('addKey').title = index >= 0 ? 'Edit keyframe' : 'Add camera keyframe'
+  el('addKey').setAttribute('aria-label', el('addKey').title)
+  const caption = index >= 0 ? 'Edit keyframe' : 'Add keyframe'
+  const labelNode = el('addKey').querySelector('span')
+  if (labelNode.textContent !== caption) labelNode.textContent = caption
+  for (const element of el('cameraTrack').querySelectorAll('.key,.camClip')) {
+    const marker = element.classList.contains('key')
+    const chosen = +element.dataset.index === active &&
+      (marker ? +element.dataset.key === index : +element.dataset.first === scene.first)
+    element.setAttribute('aria-pressed', chosen)
+    if (!marker) element.classList.toggle('active', chosen)
   }
   if (panel !== 'camera') return
-  const mounted = pose.camera === 'Pen mount'
-  el('paper').parentElement.hidden = mounted || pose.camera === 'Follow pen'
+  const view = viewNow()
+  const mode = scene.start.camera
+  const mounted = mode === 'Pen mount'
+  el('sceneLabel').textContent = 'Scene ' + two(scenes.indexOf(scene) + 1)
+  el('camera').value = mode
+  el('paper').checked = scene.start.paper
+  el('paper').parentElement.hidden = mounted || mode === 'Follow pen'
+  const split = el('splitScene')
+  split.disabled = index === 0 || time >= clip().end - 0.00001
+  split.textContent = start && index > 0 ? 'Join previous' : '+ Scene'
+  split.title = start && index > 0 ? 'Use the previous scene’s view' : 'Start a new scene at the playhead'
   el('yaw').min = mounted ? -70 : -180
   el('yaw').max = mounted ? 70 : 180
   el('tilt').max = mounted ? 40 : 90
-  for (const name of cameraFields) {
+  for (const name of ['yaw', 'tilt', 'zoom']) {
     const input = el(name)
-    if (input !== preserve && document.activeElement !== input)
-      input.value = name === 'camera' ? pose[name] : decimal(pose[name])
-    if (name !== 'camera') {
-      const range = el(name + 'Range')
-      range.min = input.min
-      range.max = input.max
-      slider(range.id, pose[name])
-    }
+    if (input !== preserve) input.value = decimal(view[name])
+    const range = el(name + 'Range')
+    range.min = input.min
+    range.max = input.max
+    slider(range.id, view[name])
   }
-  const at = localFraction(clip(), time)
-  el('prevKey').disabled = !keys.some((key) => key.at < at - 0.00001)
-  el('nextKey').disabled = !keys.some((key) => key.at > at + 0.00001)
+  el('prevKey').disabled = index === 0
+  el('nextKey').disabled = nextFrame(1) < 0
+  el('toggleKey').disabled = start
   el('toggleKey').setAttribute('aria-pressed', index >= 0)
-  const label = index >= 0 ? 'Remove keyframe' : 'Add keyframe'
+  const label = start ? 'Fixed start keyframe' : index >= 0 ? 'Remove keyframe' : 'Add keyframe'
   el('toggleKey').title = label
   el('toggleKey').setAttribute('aria-label', label)
-  el('ease').disabled = index < 0 || keys[index].at === 0
-  el('ease').value = keys[index]?.ease || 'smooth'
-  el('staticView').hidden = keys.length === 0
-  for (const [i, node] of Array.from(el('keyList').children).entries())
-    node.setAttribute('aria-pressed', i === index)
-  el('keyHelp').textContent = keys.length
-    ? 'Camera edits set a keyframe at the playhead. Switching to a mounted or tracking view cuts to that camera.'
-    : 'Scrub to a time and add a keyframe to start animating this view.'
+  el('keyName').textContent = start ? 'Start keyframe' : index < 0 ? 'Playhead' : 'Keyframe ' + (index - scene.first)
+  el('keyTime').value = Math.max(0, time - atTime(clip(), scene.at)).toFixed(2) + 's'
+  el('ease').closest('.line').hidden = index < 0 || start
+  el('ease').value = selected().keys[index - 1]?.ease || 'smooth'
+  el('easeCurve').setAttribute('d', {
+    in: 'M2 18 Q12 18 20 2',
+    out: 'M2 18 Q10 2 20 2',
+    smooth: 'M2 18 C14 18 8 2 20 2',
+    linear: 'M2 18 L20 2',
+    cut: 'M2 18 H19 V2',
+  }[el('ease').value])
+  el('staticView').hidden = !scene.keys.length
+  const list = el('keyList')
+  if (+list.dataset.first !== scene.first) keyList()
+  for (const node of list.children) {
+    const chosen = +node.dataset.key === index
+    node.setAttribute('aria-pressed', chosen)
+    if (chosen && !playing) {
+      const offset = node.offsetLeft - list.scrollLeft
+      if (offset < 0 || offset + node.offsetWidth > list.clientWidth) list.scrollLeft += offset - 6
+    }
+  }
+  el('keyHelp').textContent = start
+    ? 'Move the playhead forward and adjust the camera to animate from here.'
+    : index < 0 ? 'Adjust the camera to add a keyframe. Select a keyframe to set easing.'
+    : 'Easing controls the move into this keyframe.'
+}
+function nextFrame(direction) {
+  const frames = [0, ...selected().keys.map(key => key.at)]
+  return direction < 0
+    ? frames.findLastIndex(at => atTime(clip(), at) < time - 0.00001)
+    : frames.findIndex(at => atTime(clip(), at) > time + 0.00001)
 }
 function gotoKey(index, k) {
+  if (k < 0) return
   pause()
   const c = timeline.clips[index]
-  seek(Math.min(clipEnd(c), atTime(c, c.shot.keys[k].at)), true)
+  const at = k === 0 ? 0 : c.shot.keys[k - 1].at
+  seek(Math.min(clipEnd(c), atTime(c, at)), true)
   if (panel !== 'camera') showPanel('camera')
 }
-function setPose(values, explicit = false) {
+function setPose(values) {
   const shot = selected()
   const index = keyIndex()
-  const prev = shot.keys[index]
-  const at = prev?.at ?? localFraction(clip(), time)
-  const pose = { ...viewNow(), ...values }
-  const key = cleanKeys([{ ...pose, at, ease: prev?.ease || 'smooth' }])[0]
-  if (!key) return
-  if (!explicit && !shot.keys.length) {
-    Object.assign(shot, poseAt(key, 0))
+  const view = pose({ ...viewNow(), camera: currentScene().start.camera, ...values })
+  if (index >= 0) {
+    Object.assign(index === 0 ? shot : shot.keys[index - 1], view)
     return
   }
-  if (index < 0 && shot.keys.length >= 100) {
+  if (shot.keys.length >= 100) {
     toast('Maximum 100 keyframes per shot')
     return
   }
-  shot.keys = cleanKeys([...shot.keys, key])
+  shot.keys = cleanKeys([...shot.keys, { ...view, at: localFraction(clip(), time), ease: 'smooth' }])
 }
 function updateKeys(preserve) {
   keyList()
@@ -860,45 +911,66 @@ function editCamera(values, preserve) {
   updateKeys(preserve)
   poster = true
 }
+function editMode(camera) {
+  pause()
+  record()
+  changeView(currentScene(), preset(camera))
+  updateKeys()
+  poster = true
+}
 function toggleKey(addOnly = false) {
   pause()
   const i = keyIndex()
-  if (i < 0 || !addOnly) {
-    record()
-    if (i < 0) setPose({}, true)
-    else selected().keys.splice(i, 1)
-  }
   showPanel('camera')
+  if (i === currentScene().first || (i >= 0 && addOnly)) return
+  record()
+  if (i < 0) setPose({})
+  else selected().keys.splice(i - 1, 1)
+  updateKeys()
+}
+function splitScene() {
+  pause()
+  const scene = currentScene()
+  record()
+  if (keyIndex() < 0) setPose({})
+  const index = keyIndex()
+  if (index <= 0) return
+  const key = selected().keys[index - 1]
+  if (key.scene) {
+    const previous = cameraScenes(selected()).findLast(s => s.first < index)
+    if (previous.start.camera !== key.camera) changeView(scene, preset(previous.start.camera))
+    delete key.scene
+    delete key.paper
+  } else {
+    key.scene = true
+    key.paper = scene.start.paper
+    key.camera = scene.start.camera
+  }
   updateKeys()
 }
 function bindCamera() {
-  el('resetView').onclick = () => editCamera(preset(viewNow().camera))
+  el('splitScene').onclick = splitScene
+  el('resetView').onclick = () => editCamera(preset(currentScene().start.camera))
   el('staticView').onclick = () => {
     pause()
     record()
-    Object.assign(selected(), viewNow(), { keys: [] })
+    const scene = currentScene()
+    Object.assign(scene.start, viewNow(), { camera: scene.start.camera })
+    selected().keys.splice(scene.first, scene.keys.length)
     updateKeys()
   }
   for (const id of ['yaw', 'tilt', 'zoom'])
     el(id + 'Range').oninput = (e) => editCamera({ [id]: +e.target.value })
   el('toggleKey').onclick = () => toggleKey()
   el('addKey').onclick = () => toggleKey(true)
-  el('prevKey').onclick = () =>
-    gotoKey(
-      active,
-      selected().keys.findLastIndex((key) => key.at < localFraction(clip(), time) - 0.00001),
-    )
-  el('nextKey').onclick = () =>
-    gotoKey(
-      active,
-      selected().keys.findIndex((key) => key.at > localFraction(clip(), time) + 0.00001),
-    )
+  el('prevKey').onclick = () => gotoKey(active, nextFrame(-1))
+  el('nextKey').onclick = () => gotoKey(active, nextFrame(1))
   el('ease').onchange = () => {
     const i = keyIndex()
-    if (i < 0) return
+    if (i < 1 || i === currentScene().first) return
     pause()
     record()
-    selected().keys[i].ease = el('ease').value
+    selected().keys[i - 1].ease = el('ease').value
     updateKeys()
   }
 }
@@ -931,7 +1003,7 @@ function layoutRuler() {
   for (const cam of el('cameraTrack').querySelectorAll('.camClip')) {
     const c = timeline.clips[+cam.dataset.index]
     const space = ((width * (c.end - c.start)) / timeline.duration) * Number(cam.dataset.span || 1)
-    const full = poseAt(c.shot, 0).camera
+    const full = cam.dataset.mode
     const compact = {
       'Follow pen': 'Follow',
       'Pen mount': 'Mount',
@@ -939,15 +1011,14 @@ function layoutRuler() {
       Overhead: 'Top',
       Studio: 'Studio',
     }
-    const short = space < full.length * 8.2 + 56
-    cam.classList.toggle('tiny', space < 66)
-    cam.classList.toggle('short', short && space >= 66)
-    cam.querySelector('b').textContent = short ? compact[full] : full
+    const short = space < full.length * 8.2 + 26
+    const name = short ? compact[full] : full
+    cam.querySelector('b').textContent = space < name.length * 8 + 22 ? (space > 31 ? name[0] : '') : name
     cam.setAttribute('aria-label', full + ' · Shot ' + two(+cam.dataset.index + 1))
   }
 }
 function highlight() {
-  for (const node of el('track').querySelectorAll('.clip,.camClip')) {
+  for (const node of el('clips').querySelectorAll('.clip')) {
     const chosen = Number(node.dataset.index) === active
     node.classList.toggle('active', chosen)
     node.setAttribute('aria-pressed', chosen)
@@ -1009,37 +1080,30 @@ function buildTrack() {
     node.setAttribute('aria-label', 'Shot ' + two(index+1) + ' · ' + (item.text.trim() || 'Camera only'))
     node.querySelector('.seconds').textContent = duration.toFixed(2) + 's'
     shots.push(node)
-    const cam = block('camClip')
-    cam.title = 'Edit camera · Double-click to add a keyframe'
-    const caption = document.createElement('b')
-    caption.textContent = poseAt(item, 0).camera
-    cam.append(document.querySelector('nav .icon-video').cloneNode(true), caption)
-    views.push(cam)
-    const locations = item.keys.map((k) => k.at)
-    if (locations.length) {
-      // Place the label in the largest empty interval between keyframes.
-      let left = 0,
-        right = 0
-      const stops = [0, ...locations, 1]
-      for (let j = 1; j < stops.length; j++) {
-        if (stops[j] - stops[j - 1] > right - left) {
-          left = stops[j - 1]
-          right = stops[j]
-        }
+    for (const scene of cameraScenes(item)) {
+      const cam = block('camClip')
+      const length = scene.end - scene.at
+      cam.style.left = pct(atTime(c, scene.at))
+      cam.style.width = 'calc(' + pct(duration * length) + ' - 3px)'
+      cam.dataset.first = scene.first
+      cam.dataset.end = scene.end
+      cam.dataset.mode = scene.start.camera
+      cam.title = scene.start.camera + ' · Double-click to add a keyframe'
+      const caption = document.createElement('b')
+      cam.append(caption)
+      views.push(cam)
+      cam.dataset.span = length
+      for (const [k, key] of [scene.start, ...scene.keys].entries()) {
+        const marker = document.createElement('button')
+        marker.className = k ? 'key' : 'key startKey'
+        marker.dataset.index = index
+        marker.dataset.key = scene.first + k
+        marker.style.left = pct(atTime(c, key.at ?? 0))
+        const name = k ? 'Keyframe ' + k : 'Start keyframe'
+        marker.title = name + ' · ' + clock(atTime(c, key.at ?? 0)) + (k ? ' · Drag to move' : '')
+        marker.setAttribute('aria-label', 'Shot ' + two(index + 1) + ' · ' + scene.start.camera + ' · ' + name)
+        views.push(marker)
       }
-      cam.dataset.span = right - left
-      cam.style.setProperty('--label-start', left * 100 + '%')
-      cam.style.setProperty('--label-end', (1 - right) * 100 + '%')
-    }
-    for (const [k, key] of item.keys.entries()) {
-      const marker = document.createElement('button')
-      marker.className = 'key'
-      marker.dataset.index = index
-      marker.dataset.key = k
-      marker.style.left = pct(atTime(c, key.at))
-      marker.title = key.camera + ' · ' + clock(atTime(c, key.at)) + ' · Drag to move'
-      marker.setAttribute('aria-label', 'Shot ' + (index + 1) + ' keyframe ' + (k + 1))
-      views.push(marker)
     }
   }
   el('clips').replaceChildren(...shots)
@@ -1148,7 +1212,7 @@ function bindTimeline() {
   }
   track.addEventListener('pointerdown', (e) => {
     const node = e.target.closest('.key,.clip')
-    if (!node || e.button !== 0 || drag) return
+    if (!node || node.classList.contains('startKey') || e.button !== 0 || drag) return
     pause()
     const index = Number(node.dataset.index)
     const k = Number(node.dataset.key)
@@ -1176,7 +1240,12 @@ function bindTimeline() {
       drag.to = insert - (insert > index ? 1 : 0)
       guideAt(timeline.clips[insert]?.start ?? timeline.duration, 'Shot ' + two(drag.to + 1))
     } else if (mode === 'key') {
-      const target = clamp(timeFor(e, false), c.start, clipEnd(c))
+      // A move cannot cross a scene boundary or replace a neighbouring key.
+      const keys = c.shot.keys
+      const min = atTime(c, keys[drag.k - 2]?.at ?? 0)
+      const max = atTime(c, keys[drag.k]?.at ?? 1)
+      const gap = Math.min(1 / fps(), (max - min) / 3)
+      const target = clamp(timeFor(e, false), min + gap, keys[drag.k] ? max - gap : clipEnd(c))
       drag.at = localFraction(c, target)
       guideAt(target, clock(target))
     } else if (mode === 'lead') {
@@ -1219,15 +1288,11 @@ function bindTimeline() {
     } else if (mode === 'key') {
       record()
       const shot = project.shots[index]
-      const [old] = shot.keys.splice(k, 1)
-      shot.keys = cleanKeys([...shot.keys, { ...old, at }])
+      shot.keys[k - 1].at = at
       buildTrack()
       keyList()
       store()
-      gotoKey(
-        index,
-        shot.keys.findIndex((key) => key.at === at),
-      )
+      gotoKey(index, k)
     } else if (patch) {
       record()
       Object.assign(project.shots[index], patch)
@@ -1242,10 +1307,13 @@ function bindTimeline() {
     if (button.classList.contains('camClip')) {
       pause()
       const c = timeline.clips[index]
-      seek(e.detail === 0 ? c.start : clamp(timeFor(e), c.start, clipEnd(c)))
+      const first = +button.dataset.first
+      const begin = first ? atTime(c, c.shot.keys[first - 1].at) : c.start
+      const end = +button.dataset.end === 1 ? clipEnd(c) : atTime(c, +button.dataset.end) - 0.0001
+      seek(e.detail === 0 ? begin : clamp(timeFor(e), begin, end))
       showPanel('camera')
       if (e.detail === 2) toggleKey(true)
-    } else if (e.detail === 0) {
+    } else if (e.detail === 0 || button.classList.contains('startKey')) {
       if (button.classList.contains('key')) gotoKey(index, +button.dataset.key)
       else select(index)
     }
@@ -1379,8 +1447,7 @@ function changeShot(key, value, preserve) {
   const before = clip()
   const fraction = (time - before.write) / (before.finish - before.write || 1)
   const item = selected()
-  if (key === 'camera') Object.assign(item, preset(value))
-  else if (key === 'start') item.delay = clamp(value - before.start, 0, 600)
+  if (key === 'start') item.delay = clamp(value - before.start, 0, 600)
   else if (key === 'drawTime') item.speed = clamp(before.base / value, 0.1, 10)
   else item[key] = value
 
@@ -1549,9 +1616,9 @@ function bind() {
       const value =
         input.type === 'checkbox' ? input.checked : input.type === 'number' ? +input.value : input.value
       if (input.id === 'tool') editInk('tool', value)
-      else if (cameraFields.includes(input.id)) {
-        editCamera(input.id === 'camera' ? preset(value) : { [input.id]: value }, input)
-      } else changeShot(input.id, value, input)
+      else if (input.id === 'camera') editMode(value)
+      else if (cameraFields.includes(input.id)) editCamera({ [input.id]: value }, input)
+      else changeShot(input.id, value, input)
     }
     if (input.type === 'number') {
       input.onblur = () => inspect()
@@ -1620,7 +1687,7 @@ function bind() {
   el('paper').onchange = () => {
     pause()
     record()
-    selected().paper = el('paper').checked
+    currentScene().start.paper = el('paper').checked
     store()
     draw(time)
   }
@@ -1714,7 +1781,7 @@ function gestures() {
     { passive: false },
   )
   canvas.ondblclick = () => {
-    if (!clean) updateCamera(preset(viewNow().camera))
+    if (!clean) updateCamera(preset(currentScene().start.camera))
   }
 }
 
