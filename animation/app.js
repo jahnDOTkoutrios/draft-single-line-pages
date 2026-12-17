@@ -1,5 +1,5 @@
 import { installMenus, openMenu } from './menus.js'
-import { specimen } from './specimen.js'
+import { specimen, overprintsReel } from './specimen.js?v=2'
 import { poseAt, cleanKeys } from './keyframes.js'
 import { detailRenderer, penAt, cleanChanges } from './sequence.js'
 import { makeRig, cameras } from './rig.js'
@@ -42,7 +42,7 @@ const colors = {
   Violet: '#9e55f6',
 }
 const storage = 'draft-animator-v1'
-let openingPreview, emptySequence
+let openingPreview, reelPreview, emptySequence
 const undo = [],
   redo = []
 let rendered,
@@ -377,7 +377,7 @@ function normalizeProject(value) {
 function store() {
   // Viewing the cover or opening a blank sheet must not overwrite the last edit.
   const current = JSON.stringify(project)
-  if (current === openingPreview || current === emptySequence) return
+  if (current === openingPreview || current === reelPreview || current === emptySequence) return
   try {
     localStorage.setItem(storage, JSON.stringify({ ...project, formatVersion: 3 }))
   } catch {
@@ -1600,6 +1600,12 @@ function bind() {
     showPanel('writing')
   }
   el('portfolio').onclick = loadStory
+  el('reel').onclick = () => {
+    const next = overprintsReel(project.quality)
+    reelPreview = JSON.stringify(next)
+    replace(next)
+    previewSpecimen()
+  }
   el('insertInk').onclick = () => editInk()
   el('deleteInk').onclick = () => {
     const pen = currentInk()

@@ -9,7 +9,7 @@
     <link rel="icon" href="../mark.svg" />
     <link rel="preload" href="../plotter.glb" as="fetch" crossorigin />
     <link rel="stylesheet" href="style.css?v=2" />
-    <script type="module" src="app.js?v=2"></script>
+    <script type="module" src="app.js?v=3"></script>
   </head>
   <body>
     <header>
@@ -1209,6 +1209,13 @@ Save sequence (.json)</button>
 </svg>
 Open sequence</button>
         <input type="file" id="projectFile" accept=".json,application/json" hidden />
+        <button id="reel">
+          <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round">
+            <rect x="5" y="2" width="14" height="20" rx="3" />
+            <path d="M10 9v6l5-3z" fill="currentColor" />
+          </svg>
+          Overprints · Reel 9:16
+        </button>
         <button id="portfolio"><!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-clapperboard"
   class="lucide lucide-clapperboard"

@@ -126,3 +126,66 @@ export function specimen(ratio = '16:9') {
   })
   return { ratio, bed: 'A4', quality: 'high', story: 'specimen', shots }
 }
+
+// A 306 × 544 mm machine leaves a 159 × 384 mm drawing area. Keep the
+// original sheet breaks and ink palette, with independent camera keys.
+export function overprintsReel(quality = 'high') {
+  const { shots } = specimen()
+  const top = (zoom) => pose(0, 90, zoom, 'Overhead')
+  const cover = top(104)
+  const close = top(118)
+  const set = (index, view, speed, options = {}) => {
+    Object.assign(shots[index], view, { speed, keys: [] }, options)
+  }
+
+  // Register the hairline and second pass on three widely spaced baselines.
+  const lettering = { text: title.replaceAll('\n', '\n\n'), size: 94 }
+  set(0, pose(-5, 65, 110), 3.35, {
+    ...lettering, keys: [key(0.94, close)],
+  })
+  set(1, close, 3.6, {
+    ...lettering, hold: 0.6,
+    keys: [key(0.45, pose(4, 76, 115)), key(0.88, cover)],
+  })
+
+  // Stagger the three broad strokes down the page and cross them with
+  // horizontal bands of colour. Leave the parked pen above the final title.
+  const angle = pose(-7, 62, 107)
+  set(2, angle, 2.45, { size: 66, x: 9, y: 17 })
+  set(3, angle, 2.65, { size: 70, x: 91, y: 48, keys: [key(1, close)] })
+  set(4, close, 2.55, { size: 65, x: 14, y: 81 })
+  set(5, close, 3.1, { size: 76, x: 27, y: 16 })
+  set(6, close, 3.1, { size: 76, x: 68, y: 84 })
+  set(7, close, 3.75, {
+    ...lettering, hold: 0.95, tool: 'Marker',
+    changes: [change(0.345, 'Fineliner', black), change(0.74, 'Marker', blue)],
+    keys: [key(0.64, close), key(0.91, cover)],
+  })
+
+  // Reflow each specimen into two rows. Finish upright, pulling back to
+  // show the complete portrait machine after the last numeral is drawn.
+  const rows = sample.slice(0, 9) + '\n' + sample.slice(9)
+  const row = (y) => ({ text: rows, size: 91, y })
+  const track = (yaw, tilt, zoom) => pose(yaw, tilt, zoom, 'Follow pen')
+  const macro = (yaw, tilt, zoom) => pose(yaw, tilt, zoom, 'Pen mount')
+  const oblique = pose(6, 60, 106)
+  set(8, cover, 5.3, { ...row(12), tool: 'Fineliner' })
+  set(9, track(-7, 52, 200), 5, { ...row(31), keys: [key(1, track(5, 66, 185))] })
+  set(10, oblique, 5.5, row(50))
+  set(11, oblique, 5.8, { ...row(69), keys: [key(1, cover)] })
+  set(12, cover, 5.6, { ...row(88), tool: 'Fineliner' })
+  set(13, macro(-9, 24, 98), 2.3, {
+    size: 62, x: 12, y: 13, tool: 'Marker', keys: [key(1, macro(9, 32, 113))],
+  })
+  set(14, pose(-5, 64, 108), 2.4, {
+    size: 74, x: 89, y: 49, tool: 'Marker', keys: [key(1, cover)],
+    changes: [change(0.64, 'Marker', orange)],
+  })
+  set(15, cover, 2.25, {
+    size: 62, x: 15, y: 85, hold: 1.65, tool: 'Marker',
+    changes: [change(0.42, 'Marker', orange)],
+    keys: [key(0.45, cover), key(0.85, top(64))],
+  })
+
+  return { ratio: '9:16', bed: 'Custom', width: 306, depth: 544, quality, shots }
+}
