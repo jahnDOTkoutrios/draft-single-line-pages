@@ -42,6 +42,7 @@ const colors = {
   Violet: '#9e55f6',
 }
 const storage = 'draft-animator-v1'
+let openingPreview, emptySequence
 const undo = [],
   redo = []
 let rendered,
@@ -319,8 +320,7 @@ function demo() {
   }
 }
 
-function parseProject(source) {
-  const value = JSON.parse(source)
+function normalizeProject(value) {
   if (
     !Object.hasOwn(ratios, value.ratio) ||
     !(value.bed === 'Auto' || value.bed === 'Custom' || Object.hasOwn(ratios, value.bed)) ||
@@ -375,10 +375,28 @@ function parseProject(source) {
   }
 }
 function store() {
+  // Viewing the cover or opening a blank sheet must not overwrite the last edit.
+  const current = JSON.stringify(project)
+  if (current === openingPreview || current === emptySequence) return
   try {
     localStorage.setItem(storage, JSON.stringify({ ...project, formatVersion: 3 }))
   } catch {
-    el('saved').textContent = 'Browser storage is unavailable. Save a sequence file to keep your edits.'
+    toast('Browser storage is unavailable. Save a sequence file to keep your edits.')
+  }
+}
+function lastSequence() {
+  try {
+    const saved = localStorage.getItem(storage)
+    if (!saved) return
+    const previous = normalizeProject(JSON.parse(saved))
+    const normalized = JSON.stringify(previous)
+    if (normalized === JSON.stringify(normalizeProject(project))) return
+    // Older versions saved the untouched cover on launch.
+    if (previous.story === 'specimen' &&
+        normalized === JSON.stringify(normalizeProject(specimen(previous.ratio)))) return
+    return previous
+  } catch {
+    return
   }
 }
 function historyButtons() {
@@ -604,6 +622,7 @@ function slider(id, value) {
 }
 function inspect(preserve) {
   el('empty').disabled = !selected().text
+  el('text').placeholder = project.shots.length === 1 ? 'Type…' : 'Camera only'
   el('textSample').textContent = selected().text.replace(/\s*\n\s*/g, ' ')
   el('text').dataset.lines = selected().text.includes('\n') ? 'multiple' : 'single'
   el('shotTitle').textContent = 'Shot ' + two(active + 1)
@@ -1412,6 +1431,14 @@ function replace(next) {
   resize()
   el('projectDialog').close()
 }
+function newSequence() {
+  const { ratio, quality } = project
+  const blank = { ratio, quality, bed: 'Auto', shots: [shot('')] }
+  emptySequence = JSON.stringify(blank)
+  replace(blank)
+  showPanel('writing')
+  el('text').focus()
+}
 function hideUI(value) {
   clean = value
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -1534,8 +1561,15 @@ function bind() {
     }
   }
   el('hide').onclick = () => hideUI(true)
+  el('newQuick').onclick = el('newSequence').onclick = newSequence
   el('projectOpen').onclick = () => {
     if (playing) pause()
+    const previous = lastSequence()
+    el('resume').hidden = !previous
+    el('resume').onclick = () => {
+      replace(previous)
+      showPanel('writing')
+    }
     el('projectDialog').showModal()
   }
   el('save').onclick = () => {
@@ -1554,7 +1588,7 @@ function bind() {
     const file = e.target.files[0]
     if (!file) return
     try {
-      replace(parseProject(await file.text()))
+      replace(normalizeProject(JSON.parse(await file.text())))
     } catch {
       el('projectDialog').close()
       toast('Open a valid Draft sequence JSON file.')
@@ -1566,10 +1600,6 @@ function bind() {
     showPanel('writing')
   }
   el('portfolio').onclick = loadStory
-  el('specimen').onclick = () => {
-    replace({ ...specimen(project.ratio), quality: project.quality })
-    previewSpecimen()
-  }
   el('insertInk').onclick = () => editInk()
   el('deleteInk').onclick = () => {
     const pen = currentInk()
@@ -1814,50 +1844,10 @@ function exportsUI() {
   }
 }
 
-// Upgrade an untouched first-release demo without replacing edited projects.
-function isOriginalDemo(value) {
-  if (value.story === 'ecal-2027' && value.bed === 'Auto') {
-    const original = portfolio(value.ratio)
-    return (
-      value.shots.length === original.shots.length &&
-      original.shots.every((entry, index) =>
-        Object.keys(entry).every(
-          (key) => JSON.stringify(entry[key]) === JSON.stringify(value.shots[index][key]),
-        ),
-      )
-    )
-  }
-  if (value.story || value.shots.length !== 4 || value.bed !== 'Auto') return false
-  const reference = demo().shots
-  const rows =
-    value.ratio === '16:9'
-      ? [
-          { size: 82, x: 50, y: 8 },
-          { size: 44, x: 15, y: 94 },
-          { size: 30, x: 88, y: 89 },
-        ]
-      : demoLayout(sheet(value))
-  for (let i = 0; i < 3; i++) {
-    Object.assign(reference[i], rows[i])
-    reference[i].keys = []
-  }
-  Object.assign(reference[0], preset('Studio'))
-  return reference.every((entry, index) =>
-    Object.keys(entry).every((key) =>
-      Array.isArray(entry[key]) ? !value.shots[index][key].length : value.shots[index][key] === entry[key],
-    ),
-  )
-}
 async function init() {
   setup()
-  try {
-    const saved = localStorage.getItem(storage)
-    project = parseProject(saved)
-    if (!JSON.parse(saved).formatVersion && isOriginalDemo(project))
-      project = { ...specimen(project.ratio), quality: project.quality }
-  } catch {
-    project = specimen(innerWidth <= 700 ? '9:16' : '16:9')
-  }
+  project = specimen(innerWidth <= 700 ? '9:16' : '16:9')
+  openingPreview = JSON.stringify(project)
   rig = await makeRig(canvas, paper)
   detail = detailRenderer(!rig.hardware)
   el('fpsLabel').title =
@@ -1865,14 +1855,10 @@ async function init() {
   time = 0
   rebuild()
   historyButtons()
-  time = clip().write + (clip().finish - clip().write) * 0.982
   resize()
-  seek(time, true)
   bind()
   installMenus()
-  if (project.story === 'specimen' && project.shots[7]?.text === 'Draft\nSingle\nLine') previewSpecimen()
-  if (project.story === 'ecal-2027' && project.shots.length === 8 && project.shots.at(-1).text === '')
-    previewStory()
+  previewSpecimen()
   el('loading').hidden = true
   new ResizeObserver(() => {
     resize()
@@ -1885,4 +1871,3 @@ init().catch((error) => {
   console.error(error)
   el('loading').textContent = 'Could not load the 3D plotter. ' + error.message
 })
-

@@ -202,6 +202,28 @@ nav {
   width: 26px;
   height: 26px;
 }
+#newQuick {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  margin-right: 5px;
+  background: white;
+  box-shadow: var(--shadow);
+  flex-shrink: 0;
+}
+#newQuick:hover {
+  background: var(--ink);
+  color: var(--sky);
+}
+#newQuick .icon,
+#newSequence .icon {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.25;
+}
+@media (max-width: 900px), (min-width: 1051px) and (max-width: 1200px) {
+  #projectOpen h1 { display: none; }
+}
 h1 {
   font-size: 16px;
   letter-spacing: 0;
@@ -1139,11 +1161,21 @@ dialog .heading {
 }
 #projectDialog .content :is(button, a) {
   justify-content: flex-start;
+  padding-inline: 16px;
   background: #eee;
   height: 42px;
 }
 #projectDialog .content :is(button, a):hover {
   background: #dedede;
+}
+#projectDialog #newSequence {
+  height: 50px;
+  padding-inline: 14px;
+  background: var(--ink);
+  color: white;
+}
+#projectDialog #newSequence:hover {
+  color: var(--sky);
 }
 progress {
   width: 100%;
@@ -1985,16 +2017,6 @@ nav .icon {
 #diagram .rail:after {
   background: var(--sky);
   box-shadow: 0 0 0 1px #0001;
-}
-#projectDialog .content button {
-  justify-content: flex-start;
-}
-#projectDialog #portfolio {
-  background: var(--ink);
-  color: #fff;
-}
-#projectDialog #portfolio .icon {
-  color: var(--sky);
 }
 #staticView {
   font-size: 14px;

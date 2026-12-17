@@ -8,13 +8,13 @@
     <meta name="description" content="Animate the Draft pen plotter, choreograph camera moves, and export your sequence as a video." />
     <link rel="icon" href="../mark.svg" />
     <link rel="preload" href="../plotter.glb" as="fetch" crossorigin />
-    <link rel="stylesheet" href="style.css" />
-    <script type="module" src="app.js"></script>
+    <link rel="stylesheet" href="style.css?v=2" />
+    <script type="module" src="app.js?v=2"></script>
   </head>
   <body>
     <header>
       <div class="tools">
-        <button id="projectOpen" aria-label="Project options" title="Save, open or restore a sequence">
+        <button id="projectOpen" aria-label="Project options" title="New, save or open a sequence">
           <img alt="" src="../mark.svg" />
           <h1>Draft Single Line</h1>
           <!-- @license lucide-static v1.93.0 - ISC -->
@@ -33,6 +33,11 @@
   <path d="m6 9 6 6 6-6" />
 </svg>
 
+        </button>
+        <button id="newQuick" aria-label="New blank sequence" title="New blank sequence">
+          <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+            <path d="M12 4v16M4 12h16" />
+          </svg>
         </button>
         <div class="history">
           <button id="undo" class="" aria-label="Undo" title="Undo"><!-- @license lucide-static v1.93.0 - ISC -->
@@ -1156,6 +1161,19 @@ Fit plotter in view</button>
         </div>
       </form>
       <div class="content">
+        <button id="newSequence" class="primary">
+          <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+            <path d="M12 4v16M4 12h16" />
+          </svg>
+          New blank sequence
+        </button>
+        <button id="resume" hidden>
+          <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+          Resume last sequence
+        </button>
         <button id="save"><!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-download"
   class="lucide lucide-download"
@@ -1191,24 +1209,6 @@ Save sequence (.json)</button>
 </svg>
 Open sequence</button>
         <input type="file" id="projectFile" accept=".json,application/json" hidden />
-        <button id="specimen"><!-- @license lucide-static v1.93.0 - ISC -->
-<svg aria-hidden="true" class="icon icon-layers"
-  class="lucide lucide-layers"
-  xmlns="http://www.w3.org/2000/svg"
-  width="24"
-  height="24"
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
->
-  <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
-  <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
-  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
-</svg>
-Draft Single Line · Overprints</button>
         <button id="portfolio"><!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-clapperboard"
   class="lucide lucide-clapperboard"
@@ -1245,19 +1245,10 @@ ECAL Reviews 2027</button>
   <path d="M3 3v5h5" />
 </svg>
 Simple lettering</button>
-        <p id="saved">Edits are saved in this browser.</p>
-        <a class="wide" href="../">Back to the single-line plotter</a>
-        <p>Drag the preview to orbit. Scroll or pinch to zoom. Double-click to reset the camera.</p>
-        <p>
-          Drag a shot to reorder it. Drag the right edge to change drawing speed, or hold Shift to extend the
-          pause. Drag a camera diamond to move a keyframe.
-        </p>
-        <p>
-          Pick a pen or colour while playing to record a change. When paused, select a pen in the strip to
-          edit it, or scrub and use + to add a change.
-        </p>
-        <p>K adds or removes a keyframe. The loop button cycles between sequence, shot and off.</p>
-        <p>Space plays or pauses. H hides the controls. Tap the preview or press H to bring them back.</p>
+        <a class="wide" href="../">
+          <img class="icon" alt="" src="../mark.svg" />
+          Back to plotter
+        </a>
       </div>
     </dialog>
     <dialog id="exportDialog">
