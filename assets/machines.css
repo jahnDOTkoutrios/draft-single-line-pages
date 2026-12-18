@@ -159,23 +159,32 @@
   visibility: hidden;
   pointer-events: none;
   opacity: 0;
-  transform: translateY(8px) scale(.93, .76);
+  transform: translateY(8px) scale(0.93, 0.76);
 }
 @media (prefers-reduced-motion: no-preference) {
   #machineMenu {
-    transition: transform .42s var(--bounce), opacity .18s ease-out;
+    transition:
+      transform 0.42s var(--bounce),
+      opacity 0.18s ease-out;
   }
   #machineMenu[inert] {
-    transition: transform .21s ease-in, opacity .16s ease-in .05s, visibility 0s .21s;
+    transition:
+      transform 0.21s ease-in,
+      opacity 0.16s ease-in 0.05s,
+      visibility 0s 0.21s;
   }
   #machineMenu button {
-    transition: transform .28s var(--ease), opacity .2s ease-out;
+    transition:
+      transform 0.28s var(--ease),
+      opacity 0.2s ease-out;
     transition-delay: calc(40ms + (3 - var(--n)) * 24ms);
   }
   #machineMenu[inert] button {
     opacity: 0;
     transform: translateY(6px);
-    transition: opacity .12s, transform .15s ease-in;
+    transition:
+      opacity 0.12s,
+      transform 0.15s ease-in;
   }
 }
 @media (max-width: 1080px), (max-height: 520px) and (orientation: landscape) {
@@ -304,10 +313,17 @@
     width: min(390px, calc(100vw - 30px));
   }
 }
-#sound { transition: transform .28s var(--bounce); }
+#sound {
+  transition: transform 0.28s var(--bounce);
+}
 @media (max-width: 425px) {
-  .field #type, .field #empty { width: 35px; }
-  #words { margin-left: 8px; }
+  .field #type,
+  .field #empty {
+    width: 35px;
+  }
+  #words {
+    margin-left: 8px;
+  }
 }
 /* Give the focused editor the full row while the host is panned by the keyboard. */
 main.editing #entry {
@@ -316,4 +332,34 @@ main.editing #entry {
   max-width: none;
   z-index: 6;
 }
-main.editing :is(#sound, #studio) { visibility: hidden; }
+main.editing :is(#sound, #studio) {
+  visibility: hidden;
+}
+#placement #apply {
+  padding: 0 12px;
+  height: 34px;
+  background: var(--sky);
+  color: var(--ink);
+  gap: 0;
+}
+#placementHint {
+  left: 50%;
+  translate: -50% 0;
+  position: absolute;
+  top: calc(100% + 6px);
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--ink);
+  font-size: 13px;
+  background: #ffffffec;
+  padding: 6px 12px;
+  border-radius: 20px;
+}
+#stage.placing #speed {
+  pointer-events: none;
+}
+@media (max-height: 520px) {
+  #placementHint {
+    display: none;
+  }
+}

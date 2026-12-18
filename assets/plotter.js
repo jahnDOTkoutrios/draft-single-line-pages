@@ -5,7 +5,7 @@ import { machines } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
 import { layout, readText, typesetting } from './type.js'
 import { bed, work } from './work.js'
-import { controls } from './view.js?v=2'
+import { controls } from './view.js?v=3'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -97,6 +97,7 @@ function guide() {
 function place(point) {
   if (point && (active.running || draw.disabled)) return
   placing = !!point
+  view.setPlacing(placing)
   if (placing) anchor = point
   el('placement').hidden = !placing
   el('stage').classList.toggle('placing', placing)

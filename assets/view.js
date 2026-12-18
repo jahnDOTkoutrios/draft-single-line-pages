@@ -4,7 +4,8 @@ import { bed } from './work.js'
 
 export function controls(canvas, request, actions, reduced) {
   const dial = document.querySelector('#speed')
-  let machine
+  let machine,
+    placing = false
   const guide = document.querySelector('#guide')
   const entry = document.querySelector('#entry')
   const dock = document.querySelector('#dock')
@@ -107,7 +108,22 @@ export function controls(canvas, request, actions, reduced) {
     yaw = tilt = 0
     request()
   }
+  function setPlacing(value) {
+    if (placing === value) return
+    placing = value
+    fingers.clear()
+    keys.clear()
+    drag = null
+    pinch = null
+    dial.inert = value
+    if (value) {
+      // Finish any view transition before mapping touches to the work surface.
+      yaw = tilt = 0
+      blend = Number(overhead)
+    }
+  }
   function toggleView() {
+    if (placing) return
     overhead = !overhead
     canvas.dataset.view = overhead ? 'top' : 'angled'
     canvas.title = overhead ? 'Tap machine for angled view' : 'Tap machine for top view'
@@ -115,9 +131,19 @@ export function controls(canvas, request, actions, reduced) {
   }
   canvas.onpointerdown = (e) => {
     if (e.button !== 0 || !camera) return
+    // The document dismisses open controls as this event bubbles up.
+    // The same press must not also move the guide or toggle the camera.
+    if (
+      document.activeElement === document.querySelector('#words') ||
+      document.querySelector('#typesetting:not([hidden]), #machineMenu:not([inert]), #pens:not([inert])')
+    ) {
+      document.querySelector('#words').blur()
+      return
+    }
     canvas.setPointerCapture(e.pointerId)
     const box = actions.box()
     if (box) {
+      if (!e.isPrimary || drag) return
       const hit = paper(e)
       if (!hit) return
       const dx = hit.x - box.origin.x,
@@ -161,6 +187,7 @@ export function controls(canvas, request, actions, reduced) {
     }
   }
   canvas.onpointerup = (e) => {
+    if (placing) return
     const f = fingers.get(e.pointerId)
     if (
       !f ||
@@ -181,11 +208,14 @@ export function controls(canvas, request, actions, reduced) {
     if (drag?.id === e.pointerId) drag = null
     request()
   }
-  canvas.ondblclick = reset
+  canvas.ondblclick = () => {
+    if (!placing) reset()
+  }
   canvas.addEventListener(
     'wheel',
     (e) => {
       e.preventDefault()
+      if (placing) return
       scale(Math.exp(-clamp(e.deltaY, -90, 90) * (e.ctrlKey ? 0.009 : 0.0016)))
     },
     { passive: false },
@@ -196,6 +226,7 @@ export function controls(canvas, request, actions, reduced) {
       event,
       (e) => {
         e.preventDefault()
+        if (placing) return
         if (event === 'gesturestart') pinch = zoom
         if (event === 'gesturechange' && pinch) scale((pinch * e.scale) / zoom)
         if (event === 'gestureend') pinch = null
@@ -203,6 +234,7 @@ export function controls(canvas, request, actions, reduced) {
       { passive: false },
     )
   canvas.onkeydown = (e) => {
+    if (placing) return
     if (['Enter', ' '].includes(e.key)) {
       e.preventDefault()
       if (!e.repeat) toggleView()
@@ -246,5 +278,5 @@ export function controls(canvas, request, actions, reduced) {
       viewport,
     }
   }
-  return { use, pose, overlay, resize }
+  return { use, pose, overlay, resize, setPlacing }
 }

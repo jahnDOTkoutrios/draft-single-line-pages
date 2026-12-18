@@ -12,9 +12,9 @@
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
     <link rel="preload" href="./plotter.glb" as="fetch" crossorigin />
-    <script type="module" crossorigin src="./assets/plotter.js?v=5"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=6"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css">
-    <link rel="stylesheet" href="./assets/machines.css?v=4" />
+    <link rel="stylesheet" href="./assets/machines.css?v=5" />
   </head>
   <body>
     <main>
@@ -111,9 +111,8 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
           </button>
           <button id="centre" type="button">Centre</button>
-          <button id="apply" type="button" aria-label="Apply position" title="Apply position">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6" /></svg>
-          </button>
+          <button id="apply" type="button" title="Apply position">Done</button>
+          <span id="placementHint">Drag to position text</span>
         </div>
         <p id="hint" role="status"></p>
       </div>
