@@ -4,7 +4,7 @@ import { machines } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
 import { layout, readText, typesetting } from './type.js'
 import { bed, work } from './work.js'
-import { controls } from './view.js'
+import { controls } from './view.js?v=2'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -115,8 +115,16 @@ function refresh() {
       ? 'Resume'
       : 'Pause'
     : machines[active?.machine ?? 'plotter'].action
+  draw.title = draw.querySelector('span').textContent
+  draw.setAttribute('aria-label', draw.title)
+  el('positionText').disabled = draw.disabled || !!active?.running
   textControls.refresh()
   request()
+}
+el('positionText').onclick = () => {
+  textControls.close()
+  place(layout(readText().text, anchor, size).origin)
+  el('size').focus({ preventScroll: true })
 }
 function start() {
   if (draw.disabled) return
@@ -268,7 +276,7 @@ for (const [id, model] of Object.entries(machines)) {
   row.innerHTML = icon(id) + model.label
   row.onclick = () => {
     models.close()
-    choose(id)
+    switchMachine(id)
   }
   el('machineMenu').append(row)
 }
@@ -294,6 +302,30 @@ function updateTools() {
     item.setAttribute('aria-pressed', String(item.value === color))
   request()
 }
+async function switchMachine(id) {
+  if (!active || active.machine === id) return
+  const stage = el('stage')
+  if (reduced || !stage.animate) return choose(id)
+  const order = Object.keys(machines)
+  const direction = order.indexOf(id) > order.indexOf(active.machine) ? 1 : -1
+  const away = (sign) => ({ transform: 'translateX(' + sign * direction * 24 + '%) scale(.92)', opacity: 0 })
+  const center = { transform: 'none', opacity: 1 }
+  el('machineOpen').disabled = true
+  stage.inert = true
+  const exit = stage.animate([center, away(-1)], { duration: 170, easing: 'ease-in', fill: 'forwards' })
+  try {
+    await exit.finished
+    choose(id)
+    // Render the incoming bed before revealing the canvas again.
+    await new Promise(requestAnimationFrame)
+    exit.cancel()
+    await stage.animate([away(1), center], { duration: 290, easing: 'cubic-bezier(.15,.8,.25,1)' }).finished
+  } finally {
+    exit.cancel()
+    stage.inert = false
+    el('machineOpen').disabled = false
+  }
+}
 function choose(id) {
   if (!rig || active?.machine === id) return
   const fresh = !surfaces.has(id)
@@ -309,7 +341,9 @@ function choose(id) {
   el('stage').setAttribute('aria-label', model.label)
   canvas.setAttribute(
     'aria-label',
-    '3D ' + model.label + '. Drag to turn, pinch or scroll to zoom, double click to reset.',
+    '3D ' +
+      model.label +
+      '. Tap or press Enter to switch views. Drag to turn, pinch or scroll to zoom, double click to reset.',
   )
   for (const row of el('machineMenu').children)
     row.setAttribute('aria-checked', String(row.dataset.model === id))
@@ -317,6 +351,7 @@ function choose(id) {
   el('depth').hidden = id !== 'drill'
   for (const item of el('palette').querySelectorAll('button')) item.hidden = id === 'drill'
   el('clear').title = 'Clear ' + model.surface
+  el('clear').setAttribute('aria-label', el('clear').title)
   el('pen').title = 'Choose ' + model.noun.toLowerCase()
   el('pens').setAttribute('aria-label', el('pen').title)
   el('pens').replaceChildren()

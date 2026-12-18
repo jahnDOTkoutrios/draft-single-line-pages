@@ -15,21 +15,20 @@
 #guide path {
   stroke-width: 2;
 }
-#models,
 #studio {
   position: absolute;
   top: calc(env(safe-area-inset-top) + var(--gutter));
   translate: 0 var(--editor-offset, 0px);
 }
 #models {
-  left: max(var(--gutter), env(safe-area-inset-left));
+  position: relative;
   z-index: 1;
 }
 #models:has(#machineMenu:not([hidden])) {
   z-index: 6;
 }
 #studio {
-  right: calc(max(var(--gutter), env(safe-area-inset-right)) + var(--control) + 10px);
+  right: max(var(--gutter), env(safe-area-inset-right));
   color: var(--ink);
   text-decoration: none;
 }
@@ -66,7 +65,7 @@
 }
 #machineMenu {
   position: absolute;
-  top: calc(100% + 9px);
+  bottom: calc(100% + 9px);
   left: 0;
   background: white;
   border-radius: 26px;
@@ -133,92 +132,94 @@
   max-height: calc(100dvh - 155px);
   overflow: auto;
 }
-@media (max-width: 1080px) {
+#positionText {
+  width: 100%;
+  min-height: 40px;
+  background: #f1f1f1;
+  margin-bottom: 12px;
+}
+#positionText:disabled {
+  color: #999;
+}
+#models {
+  height: var(--control);
+}
+#actions #machineOpen {
+  height: 100%;
+  width: 78px;
+  padding: 0;
+  gap: 7px;
+}
+#machineName {
+  display: none;
+}
+#actions:has(#machineMenu:not([hidden])) {
+  z-index: 5;
+  position: relative;
+}
+#machineMenu {
+  max-height: calc(100dvh - 166px);
+}
+@media (max-width: 1080px), (max-height: 520px) and (orientation: landscape) {
   #studio {
     width: var(--control);
     padding: 0;
   }
-  #studio span {
+  #studio span,
+  #clear span,
+  #draw span {
     display: none;
   }
-}
-@media (max-width: 920px) {
-  #entry {
-    max-width: calc(100% - 460px);
-    left: calc(50% + 40px);
+  #dock #actions #clear,
+  #dock #actions #draw {
+    width: var(--control);
+    flex: none;
+  }
+  #actions #clear svg,
+  #actions #draw svg {
+    display: block;
+    width: 22px;
+    height: 22px;
   }
 }
 @media (max-width: 760px) {
-  #models {
-    left: 15px;
-  }
-  #view {
-    right: 15px;
-  }
   #studio {
-    right: calc(25px + var(--control));
-  }
-  #machineOpen {
-    padding-inline: 12px;
-    font-size: 14px;
-    gap: 6px;
-  }
-  #entry {
-    left: calc(50% + 28px);
-    max-width: calc(100% - 338px);
+    right: 15px;
   }
   #depth {
     width: 100%;
     padding: 0 6px;
   }
-}
-@media (max-width: 610px) and (orientation: portrait), (max-width: 610px) and (min-height: 521px) {
-  #entry {
-    left: calc(50% - var(--control) / 2 - 5px);
-    max-width: none;
+  #dock #actions {
+    grid-template-columns: 1.15fr 1fr 1.2fr;
+    padding-right: calc(var(--size, 0px) + var(--gap, 0px));
   }
-  #models,
-  #studio {
-    top: calc(env(safe-area-inset-top) + var(--gutter) + var(--control) + 10px);
+  #actions #models {
+    height: 52px;
   }
-  #studio {
-    right: 15px;
-  }
-  #entry:has(#placement:not([hidden])),
-  #entry:has(#typesetting:not([hidden])) {
-    z-index: 5;
-  }
-  main:has(#placement:not([hidden])) :is(#models, #studio),
-  main:has(#typesetting:not([hidden])) :is(#models, #studio) {
-    visibility: hidden;
-  }
-  #hint:not(:empty) {
-    top: calc(100% + var(--control) + 10px);
+  #dock #actions :is(#clear, #draw, #machineOpen) {
+    width: 100%;
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   #entry {
-    left: calc(50% + 28px);
-    width: min(390px, calc(100% - 360px));
-    max-width: none;
+    left: 50%;
+    max-width: calc(100% - 150px);
   }
-  #machineOpen {
-    padding-inline: 12px;
-    font-size: 14px;
-    gap: 6px;
+  #machineMenu {
+    left: auto;
+    right: 0;
+    max-height: calc(100dvh - 75px);
   }
-  #models {
-    left: 15px;
+  #dock {
+    grid-template-columns: 56px minmax(0, 1fr) 179px;
   }
-  #studio {
-    top: var(--gutter);
-    right: calc(25px + var(--control));
+  #dock #actions {
+    grid-template-columns: 64px 44px 44px;
+    padding: 0;
   }
-  #view {
-    right: 15px;
-  }
-  #placement:not([hidden]) {
-    margin-left: 0;
+  #actions #models {
+    height: 44px;
   }
   #depth {
     font-size: 13px;
@@ -227,21 +228,6 @@
   }
   #pens {
     max-height: calc(100dvh - 74px);
-  }
-}
-@media (max-width: 630px) and (orientation: landscape) and (max-height: 520px) {
-  #entry {
-    width: calc(100% - 235px);
-    left: calc(50% - 8px);
-  }
-  #machineName {
-    display: none;
-  }
-  #machineOpen {
-    padding-inline: 10px;
-  }
-  #actions button svg {
-    display: none;
   }
 }
 @media (max-width: 525px) and (orientation: landscape) and (max-height: 520px) {
@@ -257,4 +243,8 @@
   #depth output {
     font-size: 12px;
   }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #dock #actions #machineOpen { width: 100%; }
+  #actions #models svg { display: block; }
 }

@@ -4,11 +4,10 @@ import { bed } from './work.js'
 
 export function controls(canvas, request, actions, reduced) {
   const dial = document.querySelector('#speed')
-  const view = document.querySelector('#view')
+  let machine
   const guide = document.querySelector('#guide')
   const entry = document.querySelector('#entry')
   const dock = document.querySelector('#dock')
-  const open = document.querySelector('#models')
   const ray = new Raycaster()
   const plane = new Plane(new Vector3(0, 1, 0), -0.326)
   const fingers = new Map()
@@ -24,17 +23,18 @@ export function controls(canvas, request, actions, reduced) {
   function resize() {
     width = canvas.clientWidth
     height = canvas.clientHeight
-    const top = Math.max(entry.offsetTop + entry.offsetHeight, open.offsetTop + open.offsetHeight)
+    const top = entry.offsetTop + entry.offsetHeight
     const bottom = dock.offsetTop
     viewport = { center: (bottom + top) / (2 * height), height: Math.max(100, bottom - top) / height }
     request()
   }
   const observer = new ResizeObserver(resize)
-  for (const el of [canvas, dock, entry, open]) observer.observe(el)
+  for (const el of [canvas, dock, entry]) observer.observe(el)
   window.addEventListener('resize', resize)
   resize()
 
   function use(model) {
+    machine = model
     knob = model.getObjectByName('Feed_dial')
     dial.hidden = !knob
     targets = []
@@ -98,6 +98,7 @@ export function controls(canvas, request, actions, reduced) {
     return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
   }
   function scale(factor) {
+    for (const f of fingers.values()) f.moved = Infinity
     zoom = clamp(zoom * factor, 70, 260)
     request()
   }
@@ -106,10 +107,10 @@ export function controls(canvas, request, actions, reduced) {
     yaw = tilt = 0
     request()
   }
-  view.onclick = () => {
+  function toggleView() {
     overhead = !overhead
-    view.setAttribute('aria-pressed', String(overhead))
-    view.title = overhead ? 'Return to angled view' : 'Top view'
+    canvas.dataset.view = overhead ? 'top' : 'angled'
+    canvas.title = overhead ? 'Tap machine for angled view' : 'Tap machine for top view'
     request()
   }
   canvas.onpointerdown = (e) => {
@@ -126,8 +127,13 @@ export function controls(canvas, request, actions, reduced) {
       if (!inside) actions.place(hit)
       return
     }
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 })
-    if (fingers.size > 1) for (const f of fingers.values()) f.moved = 100
+    fingers.set(e.pointerId, {
+      x: e.clientX,
+      y: e.clientY,
+      moved: e.isPrimary ? 0 : Infinity,
+      start: e.timeStamp,
+    })
+    if (fingers.size > 1) for (const f of fingers.values()) f.pinched = true
   }
   canvas.onpointermove = (e) => {
     if (drag?.id === e.pointerId) {
@@ -147,7 +153,7 @@ export function controls(canvas, request, actions, reduced) {
     f.y = e.clientY
     f.moved += Math.hypot(dx, dy)
     if (d) scale(distance() / d)
-    else if (!overhead) {
+    else if (!overhead && !f.pinched && f.moved >= 6) {
       const k = 218 / Math.min(width, height)
       yaw -= dx * k
       tilt = clamp(tilt + dy * k, -34, 38)
@@ -155,12 +161,20 @@ export function controls(canvas, request, actions, reduced) {
     }
   }
   canvas.onpointerup = (e) => {
-    if (!(fingers.get(e.pointerId)?.moved < 6)) return
+    const f = fingers.get(e.pointerId)
+    if (
+      !f ||
+      f.pinched ||
+      pinch ||
+      f.moved + Math.hypot(e.clientX - f.x, e.clientY - f.y) >= 6 ||
+      e.timeStamp - f.start > 450
+    )
+      return
     const hit = target(e)
     if (hit)
       return hit.name === 'Key' ? actions.play() : hit.name === 'Key001' ? actions.clear() : actions.tools()
-    const pos = paper(e)
-    if (pos) actions.place(pos)
+    // Only raycast the complete machine on a tap, never during an orbit.
+    if (paper(e) || ray.intersectObject(machine, true).some(({ object }) => object.visible)) toggleView()
   }
   canvas.onlostpointercapture = (e) => {
     fingers.delete(e.pointerId)
@@ -189,6 +203,10 @@ export function controls(canvas, request, actions, reduced) {
       { passive: false },
     )
   canvas.onkeydown = (e) => {
+    if (['Enter', ' '].includes(e.key)) {
+      e.preventDefault()
+      if (!e.repeat) toggleView()
+    }
     if (['0', 'Home'].includes(e.key)) reset()
     if (['+', '='].includes(e.key)) scale(1.2)
     if (e.key === '-') scale(1 / 1.2)
