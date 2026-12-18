@@ -114,21 +114,21 @@ document.addEventListener('keydown', async event => {
     if (!blob) throw new Error('Empty image')
     const url = URL.createObjectURL(blob)
     const name = shot.machine + '-' + (surfaceOnly ? 'surface' : 'overhead') + '.png'
-    if (embedded && window.origin === 'null') {
-      const dialog = el('exportPreview')
-      const img = dialog.querySelector('img')
-      dialog.querySelector('button').onclick = () => dialog.close()
-      img.src = url
-      img.alt = name
-      dialog.onclose = () => { img.removeAttribute('src'); URL.revokeObjectURL(url) }
-      dialog.showModal()
-    } else {
-      const link = document.createElement('a')
-      link.href = url
-      link.download = name
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    const dialog = el('exportPreview')
+    const img = dialog.querySelector('img')
+    const link = el('downloadPNG')
+    const restricted = embedded && window.origin === 'null' && !document.querySelector('meta[name="plotter-downloads"]')
+    link.hidden = restricted
+    el('exportSaveHint').hidden = !restricted
+    dialog.querySelector('button').onclick = () => dialog.close()
+    img.src = link.href = url
+    img.alt = link.download = name
+    dialog.onclose = () => {
+      img.removeAttribute('src')
+      link.removeAttribute('href')
+      URL.revokeObjectURL(url)
     }
+    dialog.showModal()
   } catch (error) {
     console.error(error)
     status.textContent = 'Could not export the drawing.'
