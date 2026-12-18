@@ -605,7 +605,7 @@ export function softwareRenderer(canvas, paper) {
         rail: project(scene, 'rail', 0, z - 0.28, w + 1.23, 0.54, density * 1.6),
       }
     }
-    const key = holder.userData.tool + ':' + scene.getObjectByName('Barrel').material.color.getHex()
+    const key = [holder.userData.tool, scene.getObjectByName('Barrel').material.color.getHex(), holder.userData.color2].join(':')
     if (!atlas.heads.has(key)) {
       if (atlas.heads.size > 40) atlas.heads.delete(atlas.heads.keys().next().value)
       atlas.heads.set(key, project(scene, 'head', x, z - 0.14, 0.54, 0.66, 640))

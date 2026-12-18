@@ -1,10 +1,10 @@
 import { machineSound } from './sound.js?v=4'
-import { makeRig } from '../animation/rig.js?v=10'
-import { clamp, paperRenderer } from '../animation/sequence.js?v=7'
-import { machines } from '../animation/machines.js'
+import { makeRig } from '../animation/rig.js?v=11'
+import { clamp, paperRenderer } from '../animation/sequence.js?v=8'
+import { machines, doublePen } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
 import { layout, readText, typesetting } from './type.js?v=2'
-import { bed, work } from './work.js?v=3'
+import { bed, work } from './work.js?v=4'
 import { controls } from './view.js?v=6'
 
 const el = (id) => document.getElementById(id)
@@ -65,6 +65,7 @@ function frame(now) {
       ...view.pose(dt),
       machine,
       tool,
+      color2: active.color2,
       color,
       speed,
       timeline,
@@ -323,8 +324,20 @@ for (const [name, color] of Object.entries(palette)) {
   }
   el('palette').append(item)
 }
+for (const [id, key] of [['leftInk', 'color'], ['rightInk', 'color2']]) {
+  el(id).oninput = () => {
+    active.change({ [key]: el(id).value })
+    updateTools()
+  }
+}
 function updateTools() {
   const { tool, color } = active
+  const paired = tool === doublePen
+  el('pairInk').hidden = !paired
+  el('leftInk').value = color
+  el('rightInk').value = active.color2
+  for (const item of el('palette').querySelectorAll('button')) item.hidden = paired || active.machine === 'drill'
+  el('stylus').style.setProperty('--paint2', active.color2)
   el('stylus').style.setProperty('--paint', color)
   el('tool').innerHTML = art(tool)
   el('pen-name').textContent = tool

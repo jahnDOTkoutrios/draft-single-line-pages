@@ -1,5 +1,5 @@
 import { machinePlate } from './mill.js?v=2'
-import { machines } from './machines.js'
+import { machines, doublePen, nibOffset, secondInk } from './machines.js'
 import { drill } from './drill.js'
 import { printer } from './printer.js?v=3'
 import { mirror, armSize } from './mirror.js'
@@ -612,13 +612,29 @@ function parts(model, paper, environment, bed, detail) {
     piece.position.sub(origin)
   }
   const tinted = tools.Fineliner.filter((piece) => /Barrel|Finial/.test(piece.name))
+  const secondaryTint = []
+  tools[doublePen] = []
+  const slim = new THREE.Matrix4().makeScale(0.42, 1, 0.42)
+  for (const original of tools.Fineliner) {
+    for (const side of [-1, 1]) {
+      const piece = original.clone(false)
+      piece.applyMatrix4(slim)
+      piece.position.x += side * nibOffset
+      if (tinted.includes(original) && side === 1) {
+        piece.material = original.material.clone()
+        secondaryTint.push(piece)
+      }
+      group.add(piece)
+      tools[doublePen].push(piece)
+    }
+  }
   addPens(group, tools, tinted, detail)
   const sheet = model.getObjectByName('A4_2')
   const updateSheet = canvasSurface(sheet.material, detail.anisotropy)
   const updatePaper = detail.full ? makePaperDetail(model, sheet, bed, detail) : null
   const dial = model.getObjectByName('Feed_dial')
   dial.attach(model.getObjectByName('Index'))
-  let tool, color, speed
+  let tool, color, color2, speed
   const smallParts = model.children.filter((piece) => /^(Hex|Bolt|Louvre|Indicator|Pin)/.test(piece.name))
   return {
     setPreview(quick) {
@@ -639,6 +655,10 @@ function parts(model, paper, environment, bed, detail) {
       if (color !== pen.color) {
         color = pen.color
         for (const piece of tinted) piece.material.color.set(color)
+      }
+      if (tool === doublePen && color2 !== (pen.color2 ?? secondInk)) {
+        color2 = group.userData.color2 = pen.color2 ?? secondInk
+        for (const piece of secondaryTint) piece.material.color.set(color2)
       }
       const dialChanged = speed !== pen.speed
       if (dialChanged) {
@@ -676,7 +696,7 @@ export async function makeRig(canvas, paper) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
   const renderer = context
     ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
-    : (await import('./software.js?v=8')).softwareRenderer(canvas, paper)
+    : (await import('./software.js?v=9')).softwareRenderer(canvas, paper)
   if (context) renderer.setClearColor(0xe9e9e9, 1)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)

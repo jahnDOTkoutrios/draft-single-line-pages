@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=10'
+import { makeRig, cameras } from './rig.js?v=11'
 import {
   detailRenderer,
   penAt,
@@ -16,9 +16,9 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js?v=6'
+} from './sequence.js?v=8'
 import { toolArt as penIcons, machineArt } from './tool-art.js'
-import { machines, machineOf, toolsFor, convert, cameraName, readTool } from './machines.js'
+import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js'
 import { study, crossCuts } from './study.js'
 import { videoFormat, renderVideo } from './export.js?v=6'
 
@@ -413,6 +413,7 @@ function normalizeProject(value) {
     result.fresh = item.fresh === true
     result.paper = item.paper === true
     result.keys = importKeys(result, item.keys)
+    if (/^#[a-f0-9]{6}$/i.test(item.color2)) result.color2 = item.color2
     result.color = item.color
     result.delay = clamp(Number(item.delay) || 0, 0, 600)
     if (Number.isFinite(item.startAt) && item.startAt > 0) result.startAt = item.startAt
@@ -572,6 +573,7 @@ function draw(seconds) {
       ...camera,
       tool: pen.tool,
       color: pen.color,
+      color2: pen.color2,
       timeline,
       index,
       layerStart: section.layerStart,
@@ -672,7 +674,7 @@ function editInk(field, value) {
   record(field ? active + '-ink-' + field : undefined)
   if (insert) {
     const base = penAt(c, at * c.base)
-    const stop = { at, tool: base.tool, color: base.color }
+    const stop = { at, tool: base.tool, color: base.color, color2: base.color2 }
     if (field) stop[field] = value
     item.changes = cleanChanges([...item.changes, stop], machineOf(item))
     time = c.write + at * (c.finish - c.write)
@@ -717,6 +719,9 @@ function syncColor() {
       swatch.style.setProperty('--custom', checked ? item.color : 'white')
     }
   }
+  el('secondInkField').hidden = item.tool !== doublePen
+  el('secondInk').value = item.color2 ?? secondInk
+  el('penArt').style.setProperty('--paint2', item.color2 ?? secondInk)
   el('customColor').value = item.color
   el('penArt').style.setProperty('--paint', item.color)
   el('penArt').innerHTML = '<svg viewBox="0 0 24 32" aria-hidden="true">' + penIcons[item.tool] + '</svg>'
@@ -1989,6 +1994,7 @@ function add(duplicate) {
         layers: selected().layers,
         tool: selected().tool,
         color: selected().color,
+        color2: selected().color2,
       })
   let at = duplicate ? active + 1 : project.shots.length
   if (duplicate) delete item.startAt
@@ -2070,6 +2076,7 @@ function setup() {
   label.className = 'custom'
   label.title = 'Custom colour'
   const custom = document.createElement('input')
+  el('secondInk').oninput = () => editInk('color2', el('secondInk').value)
   custom.type = 'color'
   custom.id = 'customColor'
   custom.setAttribute('aria-label', 'Custom colour')

@@ -1,5 +1,5 @@
 import { movement, position } from '../animation/sequence.js?v=7'
-import { machines } from '../animation/machines.js'
+import { machines, secondInk } from '../animation/machines.js'
 
 export const bed = { width: 2.97, depth: 2.1 }
 const park = { x: 1.425, z: -0.585, h: 0.048, bed }
@@ -17,6 +17,7 @@ export function work(machine, color) {
     machine,
     color,
     tool: machines[machine].tools[0],
+    color2: secondInk,
     cutDepth: 1.6,
     paused: false,
     running: false,
@@ -24,8 +25,8 @@ export function work(machine, color) {
     speed: 1,
   }
   function options() {
-    const { tool, color, cutDepth } = state
-    return { machine, tool, color, cutDepth, speed: 1, park: true, changes: [] }
+    const { tool, color, color2, cutDepth } = state
+    return { machine, tool, color, color2, cutDepth, speed: 1, park: true, changes: [] }
   }
   function current() {
     return state.timeline.clips.at(-1)
@@ -71,7 +72,7 @@ export function work(machine, color) {
     const shot = previous.shot
     const at = state.time / previous.base
     shot.changes = shot.changes.filter((change) => change.at < at)
-    shot.changes.push({ at, tool: state.tool, color: state.color })
+    shot.changes.push({ at, tool: state.tool, color: state.color, color2: state.color2 })
     const clips = state.timeline.clips
     clips[clips.length - 1] = { ...pass(shot, state.drawing, previous.points[0]), write: previous.write }
     state.timeline = { bed, clips }

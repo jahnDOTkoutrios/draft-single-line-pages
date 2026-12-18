@@ -1,4 +1,5 @@
 export const penIcons = {
+  'Double fineliner': '<g fill="var(--paint)"><rect x="3" y="2" width="7" height="22" rx="2"/></g><rect x="14" y="2" width="7" height="22" rx="2" fill="var(--paint2,#f93732)"/><path d="M3 21h7l-3.5 8zM14 21h7l-3.5 8z" fill="#45474a"/><path d="M6.5 28v3m11-3v3" stroke="#888"/>',
   Fineliner:
     '<rect x="7.5" y="1" width="9" height="23" rx="2" fill="var(--paint)"/><path d="M8 5h8M8 18h8" stroke="#f8f9fa"/><path fill="#34363d" d="M7.5 20h9v4l-3 4h-3l-3-4z"/><path d="M12 27v4" stroke="#999" stroke-width="2.4"/>',
   Pencil:

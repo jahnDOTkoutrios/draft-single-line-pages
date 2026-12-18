@@ -1,9 +1,10 @@
-import { machines, machineOf, readTool, millDepth } from './machines.js'
+import { machines, machineOf, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js'
 import { markSurface, prepareMarks, drawMark } from './process.js'
 import { font } from './draft.js'
 
 export const pens = {
   Fineliner: { width: 0.016, flow: 0.98, bleed: 0.9 },
+  [doublePen]: { width: 0.016, flow: 0.98, bleed: 0.9 },
   Pencil: { width: 0.012, flow: 0.73, bleed: 0 },
   'Broad nib': { width: 0.031, flow: 1, bleed: 0.44 },
   Marker: { width: 0.036, flow: 0.82, bleed: 0.58 },
@@ -298,7 +299,9 @@ export function cleanChanges(changes, machine = 'plotter') {
         !/^#[a-f0-9]{6}$/i.test(change.color)
       )
         continue
-      valid.set(change.at, { at: change.at, tool: readTool(change.tool, machine), color: change.color })
+      const pen = { at: change.at, tool: readTool(change.tool, machine), color: change.color }
+      if (/^#[a-f0-9]{6}$/i.test(change.color2)) pen.color2 = change.color2
+      valid.set(change.at, pen)
       if (valid.size >= 100) break
     }
   return [...valid.values()].sort((a, b) => a.at - b.at)
@@ -340,20 +343,29 @@ function deposits(clip) {
     pen,
     width,
     ink,
-    soak
+    soak,
+    ink2,
+    soak2
+  function deposit(dot, secondary) {
+    if (pen.tool === doublePen) {
+      dots.push({ ...dot, x: dot.x + nibOffset, color: secondary })
+      dot.x -= nibOffset
+    }
+    dots.push(dot)
+  }
   function pool(p) {
     const radius = pens[pen.tool].bleed * width
     if (!radius) return
     for (let i = 0; i < 7; i++) {
       const m = i / 6
-      dots.push({
+      deposit({
         x: p.x,
         z: p.z,
         r: radius * (0.59 + 0.55 * m),
         time: Math.min(clip.base, p.time + i * 0.016),
         color: soak,
         alpha: (1 - m * 0.94) ** 2,
-      })
+      }, soak2)
     }
   }
   for (let i = 1; i < points.length; i++) {
@@ -367,6 +379,10 @@ function deposits(clip) {
       width = nib.width * Math.min(1, scale / (next.tool === 'Jumbo' ? 0.0008 : 0.00037))
       ink = dye(next.color, nib.flow)
       soak = dye(next.color, nib.flow * 2.5)
+      if (next.tool === doublePen) {
+        ink2 = dye(next.color2 ?? secondInk, nib.flow)
+        soak2 = dye(next.color2 ?? secondInk, nib.flow * 2.5)
+      }
       pen = next
     }
     if (!a.ink || changed) {
@@ -383,14 +399,14 @@ function deposits(clip) {
     const count = (dist * 8) / w
     for (; carry < count; carry++) {
       const k = carry / count
-      dots.push({
+      deposit({
         x: a.x + dx * k,
         z: a.z + dz * k,
         r: w * (pen.tool === 'Pencil' ? 0.36 + 0.18 * grain() : 0.5),
         time: a.time + (p.time - a.time) * k,
         color: ink,
         alpha: 1,
-      })
+      }, ink2)
     }
     carry -= count
     if (!points[i + 1]?.ink) pool(p)

@@ -1,5 +1,8 @@
 // The same five positions in each tool rack have analogous weights. A round
 // trip through all machines therefore preserves even mid-shot tool changes.
+export const doublePen = 'Double fineliner'
+export const nibOffset = 0.036
+export const secondInk = '#f93732'
 export const machines = {
   plotter: {
     label: 'Pen plotter',
@@ -8,7 +11,7 @@ export const machines = {
     noun: 'Pen',
     color: 'Ink',
     surface: 'paper',
-    tools: ['Fineliner', 'Pencil', 'Broad nib', 'Marker', 'Jumbo'],
+    tools: ['Fineliner', 'Pencil', 'Broad nib', 'Marker', 'Jumbo', doublePen],
     description: 'Ink on paper',
   },
   drill: {
@@ -59,7 +62,7 @@ export function convert(shot, target) {
   const before = toolsFor(shot),
     after = machines[target].tools
   for (const entry of [shot, ...shot.changes]) {
-    entry.tool = after[Math.max(0, before.indexOf(entry.tool))]
+    entry.tool = after[Math.max(0, before.indexOf(entry.tool))] ?? after[0]
   }
   shot.machine = target
 }
