@@ -1,0 +1,109 @@
+// A shared motor, resonator and filtered noise source follow the actual tool path.
+export function machineSound(button) {
+  const Audio = window.AudioContext || window.webkitAudioContext
+  if (!Audio) button.hidden = true
+  let ctx,
+    motor,
+    body,
+    friction,
+    click,
+    enabled = false,
+    visible = true,
+    previous
+  function voice(source, frequency) {
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    source.connect(gain).connect(ctx.destination)
+    return (hz, volume, decay = 0.1) => {
+      const t = ctx.currentTime
+      frequency.setTargetAtTime(hz, t, 0.018)
+      gain.gain.cancelScheduledValues(t)
+      gain.gain.setTargetAtTime(volume, t, 0.009)
+      // Also fade out if the browser throttles the frame loop.
+      gain.gain.setTargetAtTime(0, t + 0.042, decay)
+    }
+  }
+  function oscillator(type) {
+    const osc = ctx.createOscillator()
+    osc.type = type
+    osc.start()
+    return voice(osc, osc.frequency)
+  }
+  function init() {
+    ctx = new Audio()
+    motor = oscillator('triangle')
+    body = oscillator('sine')
+    click = oscillator('triangle')
+    const noise = ctx.createBufferSource()
+    noise.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
+    const samples = noise.buffer.getChannelData(0)
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
+    noise.loop = true
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.value = 1.3
+    noise.connect(filter)
+    noise.start()
+    friction = voice(filter, filter.frequency)
+  }
+  function silence() {
+    if (!ctx) return
+    previous = null
+    for (const voice of [motor, body, friction, click]) voice(120, 0)
+  }
+  button.onclick = () => {
+    if (!ctx) init()
+    enabled = !enabled
+    button.setAttribute('aria-pressed', String(enabled))
+    button.title = enabled ? 'Mute machines' : 'Enable machine sounds'
+    if (enabled) ctx.resume()
+    else silence()
+  }
+  document.addEventListener('visibilitychange', silence)
+  window.addEventListener('pagehide', silence)
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting
+    if (!visible) silence()
+  }).observe(document.querySelector('#stage'))
+
+  return (machine, point, playing, dt) => {
+    if (!enabled || !visible) return
+    if (!playing) {
+      if (previous) silence()
+      return
+    }
+    const last = previous
+    previous = { ...point, machine }
+    if (!last || last.machine !== machine || !dt) return
+    const speed = Math.min(5, Math.hypot(point.x - last.x, point.z - last.z) / dt)
+    const down = point.ink
+    const contact = down && !last.ink
+    switch (machine) {
+      case 'plotter':
+        motor(93 + speed * 72, 0.016 * speed)
+        body(66 + speed * 32, 0.022)
+        friction(2100, down ? 0.09 : 0)
+        if (contact) click(510, 0.068, 0.009)
+        break
+      case 'printer':
+        motor(148 + speed * 92, 0.02 + speed * 0.009)
+        body(91 + speed * 39, 0.034)
+        friction(710, 0.078)
+        break
+      case 'drill':
+        motor(down ? 373 : 414, 0.048)
+        body(down ? 124 : 138, 0.044)
+        friction(down ? 1300 : 650, down ? 0.17 : 0.044)
+        break
+      case 'sewing':
+        motor(90 + speed * 28, 0.024)
+        body(58 + speed * 16, 0.032)
+        // Needle strikes are shorter than a frame on slower devices.
+        if (contact || Math.floor(point.index / 4) !== Math.floor(last.index / 4)) {
+          click(181, 0.105, 0.009)
+          friction(1650, 0.13, 0.008)
+        }
+        break
+    }
+  }
+}

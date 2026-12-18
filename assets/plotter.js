@@ -1,3 +1,4 @@
+import { machineSound } from './sound.js'
 import { makeRig } from '../animation/rig.js?v=8'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=7'
 import { machines } from '../animation/machines.js'
@@ -11,6 +12,7 @@ const words = el('words'),
   canvas = el('machine'),
   draw = el('draw'),
   status = el('status')
+const sound = machineSound(el('sound'))
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const palette = {
   Black: '#171920',
@@ -55,6 +57,7 @@ function frame(now) {
   )
   rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving)
   const point = active.advance(dt, reduced)
+  sound(machine, point, moving && active.running && !el('stage').inert, dt)
   const index = timeline.clips.length - 1
   const dirty = paint(timeline, index, point)
   const camera = rig.render(
