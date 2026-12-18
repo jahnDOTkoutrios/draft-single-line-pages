@@ -1,0 +1,428 @@
+import { makeRig } from '../animation/rig.js?v=7'
+import { clamp, paperRenderer } from '../animation/sequence.js?v=7'
+import { machines } from '../animation/machines.js'
+import { machineArt, toolArt } from '../animation/tool-art.js'
+import { layout, readText, typesetting } from './type.js'
+import { bed, work } from './work.js'
+import { controls } from './view.js'
+
+const el = (id) => document.getElementById(id)
+const words = el('words'),
+  canvas = el('machine'),
+  draw = el('draw'),
+  status = el('status')
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+const palette = {
+  Black: '#171920',
+  Blue: '#005fff',
+  Red: '#f93732',
+  Orange: '#ff8000',
+  Green: '#00896a',
+  Violet: '#9e55f6',
+}
+const surfaces = new Map()
+const paper = document.createElement('canvas')
+const paint = paperRenderer(paper, matchMedia('(pointer:coarse)').matches ? 1400 : 2100)
+let active,
+  rig,
+  queued,
+  last,
+  placing = false,
+  size = 100,
+  anchor = null
+const textControls = typesetting(edit, () => size)
+const view = controls(
+  canvas,
+  request,
+  { box: guide, place, play, clear, tools: () => tools.open(true) },
+  reduced,
+)
+
+function request() {
+  queued ??= requestAnimationFrame(frame)
+}
+function frame(now) {
+  queued = null
+  if (!rig || !active || document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
+  const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
+  last = now
+  const { running, machine, timeline, color, tool, speed } = active
+  const moving = running && !active.paused
+  const ratio = Math.min(
+    2.25,
+    devicePixelRatio,
+    Math.sqrt((rig.hardware ? 4600000 : 1300000) / (canvas.clientWidth * canvas.clientHeight)),
+  )
+  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving)
+  const point = active.advance(dt, reduced)
+  const index = timeline.clips.length - 1
+  const dirty = paint(timeline, index, point)
+  const camera = rig.render(
+    {
+      ...view.pose(dt),
+      machine,
+      tool,
+      color,
+      speed,
+      timeline,
+      index,
+      seconds: active.time,
+      layerStart: 0,
+    },
+    point,
+    point,
+    dirty,
+  )
+  view.overlay(camera, guide(), machine === 'drill' ? '#ed591c' : color)
+  document.body.classList.add('ready')
+  if (moving) {
+    if (!active.running) {
+      status.textContent = machines[machine].label + ' finished.'
+      refresh()
+    }
+    request()
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  last = null
+  request()
+})
+
+function guide() {
+  if (placing) return layout(readText().text, anchor, size)
+}
+function place(point) {
+  if (point && (active.running || draw.disabled)) return
+  placing = !!point
+  if (placing) anchor = point
+  el('placement').hidden = !placing
+  el('stage').classList.toggle('placing', placing)
+  el('size').textContent = size + '%'
+  el('smaller').disabled = size <= 10
+  el('larger').disabled = size >= 100
+  request()
+}
+function refresh() {
+  const { text, missing } = readText()
+  el('empty').disabled = !words.value
+  draw.disabled = !text || !!missing.length || !active
+  if (placing && draw.disabled) place(null)
+  words.setAttribute('aria-invalid', String(!!missing.length))
+  el('hint').textContent = missing.length ? 'Missing glyphs  ' + missing.join(' ') : ''
+  draw.classList.toggle('running', !!active?.running && !active.paused)
+  draw.querySelector('span').textContent = active?.running
+    ? active.paused
+      ? 'Resume'
+      : 'Pause'
+    : machines[active?.machine ?? 'plotter'].action
+  textControls.refresh()
+  request()
+}
+function start() {
+  if (draw.disabled) return
+  textControls.close()
+  place(null)
+  const { text } = readText()
+  active.start(layout(text, anchor, size))
+  last = null
+  status.textContent = machines[active.machine].action + ' ' + text
+  refresh()
+}
+function play() {
+  if (draw.disabled) return
+  if (!active.running) return start()
+  active.paused = !active.paused
+  status.textContent = active.paused ? 'Paused' : 'Resumed'
+  last = null
+  refresh()
+}
+function clear() {
+  if (!active) return
+  active.clear()
+  place(null)
+  status.textContent = 'Cleared ' + machines[active.machine].surface
+  refresh()
+}
+function edit() {
+  if (active?.running) active.stop()
+  refresh()
+}
+draw.onclick = play
+el('clear').onclick = clear
+words.oninput = edit
+words.onkeydown = (e) => {
+  if (e.isComposing) return
+  if (e.altKey && e.key === 'ArrowDown') {
+    e.preventDefault()
+    if (!draw.disabled) place(layout(readText().text, anchor, size).origin)
+    if (placing) el('size').focus({ preventScroll: true })
+  }
+  if (e.key === 'Enter' && !draw.disabled) {
+    words.blur()
+    start()
+  }
+  if (e.key === 'Escape') words.blur()
+}
+el('empty').onclick = () => {
+  words.value = ''
+  edit()
+  words.focus()
+}
+const main = document.querySelector('main')
+function alignInput() {
+  const offset = (window.visualViewport?.offsetTop ?? 0) - main.getBoundingClientRect().top + main.scrollTop
+  main.style.setProperty('--editor-offset', Math.max(0, offset) + 'px')
+}
+for (const target of [window, window.visualViewport, main]) target?.addEventListener('scroll', alignInput)
+window.visualViewport?.addEventListener('resize', alignInput)
+words.addEventListener('focus', alignInput)
+words.addEventListener(
+  'focus',
+  () =>
+    requestAnimationFrame(() => {
+      if (document.activeElement === words && words.value === words.defaultValue) words.select()
+    }),
+  { once: true },
+)
+document.querySelector('.field').onclick = (e) => {
+  if (e.target === e.currentTarget) words.focus()
+}
+
+el('centre').onclick = () => {
+  anchor = null
+  request()
+}
+el('apply').onclick = () => {
+  place(null)
+  draw.focus({ preventScroll: true })
+}
+for (const [id, delta] of [
+  ['smaller', -10],
+  ['larger', 10],
+  ['size', 0],
+]) {
+  el(id).onclick = () => {
+    size = delta ? clamp(size + delta, 10, 100) : 100
+    place(guide().origin)
+  }
+}
+el('placement').onkeydown = (e) => {
+  if (!e.key.startsWith('Arrow')) return
+  e.preventDefault()
+  const step = e.shiftKey ? 0.1 : 0.025
+  const p = guide().origin
+  p.x += e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0
+  p.z += e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0
+  place(p)
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && placing) place(null)
+})
+
+function picker(button, menu, closeOther) {
+  function open(on) {
+    if (on) closeOther()
+    button.setAttribute('aria-expanded', String(on))
+    if (menu.id === 'pens') {
+      menu.inert = !on
+      menu.setAttribute('aria-hidden', String(!on))
+    } else menu.hidden = !on
+  }
+  const expanded = () => button.getAttribute('aria-expanded') === 'true'
+  function close() {
+    open(false)
+    button.focus({ preventScroll: true })
+  }
+  button.onclick = () => open(!expanded())
+  for (const event of ['pointerdown', 'focusin'])
+    document.addEventListener(event, (e) => {
+      if (expanded() && !button.parentElement.contains(e.target)) open(false)
+    })
+  button.parentElement.onkeydown = (e) => {
+    if (e.key === 'Escape' && expanded()) {
+      e.stopPropagation()
+      return close()
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+    e.preventDefault()
+    open(true)
+    const items = [...menu.children]
+    const i = items.indexOf(document.activeElement)
+    const selected = menu.querySelector('[aria-checked=true],[aria-pressed=true]')
+    const next = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]
+    const item = e.key === 'Home' ? items[0] : e.key === 'End' ? items.at(-1) : i === -1 ? selected : next
+    item?.focus()
+  }
+  return { open, close }
+}
+const models = picker(el('machineOpen'), el('machineMenu'), () => tools.open(false))
+const tools = picker(el('pen'), el('pens'), () => models.open(false))
+const icon = (id) => '<svg viewBox="0 0 32 28" aria-hidden="true">' + machineArt[id] + '</svg>'
+const art = (tool) =>
+  '<svg viewBox="0 0 24 32" aria-hidden="true"><g stroke="none">' + toolArt[tool] + '</g></svg>'
+for (const [id, model] of Object.entries(machines)) {
+  const row = document.createElement('button')
+  row.dataset.model = id
+  row.setAttribute('role', 'menuitemradio')
+  row.title = model.description
+  row.innerHTML = icon(id) + model.label
+  row.onclick = () => {
+    models.close()
+    choose(id)
+  }
+  el('machineMenu').append(row)
+}
+for (const [name, color] of Object.entries(palette)) {
+  const item = document.createElement('button')
+  item.title = name
+  item.value = color
+  item.setAttribute('aria-label', name)
+  item.style.setProperty('--colour', color)
+  item.onclick = () => {
+    active.change({ color })
+    updateTools()
+  }
+  el('palette').append(item)
+}
+function updateTools() {
+  const { tool, color } = active
+  el('stylus').style.setProperty('--paint', color)
+  el('tool').innerHTML = art(tool)
+  el('pen-name').textContent = tool
+  for (const item of el('pens').children) item.setAttribute('aria-pressed', String(item.value === tool))
+  for (const item of el('palette').querySelectorAll('button'))
+    item.setAttribute('aria-pressed', String(item.value === color))
+  request()
+}
+function choose(id) {
+  if (!rig || active?.machine === id) return
+  const fresh = !surfaces.has(id)
+  if (fresh) surfaces.set(id, work(id, active?.color ?? palette.Blue))
+  active = surfaces.get(id)
+  const model = machines[id]
+  last = null
+  place(null)
+  view.use(rig.setBed(bed, rig.hardware ? 'high' : 'draft', id))
+  el('machineIcon').innerHTML = icon(id)
+  el('machineName').textContent = model.label
+  el('machineOpen').setAttribute('aria-label', 'Change machine, currently ' + model.label)
+  el('stage').setAttribute('aria-label', model.label)
+  canvas.setAttribute(
+    'aria-label',
+    '3D ' + model.label + '. Drag to turn, pinch or scroll to zoom, double click to reset.',
+  )
+  for (const row of el('machineMenu').children)
+    row.setAttribute('aria-checked', String(row.dataset.model === id))
+  el('palette').setAttribute('aria-label', id === 'drill' ? 'Cut depth' : model.color + ' colour')
+  el('depth').hidden = id !== 'drill'
+  for (const item of el('palette').querySelectorAll('button')) item.hidden = id === 'drill'
+  el('clear').title = 'Clear ' + model.surface
+  el('pen').title = 'Choose ' + model.noun.toLowerCase()
+  el('pens').setAttribute('aria-label', el('pen').title)
+  el('pens').replaceChildren()
+  model.tools.forEach((tool, i) => {
+    const row = document.createElement('button')
+    row.value = tool
+    row.style.setProperty('--n', i)
+    row.innerHTML = '<span class="tool">' + art(tool) + '</span>' + tool
+    row.onclick = () => {
+      if (active.tool !== tool) active.change({ tool })
+      updateTools()
+      tools.close()
+    }
+    el('pens').append(row)
+  })
+  status.textContent = model.label
+  updateTools()
+  refresh()
+  if (fresh && !draw.disabled) start()
+}
+el('cutDepth').oninput = (e) => {
+  active.setDepth(+e.target.value)
+  el('depth').querySelector('output').value = active.cutDepth.toFixed(1) + ' mm'
+  request()
+}
+const dial = el('speed')
+const rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
+let timer,
+  drag,
+  scroll = 0,
+  previous = 0
+function speed(index) {
+  const value = rates[clamp(index, 0, rates.length - 1)]
+  active.speed = value
+  dial.setAttribute('aria-valuenow', value)
+  dial.setAttribute('aria-valuetext', value + '×')
+  dial.dataset.readout = 'Speed ' + value + '×'
+  dial.classList.add('show')
+  clearTimeout(timer)
+  timer = setTimeout(() => dial.classList.remove('show'), 950)
+  request()
+}
+dial.onkeydown = (e) => {
+  const i = rates.indexOf(active.speed)
+  const steps = {
+    ArrowRight: i + 1,
+    ArrowUp: i + 1,
+    ArrowLeft: i - 1,
+    ArrowDown: i - 1,
+    Home: 0,
+    End: rates.length - 1,
+    Enter: 3,
+    ' ': 3,
+  }
+  if (Object.hasOwn(steps, e.key)) {
+    e.preventDefault()
+    speed(steps[e.key])
+  }
+}
+dial.onwheel = (e) => {
+  if (e.ctrlKey) return
+  e.preventDefault()
+  if (e.timeStamp - previous > 180) scroll = 0
+  previous = e.timeStamp
+  scroll += (e.deltaX - e.deltaY) * (e.deltaMode ? 30 : 1)
+  if (Math.abs(scroll) >= 22) {
+    speed(rates.indexOf(active.speed) + Math.sign(scroll))
+    scroll = 0
+  }
+}
+dial.onpointerdown = (e) => {
+  if (e.button || !e.isPrimary) return
+  dial.setPointerCapture(e.pointerId)
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, index: rates.indexOf(active.speed) }
+  dial.classList.add('turning')
+}
+dial.onpointermove = (e) => {
+  if (e.pointerId !== drag?.id) return
+  const dx = e.clientX - drag.x,
+    dy = drag.y - e.clientY
+  if (Math.hypot(dx, dy) > 5) drag.moved = true
+  const index = clamp(drag.index + Math.round((dx + dy) / 18), 0, rates.length - 1)
+  if (active.speed !== rates[index]) speed(index)
+}
+dial.onpointerup = (e) => {
+  if (e.pointerId === drag?.id && !drag.moved) speed((drag.index + 1) % rates.length)
+}
+dial.onlostpointercapture = () => {
+  dial.classList.remove('turning')
+  drag = null
+}
+
+async function init() {
+  el('machineOpen').disabled = el('pen').disabled = el('palette').inert = true
+  refresh()
+  try {
+    rig = await makeRig(canvas, paper)
+    canvas.addEventListener('webglcontextrestored', () => {
+      view.use(rig.setBed(bed, 'high', active.machine))
+      request()
+    })
+    choose('plotter')
+    el('machineOpen').disabled = el('pen').disabled = el('palette').inert = false
+  } catch (error) {
+    console.error(error)
+    el('hint').textContent = 'Could not load the machines. Reload to try again.'
+  }
+}
+init()

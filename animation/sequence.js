@@ -29,7 +29,7 @@ export function sheet(project) {
 }
 
 const cache = new Map()
-function trace(path) {
+export function trace(path) {
   if (cache.has(path)) return cache.get(path)
   const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path')
   curve.setAttribute('d', path)
@@ -120,8 +120,7 @@ function stations(path, pitch) {
   return out
 }
 
-function movement(shot, from, park, swap) {
-  const drawing = lettering(shot, park.bed)
+export function movement(shot, from, park, swap, drawing = lettering(shot, park.bed)) {
   const machine = machineOf(shot)
   const drill = machine === 'drill',
     sewing = machine === 'sewing',

@@ -648,8 +648,8 @@ export async function makeRig(canvas, paper) {
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
   const mount = new THREE.PerspectiveCamera(42, 1, 0.005, 60)
   const [gltf, shadowMap] = await Promise.all([
-    new THREE.GLTFLoader().loadAsync('../plotter.glb'),
-    new THREE.TextureLoader().loadAsync('../shadow.png'),
+    new THREE.GLTFLoader().loadAsync(new URL('../plotter.glb', import.meta.url).href),
+    new THREE.TextureLoader().loadAsync(new URL('../shadow.png', import.meta.url).href),
   ])
   const setLighting = context ? lighting(scene, renderer) : null
   if (context) batchVents(gltf.scene)
@@ -737,6 +737,7 @@ export async function makeRig(canvas, paper) {
         : machineParts(model, paper, bed, detail, machine)
     if (preview) rig.setPreview(true)
     scene.add(model)
+    return model
   }
   function resize(w, h, quick = false) {
     aspect = w / h
@@ -794,7 +795,9 @@ export async function makeRig(canvas, paper) {
       const top = Math.max(railTop, penTop)
       // Paper-relative shots keep the same magnification during camera rolls.
       // The writing area is offset to leave room for the carriage at the back.
-      let halfHeight = Math.max(extentX / aspect, top - bottom) * 0.565
+      // The interactive page uses the full canvas, with controls above and below the bed.
+      const viewport = shot.viewport
+      let halfHeight = Math.max(extentX / aspect, (top - bottom) / (viewport?.height ?? 1)) * 0.565
       if (follow) halfHeight = Math.max(1.13, 1.58 / aspect)
       else if (shot.paper) halfHeight = (bed.depth - 0.7) / 2
       halfHeight /= scale
@@ -807,6 +810,7 @@ export async function makeRig(canvas, paper) {
       else {
         camera.position.set(0, 0, 0)
         camera.translateY((top + bottom) / 2)
+        if (viewport) camera.translateY((viewport.center * 2 - 1) * halfHeight)
       }
     }
     camera.translateZ(distance)
@@ -814,6 +818,7 @@ export async function makeRig(canvas, paper) {
     if (studio) studio.render(model, camera)
     else if (context) renderer.render(scene, camera)
     else renderer.render(scene, camera, detail)
+    return camera
   }
   return { resize, setBed, render, hardware: !!context, supportsStudio, beginStudio, endStudio }
 }

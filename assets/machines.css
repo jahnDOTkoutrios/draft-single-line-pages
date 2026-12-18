@@ -1,0 +1,260 @@
+[hidden] {
+  display: none !important;
+}
+#guide {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+#guide polygon {
+  stroke-width: 1.1;
+  stroke-dasharray: 6 5;
+}
+#guide path {
+  stroke-width: 2;
+}
+#models,
+#studio {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + var(--gutter));
+  translate: 0 var(--editor-offset, 0px);
+}
+#models {
+  left: max(var(--gutter), env(safe-area-inset-left));
+  z-index: 1;
+}
+#models:has(#machineMenu:not([hidden])) {
+  z-index: 6;
+}
+#studio {
+  right: calc(max(var(--gutter), env(safe-area-inset-right)) + var(--control) + 10px);
+  color: var(--ink);
+  text-decoration: none;
+}
+#studio,
+#machineOpen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: var(--control);
+  padding: 0 18px;
+  border-radius: 100px;
+  background: white;
+  box-shadow: var(--shadow);
+  transition: transform 0.28s var(--bounce);
+}
+#studio:focus-visible {
+  outline: 2px solid #0074da;
+  outline-offset: 3px;
+}
+#models svg:not(.chevron) {
+  width: 26px;
+  height: 24px;
+}
+#machineOpen[aria-expanded='true'] {
+  background: var(--ink);
+  color: white;
+}
+#machineOpen[aria-expanded='true'] #machineIcon {
+  color: var(--sky);
+}
+#machineOpen[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+#machineMenu {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 0;
+  background: white;
+  border-radius: 26px;
+  padding: 7px;
+  width: 213px;
+  box-shadow:
+    0 10px 40px #0001,
+    0 2px 8px #0001;
+  max-height: calc(100dvh - var(--control) - var(--gutter) - 25px);
+  overflow: auto;
+}
+#machineMenu button {
+  min-height: 46px;
+  justify-content: flex-start;
+  width: 100%;
+  gap: 12px;
+  padding: 0 12px;
+}
+#machineMenu [aria-checked='true'] {
+  color: white;
+  background: var(--ink);
+}
+#machineMenu [aria-checked='true']::after {
+  content: '';
+  width: 6px;
+  height: 11px;
+  border: solid var(--sky);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translateY(-2px);
+  margin-left: auto;
+  margin-right: 6px;
+}
+@media (hover: hover) {
+  #studio:hover,
+  #machineOpen:hover {
+    transform: translateY(-2px);
+  }
+  #machineMenu [aria-checked='false']:hover {
+    background: #0001;
+  }
+}
+#depth {
+  width: 221px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+#cutDepth {
+  min-width: 0;
+  flex: 1;
+  height: 36px;
+  accent-color: #ed591c;
+  appearance: auto;
+}
+#cutDepth:focus-visible {
+  outline: 2px solid #0074da;
+}
+#pens {
+  max-height: calc(100dvh - 155px);
+  overflow: auto;
+}
+@media (max-width: 1080px) {
+  #studio {
+    width: var(--control);
+    padding: 0;
+  }
+  #studio span {
+    display: none;
+  }
+}
+@media (max-width: 920px) {
+  #entry {
+    max-width: calc(100% - 460px);
+    left: calc(50% + 40px);
+  }
+}
+@media (max-width: 760px) {
+  #models {
+    left: 15px;
+  }
+  #view {
+    right: 15px;
+  }
+  #studio {
+    right: calc(25px + var(--control));
+  }
+  #machineOpen {
+    padding-inline: 12px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  #entry {
+    left: calc(50% + 28px);
+    max-width: calc(100% - 338px);
+  }
+  #depth {
+    width: 100%;
+    padding: 0 6px;
+  }
+}
+@media (max-width: 610px) and (orientation: portrait), (max-width: 610px) and (min-height: 521px) {
+  #entry {
+    left: calc(50% - var(--control) / 2 - 5px);
+    max-width: none;
+  }
+  #models,
+  #studio {
+    top: calc(env(safe-area-inset-top) + var(--gutter) + var(--control) + 10px);
+  }
+  #studio {
+    right: 15px;
+  }
+  #entry:has(#placement:not([hidden])),
+  #entry:has(#typesetting:not([hidden])) {
+    z-index: 5;
+  }
+  main:has(#placement:not([hidden])) :is(#models, #studio),
+  main:has(#typesetting:not([hidden])) :is(#models, #studio) {
+    visibility: hidden;
+  }
+  #hint:not(:empty) {
+    top: calc(100% + var(--control) + 10px);
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #entry {
+    left: calc(50% + 28px);
+    width: min(390px, calc(100% - 360px));
+    max-width: none;
+  }
+  #machineOpen {
+    padding-inline: 12px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  #models {
+    left: 15px;
+  }
+  #studio {
+    top: var(--gutter);
+    right: calc(25px + var(--control));
+  }
+  #view {
+    right: 15px;
+  }
+  #placement:not([hidden]) {
+    margin-left: 0;
+  }
+  #depth {
+    font-size: 13px;
+    gap: 4px;
+    padding: 0 2px;
+  }
+  #pens {
+    max-height: calc(100dvh - 74px);
+  }
+}
+@media (max-width: 630px) and (orientation: landscape) and (max-height: 520px) {
+  #entry {
+    width: calc(100% - 235px);
+    left: calc(50% - 8px);
+  }
+  #machineName {
+    display: none;
+  }
+  #machineOpen {
+    padding-inline: 10px;
+  }
+  #actions button svg {
+    display: none;
+  }
+}
+@media (max-width: 525px) and (orientation: landscape) and (max-height: 520px) {
+  #palette button::before {
+    width: 14px;
+  }
+  #palette button::after {
+    width: 18px;
+  }
+  #depth {
+    font-size: 0;
+  }
+  #depth output {
+    font-size: 12px;
+  }
+}
