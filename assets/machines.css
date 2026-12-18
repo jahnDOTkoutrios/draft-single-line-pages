@@ -478,3 +478,9 @@ main.editing #studio {
 }
 #pairInk { justify-content: space-evenly; width: 100%; }
 #pairInk input { width: 32px; height: 32px; padding: 2px; cursor: pointer; }
+
+#exportPreview { max-width: 90vw; padding: 14px; border: 0; border-radius: 14px; }
+#exportPreview::backdrop { background: #0006; }
+#exportPreview img { display: block; max-width: 84vw; max-height: 72dvh; object-fit: contain; -webkit-touch-callout: default; }
+#exportPreview form { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+#exportPreview button { padding: 8px 14px; }

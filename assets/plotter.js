@@ -1,5 +1,5 @@
 import { machineSound } from './sound.js?v=4'
-import { makeRig } from '../animation/rig.js?v=11'
+import { makeRig } from '../animation/rig.js?v=12'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=8'
 import { machines, doublePen } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
@@ -25,6 +25,7 @@ const palette = {
 const surfaces = new Map()
 const paper = document.createElement('canvas')
 const paint = paperRenderer(paper, matchMedia('(pointer:coarse)').matches ? 1400 : 2100)
+let lastFrame, exporting = false
 let active,
   rig,
   queued,
@@ -60,23 +61,20 @@ function frame(now) {
   sound.motion(machine, point, moving && active.running && !el('stage').inert, dt)
   const index = timeline.clips.length - 1
   const dirty = paint(timeline, index, point)
-  const camera = rig.render(
-    {
-      ...view.pose(dt),
-      machine,
-      tool,
-      color2: active.color2,
-      color,
-      speed,
-      timeline,
-      index,
-      seconds: timeline.clips[index].write + active.time,
-      layerStart: 0,
-    },
-    point,
-    point,
-    dirty,
-  )
+  const shot = {
+    ...view.pose(dt),
+    machine,
+    tool,
+    color2: active.color2,
+    color,
+    speed,
+    timeline,
+    index,
+    seconds: timeline.clips[index].write + active.time,
+    layerStart: 0,
+  }
+  const camera = rig.render(shot, point, point, dirty)
+  lastFrame = { shot, point }
   view.overlay(camera, guide(), machine === 'drill' ? '#ed591c' : color)
   document.body.classList.add('ready')
   if (moving) {
@@ -92,6 +90,52 @@ document.addEventListener('visibilitychange', () => {
   request()
 })
 
+document.addEventListener('keydown', async event => {
+  const key = event.key.toLowerCase()
+  if (!['e', 's'].includes(key) || event.repeat || event.isComposing || event.defaultPrevented ||
+      event.ctrlKey || event.metaKey || event.altKey || event.target.isContentEditable ||
+      event.target.closest?.('input, textarea, select, [role="textbox"], dialog') ||
+      !lastFrame || exporting || active.timeline !== lastFrame.shot.timeline) return
+  event.preventDefault()
+  const { shot, point } = lastFrame
+  const surfaceOnly = key === 's'
+  exporting = true
+  try {
+    let sheet
+    if (!['drill', 'mirror'].includes(shot.machine)) {
+      sheet = document.createElement('canvas')
+      paperRenderer(sheet, 4096)(shot.timeline, shot.index, point)
+    }
+    const png = surfaceOnly && ['plotter', 'sewing'].includes(shot.machine)
+      ? new Promise(resolve => sheet.toBlob(resolve, 'image/png'))
+      : rig.overheadPNG(surfaceOnly, sheet, shot, point)
+    request()
+    const blob = await png
+    if (!blob) throw new Error('Empty image')
+    const url = URL.createObjectURL(blob)
+    const name = shot.machine + '-' + (surfaceOnly ? 'surface' : 'overhead') + '.png'
+    if (embedded && window.origin === 'null') {
+      const dialog = el('exportPreview')
+      const img = dialog.querySelector('img')
+      img.src = url
+      img.alt = name
+      dialog.onclose = () => { img.removeAttribute('src'); URL.revokeObjectURL(url) }
+      dialog.showModal()
+    } else {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    }
+  } catch (error) {
+    console.error(error)
+    status.textContent = 'Could not export the drawing.'
+  } finally {
+    exporting = false
+    request()
+  }
+})
 function guide() {
   if (placing) return layout(readText().text, anchor, size)
 }

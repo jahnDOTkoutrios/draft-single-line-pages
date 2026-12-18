@@ -174,6 +174,7 @@ export function softwareRenderer(canvas, paper) {
   // Project the head and nib onto the sheet in the direction opposite the key.
   // The tip's contact shadow diffuses and recedes every time the pen lifts.
   function paperLight(px, pz, mat) {
+    if (mat.surfaceOnly) return 1
     const rail = Math.max(0, 1 - ((pz + 0.44) * 3.8) ** 2)
     const head = Math.max(0, 1 - ((px - 0.13) ** 2 + (pz + 0.16) ** 2) * 8)
     let amount = 0.992 - 0.09 * rail ** 2 - 0.21 * head ** 2
@@ -397,7 +398,7 @@ export function softwareRenderer(canvas, paper) {
     'Ball nose': 0.025,
     'V-bit': 0.02,
   }
-  function render(scene, camera, detail = paper.detail) {
+  function render(scene, camera, detail = paper.detail, surfaceOnly = false) {
     if (
       fast &&
       scene.userData.machine === 'plotter' &&
@@ -489,6 +490,7 @@ export function softwareRenderer(canvas, paper) {
           radius,
           along: 1 / (radius * radius),
           across: 1 / (tool === 'Broad nib' ? (radius - 0.013) ** 2 : radius * radius),
+          surfaceOnly,
           strength: 1 / (1 + 31 * lift),
           shadowOffset: 0.72 * lift,
           detail: detailLayer,

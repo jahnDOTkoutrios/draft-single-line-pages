@@ -696,7 +696,7 @@ export async function makeRig(canvas, paper) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
   const renderer = context
     ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
-    : (await import('./software.js?v=10')).softwareRenderer(canvas, paper)
+    : (await import('./software.js?v=11')).softwareRenderer(canvas, paper)
   if (context) renderer.setClearColor(0xe9e9e9, 1)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
@@ -889,5 +889,59 @@ export async function makeRig(canvas, paper) {
     else renderer.render(scene, camera, detail)
     return camera
   }
-  return { resize, setBed, render, hardware: !!context, supportsStudio, beginStudio, endStudio }
+  function overheadPNG(surfaceOnly, sheetImage, shot, point) {
+    const hidden = []
+    const sheet = model.getObjectByName('A4_2')
+    const oldMap = sheet.material.map
+    const map = sheetImage && printedSurface(sheetImage, 4)
+    const w = canvas.width, h = canvas.height, quick = preview
+    const center = new THREE.Vector3()
+    let width = bed.width, depth = bed.depth
+    try {
+      if (map) {
+        map.flipY = false
+        sheet.material.map = map
+      }
+      if (shot.machine === 'mirror') rig.update({ ...shot, yaw: 0, tilt: 90 }, point)
+      model.updateMatrixWorld(true)
+      if (surfaceOnly) {
+        scene.traverseVisible(part => {
+          if (part.isMesh && !['A4_2', 'Filament', 'MachinedPlate', 'Mirrors'].includes(part.name))
+            hidden.push(part)
+        })
+        for (const part of hidden) part.visible = false
+      } else {
+        let left = Infinity, right = -Infinity, front = -Infinity, back = Infinity
+        model.traverseVisible(part => {
+          if (!part.isMesh || !part.geometry.drawRange.count) return
+          if (!part.geometry.boundingBox) part.geometry.computeBoundingBox()
+          const box = part.geometry.boundingBox.clone().applyMatrix4(part.matrixWorld)
+          left = Math.min(left, box.min.x)
+          right = Math.max(right, box.max.x)
+          back = Math.min(back, box.min.z)
+          front = Math.max(front, box.max.z)
+        })
+        center.set((left + right) / 2, 0, (front + back) / 2)
+        width = (right - left) * 1.08
+        depth = (front - back) * 1.08
+      }
+      const top = new THREE.OrthographicCamera(-width / 2, width / 2, depth / 2, -depth / 2, .01, 60)
+      top.position.set(center.x, 12, center.z)
+      top.rotation.x = -Math.PI / 2
+      const scale = 4096 / Math.max(width, depth)
+      resize(Math.round(width * scale), Math.round(depth * scale), false)
+      if (context) renderer.shadowMap.needsUpdate = true
+      if (context) renderer.render(scene, top)
+      else renderer.render(scene, top, null, surfaceOnly)
+      return new Promise((resolve, reject) => canvas.toBlob(blob =>
+        blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png'))
+    } finally {
+      sheet.material.map = oldMap
+      map?.dispose()
+      for (const part of hidden) part.visible = true
+      resize(w, h, quick)
+      if (context) renderer.shadowMap.needsUpdate = true
+    }
+  }
+  return { resize, setBed, render, overheadPNG, hardware: !!context, supportsStudio, beginStudio, endStudio }
 }
