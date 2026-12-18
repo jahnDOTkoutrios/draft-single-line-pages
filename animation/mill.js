@@ -431,14 +431,33 @@ function aluminium(bed, detail) {
     shader.fragmentShader =
       'varying vec2 milled;\n' +
       shader.fragmentShader.replace(
+        '#include <roughnessmap_fragment>',
+        `
+        #include <roughnessmap_fragment>
+        float cut = smoothstep(0., .003, milled.y);
+        float phase = milled.x * 880.;
+        float resolved = 1. - smoothstep(.7, 3.14, fwidth(phase));
+        float ridges = cos(phase) * resolved;
+        roughnessFactor = mix(roughnessFactor, .27 + .055 * ridges, cut);
+        `,
+      ).replace(
+        '#include <normal_fragment_maps>',
+        `
+        #include <normal_fragment_maps>
+        // The feed coordinate follows the trailing circular edge of the cutter.
+        // Its surface gradient points across each scallop in view space.
+        vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+        vec3 acrossX = cross(dy, normal), acrossY = cross(normal, dx);
+        vec3 across = acrossX * dFdx(milled.x) + acrossY * dFdy(milled.x);
+        across *= sign(dot(dx, acrossX)) / max(length(across), 1.e-12);
+        normal = normalize(normal + across * (.24 * ridges * cut));
+        `,
+      ).replace(
         '#include <opaque_fragment>',
         `
-        float cut=clamp(milled.y*300.,0.,1.);
-        float phase=milled.x*2400.;
-        float flutes=sin(phase)*(1.-smoothstep(.75,3.14,fwidth(phase)));
-        outgoingLight*=mix(1.,.72+flutes*.067,cut);
+        outgoingLight *= mix(1., .86 + .085 * sin(phase) * resolved, cut);
         #include <opaque_fragment>
-      `,
+        `,
       )
   }
   return mat

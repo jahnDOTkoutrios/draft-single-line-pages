@@ -240,14 +240,14 @@ export function softwareRenderer(canvas, paper) {
     const span = maxX - minX > 24
     const dx2 = -dx0 - dx1
     let scallop = 0
-    if (mat.plate && !fast && (a.cut > 0 || b.cut > 0 || c.cut > 0)) {
+    if (mat.plate && (a.cut > 0 || b.cut > 0 || c.cut > 0)) {
       const coverage =
-        2400 *
+        880 *
         Math.max(
           Math.abs((a.feed - c.feed) * dx0 + (b.feed - c.feed) * dx1),
           Math.abs((a.feed - c.feed) * dy0 + (b.feed - c.feed) * dy1),
         )
-      scallop = 6 * Math.max(0, Math.min(1, (3.14 - coverage) * 0.47))
+      scallop = 19 * Math.max(0, Math.min(1, (3.14 - coverage) * 0.47))
     }
     for (let y = minY; y <= maxY; y++) {
       const m0 = dx0 * (minX - x2) + dy0 * (y - y2)
@@ -359,7 +359,7 @@ export function softwareRenderer(canvas, paper) {
           const gloss = 37 / (1 + 2.6 * band * band) + 17 / (1 + 13 * (band - 1.42) ** 2)
           spec = (spec + (gloss + 7) * (1 - 0.66 * cut)) * falloff
           if (scallop)
-            spec += scallop * cut * falloff * Math.sin(2400 * (a.feed * p + b.feed * q + c.feed * r))
+            spec += scallop * cut * falloff * Math.sin(880 * (a.feed * p + b.feed * q + c.feed * r) + mat.phase)
           shade *= falloff
           red *= a.red * p + b.red * q + c.red * r
           green *= a.green * p + b.green * q + c.green * r

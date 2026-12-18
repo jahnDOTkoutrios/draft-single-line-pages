@@ -1,5 +1,5 @@
 import { machineSound } from './sound.js?v=4'
-import { makeRig } from '../animation/rig.js?v=9'
+import { makeRig } from '../animation/rig.js?v=10'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=7'
 import { machines } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
