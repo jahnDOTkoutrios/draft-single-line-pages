@@ -384,7 +384,12 @@ main.editing #studio {
   width: max-content;
 }
 #entry #typesetting {
-  max-height: calc(100dvh - var(--control) - var(--gutter) - var(--bottom) - 76px);
+  height: max-content;
+  max-height: calc(
+    100dvh - var(--control) - var(--gutter) - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  overflow-y: auto;
+  scroll-padding-block: 12px;
   overscroll-behavior: contain;
 }
 #entry :is(#typesetting, #placement)[inert],
@@ -423,5 +428,45 @@ main.editing #studio {
   #typesetting :is(#symbols, #alternates) {
     margin-top: 6px;
     gap: 4px;
+  }
+}
+/* Only the portfolio has a terminal button above the iframe. */
+@container plotter (min-width: 1px) {
+  #entry #typesetting {
+    max-height: calc(100cqh - var(--control) - var(--gutter) - 22px);
+  }
+}
+@container plotter (max-width: 760px) {
+  #entry #typesetting {
+    max-height: calc(100cqh - var(--control) - var(--gutter) - var(--bottom) - 70px);
+  }
+}
+@media (max-width: 760px) {
+  #typesetting #symbols {
+    grid-template-columns: repeat(auto-fit, minmax(33px, 1fr));
+    column-gap: 3px;
+  }
+}
+@media (max-height: 730px) {
+  #entry #typesetting {
+    padding: 10px;
+  }
+  #typesetting #breaks:not(:empty) {
+    max-height: 66px;
+    padding-top: 6px;
+    line-height: 1.15;
+  }
+  #typesetting :is(#symbols, #alternates) button {
+    height: 34px;
+  }
+}
+@media (max-height: 690px) {
+  #typesetting .type-heading {
+    margin-top: 5px;
+    padding-top: 5px;
+  }
+  #typesetting :is(#symbols, #alternates) {
+    margin-top: 4px;
+    row-gap: 3px;
   }
 }

@@ -339,18 +339,23 @@ async function switchMachine(id) {
   if (reduced || !stage.animate) return choose(id)
   const order = Object.keys(machines)
   const direction = order.indexOf(id) > order.indexOf(active.machine) ? 1 : -1
-  const away = (sign) => ({ transform: 'translateX(' + sign * direction * 24 + '%) scale(.92)', opacity: 0 })
-  const center = { transform: 'none', opacity: 1 }
+  const away = (sign) => ({ transform: `translateX(${sign * direction * 100}%)` })
+  const center = { transform: 'translateX(0%)' }
   el('machineOpen').disabled = true
   stage.inert = true
-  const exit = stage.animate([center, away(-1)], { duration: 170, easing: 'ease-in', fill: 'forwards' })
+  // Match the speed at the two screen edges, then ease the new machine to rest.
+  const exit = stage.animate([center, away(-1)], {
+    duration: 300,
+    easing: 'cubic-bezier(.5,0,.8,.55)',
+    fill: 'forwards',
+  })
   try {
     await exit.finished
     choose(id)
     // Render the incoming bed before revealing the canvas again.
     await new Promise(requestAnimationFrame)
     exit.cancel()
-    await stage.animate([away(1), center], { duration: 290, easing: 'cubic-bezier(.15,.8,.25,1)' }).finished
+    await stage.animate([away(1), center], { duration: 400, easing: 'cubic-bezier(.2,.6,.35,1)' }).finished
   } finally {
     exit.cancel()
     stage.inert = false
