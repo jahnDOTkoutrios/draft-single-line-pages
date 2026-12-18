@@ -135,7 +135,7 @@ export function controls(canvas, request, actions, reduced) {
     // The same press must not also move the guide or toggle the camera.
     if (
       document.activeElement === document.querySelector('#words') ||
-      document.querySelector('#typesetting:not([hidden]), #machineMenu:not([inert]), #pens:not([inert])')
+      document.querySelector('#typesetting:not([inert]), #machineMenu:not([inert]), #pens:not([inert])')
     ) {
       document.querySelector('#words').blur()
       return

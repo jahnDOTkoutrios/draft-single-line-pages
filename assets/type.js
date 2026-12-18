@@ -147,7 +147,7 @@ export function typesetting(edit, size) {
     list = el('line-options')
   function refresh() {
     if (!words.value) lines = 0
-    if (panel.hidden) return
+    if (panel.inert) return
     const { text, missing } = readText()
     const box = text && !missing.length ? layout(text, null, size()) : null
     el('line-value').textContent =
@@ -163,12 +163,12 @@ export function typesetting(edit, size) {
   }
   function show(open) {
     closeList()
-    panel.hidden = !open
-    panel.scrollTop = 0
+    panel.inert = !open
+    if (open) panel.scrollTop = 0
     toggle.setAttribute('aria-expanded', String(open))
     refresh()
   }
-  toggle.onclick = () => show(panel.hidden)
+  toggle.onclick = () => show(panel.inert)
   function focus(index) {
     const option = list.children[index]
     option.focus({ preventScroll: true })
@@ -253,10 +253,10 @@ export function typesetting(edit, size) {
   for (const event of ['pointerdown', 'focusin'])
     document.addEventListener(event, (e) => {
       if (!e.target.closest('.line-picker')) closeList()
-      if (!panel.hidden && !e.target.closest('#typesetting, #type, #words')) show(false)
+      if (!panel.inert && !e.target.closest('#typesetting, #type, #words')) show(false)
     })
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !panel.hidden) {
+    if (e.key === 'Escape' && !panel.inert) {
       show(false)
       toggle.focus()
     }

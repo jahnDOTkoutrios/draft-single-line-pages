@@ -280,42 +280,6 @@
     display: block;
   }
 }
-#sound {
-  position: absolute;
-  top: calc(env(safe-area-inset-top) + var(--gutter));
-  left: max(var(--gutter), env(safe-area-inset-left));
-  translate: 0 var(--editor-offset, 0px);
-  width: var(--control);
-  height: var(--control);
-  background: white;
-  box-shadow: var(--shadow);
-}
-#sound[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--sky);
-}
-#sound[aria-pressed='true'] .muted,
-#sound[aria-pressed='false'] .audible {
-  display: none;
-}
-@media (max-width: 760px) {
-  #sound {
-    left: 15px;
-  }
-  #entry {
-    left: 50%;
-    width: min(390px, calc(100% - 2 * var(--control) - 50px));
-  }
-  #placement:not([hidden]) {
-    margin-left: 0;
-  }
-  #typesetting {
-    width: min(390px, calc(100vw - 30px));
-  }
-}
-#sound {
-  transition: transform 0.28s var(--bounce);
-}
 @media (max-width: 425px) {
   .field #type,
   .field #empty {
@@ -332,7 +296,7 @@ main.editing #entry {
   max-width: none;
   z-index: 6;
 }
-main.editing :is(#sound, #studio) {
+main.editing #studio {
   visibility: hidden;
 }
 #placement #apply {
@@ -371,13 +335,93 @@ main.editing :is(#sound, #studio) {
     height: 100%;
     --bottom: var(--gutter);
   }
-  #entry, #studio, #sound { top: var(--gutter); }
-  main:not(.editing) :is(#entry, #studio, #sound) { translate: none; }
+  #entry,
+  #studio {
+    top: var(--gutter);
+  }
+  main:not(.editing) :is(#entry, #studio) {
+    translate: none;
+  }
 }
 @container plotter (max-width: 760px) {
-  main { --bottom: 20px; }
+  main {
+    --bottom: 20px;
+  }
 }
 @container plotter (max-height: 520px) and (orientation: landscape) {
-  main { --bottom: 10px; }
-  main #dock { --inset: 15px; }
+  main {
+    --bottom: 10px;
+  }
+  main #dock {
+    --inset: 15px;
+  }
+}
+
+/* Centre the panels on the screen independently of the shorter input. */
+@media (max-width: 760px) {
+  main #entry {
+    left: 50%;
+    width: min(390px, calc(100% - 30px));
+    max-width: none;
+  }
+  main:not(.editing) .field {
+    margin-right: calc(var(--control) + 10px);
+    width: calc(100% - var(--control) - 10px);
+  }
+  #entry #typesetting {
+    width: 100%;
+  }
+}
+#entry :is(#typesetting, #placement) {
+  left: 50%;
+  translate: -50% 0;
+  margin-left: 0;
+  transform-origin: center top;
+  animation: none;
+  transition: none;
+}
+#entry #placement {
+  width: max-content;
+}
+#entry #typesetting {
+  max-height: calc(100dvh - var(--control) - var(--gutter) - var(--bottom) - 76px);
+  overscroll-behavior: contain;
+}
+#entry :is(#typesetting, #placement)[inert],
+#entry:has(#typesetting:not([inert])) #placement {
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.96);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #entry :is(#typesetting, #placement) {
+    transition:
+      opacity 0.18s ease-out,
+      transform 0.32s var(--bounce);
+  }
+  #entry :is(#typesetting, #placement)[inert],
+  #entry:has(#typesetting:not([inert])) #placement {
+    transition:
+      opacity 0.15s ease-in,
+      transform 0.18s ease-in,
+      visibility 0s 0.18s;
+  }
+}
+#entry {
+  pointer-events: none;
+}
+#entry > .field,
+#entry > :is(#typesetting, #placement):not([inert]) {
+  pointer-events: auto;
+}
+@media (max-width: 760px) {
+  #typesetting .type-heading {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  #typesetting :is(#symbols, #alternates) {
+    margin-top: 6px;
+    gap: 4px;
+  }
 }

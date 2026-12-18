@@ -1,13 +1,12 @@
 // A shared motor, resonator and filtered noise source follow the actual tool path.
-export function machineSound(button) {
+export function machineSound() {
   const Audio = window.AudioContext || window.webkitAudioContext
-  if (!Audio) button.hidden = true
+  if (!Audio) return () => {}
   let ctx,
     motor,
     body,
     friction,
     click,
-    enabled = false,
     visible = true,
     previous
   function voice(source, frequency) {
@@ -51,14 +50,18 @@ export function machineSound(button) {
     previous = null
     for (const voice of [motor, body, friction, click]) voice(120, 0)
   }
-  button.onclick = () => {
-    if (!ctx) init()
-    enabled = !enabled
-    button.setAttribute('aria-pressed', String(enabled))
-    button.title = enabled ? 'Mute machines' : 'Enable machine sounds'
-    if (enabled) ctx.resume()
-    else silence()
+  // Start immediately where autoplay is allowed. A sandboxed mobile frame
+  // may need its own user gesture before the context can run.
+  try {
+    init()
+  } catch {
+    return () => {}
   }
+  function resume() {
+    if (ctx.state !== 'running') ctx.resume().catch(() => {})
+  }
+  for (const event of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
+    document.addEventListener(event, resume, { capture: true, passive: true })
   document.addEventListener('visibilitychange', silence)
   window.addEventListener('pagehide', silence)
   new IntersectionObserver(([entry]) => {
@@ -67,7 +70,7 @@ export function machineSound(button) {
   }).observe(document.querySelector('#stage'))
 
   return (machine, point, playing, dt) => {
-    if (!enabled || !visible) return
+    if (!visible || ctx.state !== 'running') return
     if (!playing) {
       if (previous) silence()
       return

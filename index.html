@@ -12,9 +12,9 @@
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
     <link rel="preload" href="./plotter.glb" as="fetch" crossorigin />
-    <script type="module" crossorigin src="./assets/plotter.js?v=6"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=7"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css">
-    <link rel="stylesheet" href="./assets/machines.css?v=6" />
+    <link rel="stylesheet" href="./assets/machines.css?v=7" />
   </head>
   <body>
     <main>
@@ -44,13 +44,6 @@
           hidden
         ></div>
       </section>
-      <button id="sound" type="button" aria-pressed="false" aria-label="Machine sounds" title="Enable machine sounds">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 9h4l5-4v14l-5-4H3z"/>
-          <path class="muted" d="m16 10 5 5m0-5-5 5"/>
-          <path class="audible" d="M16 9q3 3 0 6m3-9q6 6 0 12"/>
-        </svg>
-      </button>
       <a id="studio" href="./animation/" aria-label="Animation Studio" title="Animation Studio">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <rect x="2.5" y="5" width="19" height="14" rx="3" />
@@ -82,7 +75,7 @@
             </svg>
           </button>
         </div>
-        <div id="typesetting" role="group" aria-label="Typesetting" hidden>
+        <div id="typesetting" role="group" aria-label="Typesetting" inert>
           <button type="button" id="positionText">Position and size ↗</button>
           <div class="type-row">
             <label id="line-label" for="lines">Lines</label>
@@ -102,7 +95,7 @@
           <div class="type-heading">Symbols</div>
           <div id="symbols" role="group" aria-label="Insert a symbol"></div>
         </div>
-        <div id="placement" role="group" aria-label="Position and size" hidden>
+        <div id="placement" role="group" aria-label="Position and size" inert>
           <button id="smaller" type="button" aria-label="Smaller" title="Smaller">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
           </button>

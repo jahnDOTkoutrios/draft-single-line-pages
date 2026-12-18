@@ -1,18 +1,18 @@
-import { machineSound } from './sound.js'
+import { machineSound } from './sound.js?v=2'
 import { makeRig } from '../animation/rig.js?v=8'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=7'
 import { machines } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
-import { layout, readText, typesetting } from './type.js'
+import { layout, readText, typesetting } from './type.js?v=2'
 import { bed, work } from './work.js'
-import { controls } from './view.js?v=3'
+import { controls } from './view.js?v=4'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
   canvas = el('machine'),
   draw = el('draw'),
   status = el('status')
-const sound = machineSound(el('sound'))
+const sound = machineSound()
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const palette = {
   Black: '#171920',
@@ -99,7 +99,7 @@ function place(point) {
   placing = !!point
   view.setPlacing(placing)
   if (placing) anchor = point
-  el('placement').hidden = !placing
+  el('placement').inert = !placing
   el('stage').classList.toggle('placing', placing)
   el('size').textContent = size + '%'
   el('smaller').disabled = size <= 10
