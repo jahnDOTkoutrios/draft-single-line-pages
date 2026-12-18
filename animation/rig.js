@@ -1,7 +1,7 @@
 import { machinePlate } from './mill.js'
 import { machines } from './machines.js'
 import { drill } from './drill.js'
-import { printer } from './printer.js'
+import { printer } from './printer.js?v=2'
 import { sewing } from './sewing.js'
 import { filament } from './filament.js'
 import * as THREE from './vendor.js?v=6'
@@ -494,7 +494,7 @@ function plaque({ parent, x, y, z, width, height, machine, dark }) {
   ctx.fillRect(366, h * 0.19, 2, h * 0.62)
   ctx.font = '32px Draft,monospace'
   ctx.fillText(label.toUpperCase(), 398, h * 0.53, 300)
-  ctx.fillStyle = { printer: '#ff7000', drill: '#ed591c', sewing: '#323941' }[machine]
+  ctx.fillStyle = { printer: '#ed591c', drill: '#ed591c', sewing: '#323941' }[machine]
   ctx.fillRect(728, h * 0.5 - 20, 40, 40)
   const map = printedSurface(c, 8)
   map.flipY = true

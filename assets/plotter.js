@@ -1,4 +1,4 @@
-import { makeRig } from '../animation/rig.js?v=7'
+import { makeRig } from '../animation/rig.js?v=8'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=7'
 import { machines } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'

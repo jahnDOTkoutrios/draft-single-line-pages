@@ -167,10 +167,10 @@ export function printer({ model, bed, group, detail, plaque }) {
   const polish = detail.full && detail.bevel >= 3 ? 2 : 1
   const finish = (color, metalness = 0.1, roughness = 0.47) =>
     new T.MeshStandardMaterial({ color, metalness, roughness })
-  const grey = finish(0xb9babb, 0.32),
-    black = finish(0x181a20, 0.23),
+  const grey = finish(0xb9b8ad, 0.32),
+    black = finish(0x20211f, 0.23),
     cavity = finish(0x07080b),
-    blade = finish(0x393d46, 0.26),
+    blade = finish(0x444540, 0.26),
     steel = finish(0xc9ccd2, 0.68, 0.26),
     brass = finish(0xe4a451, 0.63, 0.24),
     copper = finish(0x955734, 0.5, 0.31),
@@ -206,10 +206,12 @@ export function printer({ model, bed, group, detail, plaque }) {
     disk(root, cavity, x, y, z + 0.0034, 0.007, 0.001, 6)
   }
 
-  const graphite = finish(0x303339, 0.33, 0.32),
-    edge = finish(0x5a5d60, 0.38, 0.35)
-  const orange = finish(0xff6314, 0.03, 0.35),
-    spring = finish(0xf6b441, 0.44, 0.33)
+  const graphite = finish(0x414241, 0.28, 0.44),
+    edge = finish(0x686961, 0.38, 0.35)
+  const ivory = finish(0xdcdad0, 0.07, 0.52),
+    sage = finish(0x54826b, 0.03, 0.46),
+    orange = finish(0xed591c, 0.03, 0.46),
+    spring = finish(0xb5a481, 0.44, 0.33)
   const fixed = child(model),
     portal = child(model),
     bridge = child(portal)
@@ -261,7 +263,7 @@ export function printer({ model, bed, group, detail, plaque }) {
     box(fixed, black, x + sign * 0.118, 0.203, z, 0.035, 0.012, fore - aft)
     box(fixed, cavity, x + sign * 0.157, 0.12, z, 0.006, 0.034, fore - aft)
     for (const stop of [fore, aft]) {
-      box(fixed, orange, x, 0.221, stop, 0.143, 0.044, 0.066, 0.007)
+      box(fixed, grey, x, 0.221, stop, 0.143, 0.044, 0.066, 0.007)
       round(fixed, black, x, 0.243, stop, 0.017, 0.007, 6)
     }
     box(fixed, graphite, sign * (half - 0.084), 0.1, z, 0.116, 0.093, fore - aft)
@@ -271,12 +273,12 @@ export function printer({ model, bed, group, detail, plaque }) {
       box(fixed, black, px, 0.142, pz, 0.221, 0.038, 0.143, 0.009)
       round(fixed, steel, px, 0.197, pz, 0.017, 0.172, 14)
       round(fixed, black, px, 0.117, pz, 0.094, 0.038, 24)
-      round(fixed, orange, px, 0.104, pz, 0.095, 0.013, 24)
+      round(fixed, grey, px, 0.104, pz, 0.095, 0.013, 24)
       coil(fixed, spring, px, 0.167, pz, 0.095, 0.04, 0.008, 4)
     }
   }
   box(fixed, black, 0, 0.269, 0, bed.width + 0.092, 0.032, bed.depth + 0.116, 0.012)
-  box(fixed, orange, 0, 0.287, 0, bed.width + 0.083, 0.009, bed.depth + 0.104)
+  box(fixed, grey, 0, 0.287, 0, bed.width + 0.083, 0.009, bed.depth + 0.104)
   box(fixed, steel, 0, 0.301, 0, bed.width + 0.09, 0.021, bed.depth + 0.11, 0.006)
   box(fixed, graphite, 0, 0.317, 0, bed.width + 0.106, 0.015, bed.depth + 0.117, 0.006)
   for (const sign of [-1, 1])
@@ -289,22 +291,21 @@ export function printer({ model, bed, group, detail, plaque }) {
   const panel = child(model, half - 0.203, 0.24, end + 0.282)
   panel.rotation.x = -0.83
   box(panel, black, 0, 0, 0, 0.8, 0.299, 0.112, 0.026)
-  box(panel, graphite, 0, 0, 0.055, 0.783, 0.282, 0.018, 0.009)
-  box(panel, cavity, -0.114, 0, 0.064, 0.462, 0.197, 0.014, 0.006)
-  const light = finish(0xa6eeff, 0.03, 0.33)
-  light.emissive.set(0x72d9ff)
+  box(panel, ivory, 0, 0, 0.055, 0.783, 0.282, 0.018, 0.009)
+  const lcd = finish(0xa6b29a, 0.06, 0.45)
+  box(panel, lcd, -0.114, 0, 0.064, 0.462, 0.197, 0.014, 0.006)
   for (const [j, glyph] of ['abged', 'bc', 'afgcd'].entries()) {
     const x = -0.261 + 0.081 * j
     for (const [k, id] of [...'agdbcef'].entries()) {
       if (!glyph.includes(id)) continue
       const u = k < 3 ? 0 : k < 5 ? 0.027 : -0.027
       const v = k < 3 ? (1 - k) * 0.058 : k === 3 || k === 6 ? 0.029 : -0.029
-      box(panel, light, x + u, v, 0.072, k < 3 ? 0.05 : 0.009, k < 3 ? 0.009 : 0.047, 0.003)
+      box(panel, cavity, x + u, v, 0.072, k < 3 ? 0.05 : 0.009, k < 3 ? 0.009 : 0.047, 0.003)
     }
   }
-  rim(panel, light, -0.041, 0.051, 0.072, 0.013, 0.004, 12)
+  rim(panel, cavity, -0.041, 0.051, 0.072, 0.013, 0.004, 12)
   for (let i = 0; i < 4; i++)
-    box(panel, i === 3 ? edge : orange, 0.01 + 0.022 * i, -0.023, 0.072, 0.014, 0.077, 0.003)
+    box(panel, i === 3 ? edge : sage, 0.01 + 0.022 * i, -0.023, 0.072, 0.014, 0.077, 0.003)
   disk(panel, black, 0.256, 0, 0.084, 0.093, 0.062, 32)
   disk(panel, orange, 0.256, 0, 0.116, 0.081, 0.017, 32)
   box(panel, black, 0.256, 0.052, 0.125, 0.01, 0.049, 0.004)
@@ -323,18 +324,18 @@ export function printer({ model, bed, group, detail, plaque }) {
       box(portal, edge, x + dir * 0.083, 1.01, beam + 0.111, 0.01, 1.319, 0.004)
       box(portal, edge, x + sign * 0.106, 1.01, beam + dir * 0.086, 0.004, 1.319, 0.009)
     }
-    box(portal, orange, x, 0.356, beam, 0.253, 0.063, 0.272, 0.009)
+    box(portal, ivory, x, 0.356, beam, 0.253, 0.063, 0.272, 0.009)
     box(portal, black, screw, 0.433, beam + 0.19, 0.164, 0.203, 0.157, 0.01)
     for (const h of [0.349, 0.517]) box(portal, grey, screw, h, beam + 0.19, 0.168, 0.034, 0.161, 0.006)
     round(portal, steel, screw, 0.575, beam + 0.19, 0.043, 0.089, 20)
     round(portal, edge, screw, 1.132, beam + 0.19, 0.02, 1.074, 14)
     coil(portal, steel, screw, 0.619, beam + 0.19, 1.018, 0.02, 0.006, 29)
-    box(portal, orange, x - sign * 0.069, 1.642, beam + 0.115, 0.265, 0.083, 0.275, 0.008)
-    box(portal, orange, x, 1.713, beam, 0.227, 0.213, 0.238, 0.011)
+    box(portal, ivory, x - sign * 0.069, 1.642, beam + 0.115, 0.265, 0.083, 0.275, 0.008)
+    box(portal, ivory, x, 1.713, beam, 0.227, 0.213, 0.238, 0.011)
     for (const y of [1.667, 1.77]) fastener(portal, x, y, beam + 0.12)
 
     box(bridge, black, x - sign * 0.029, 1.033, beam + 0.161, 0.244, 0.319, 0.121, 0.011)
-    box(bridge, orange, x - sign * 0.066, 1.036, beam + 0.228, 0.295, 0.242, 0.055, 0.016)
+    box(bridge, grey, x - sign * 0.066, 1.036, beam + 0.228, 0.295, 0.242, 0.055, 0.016)
     for (const y of [0.949, 1.123]) fastener(bridge, x, y, beam + 0.257)
     round(bridge, brass, screw, 1.193, beam + 0.19, 0.046, 0.048, 16)
     disk(bridge, black, x - sign * 0.097, 1.031, beam + 0.263, 0.078, 0.033, 24)
@@ -355,7 +356,7 @@ export function printer({ model, bed, group, detail, plaque }) {
   const spoolX = -half + 0.24,
     spoolY = 2.22,
     spoolZ = -0.345
-  box(portal, orange, spoolX, 1.827, beam, 0.257, 0.069, 0.235, 0.011)
+  box(portal, ivory, spoolX, 1.827, beam, 0.257, 0.069, 0.235, 0.011)
   box(portal, graphite, spoolX, 2.035, beam - 0.087, 0.136, 0.493, 0.082, 0.01)
   disk(portal, steel, spoolX, spoolY, spoolZ, 0.068, 0.381, 32)
   disk(portal, black, spoolX, spoolY, spoolZ + 0.178, 0.076, 0.048, 36)
@@ -387,11 +388,11 @@ export function printer({ model, bed, group, detail, plaque }) {
   const head = child(group)
   box(head, grey, 0, 0.633, -0.133, 0.392, 0.306, 0.079, 0.011)
   box(head, black, 0, 0.623, -0.017, 0.411, 0.403, 0.256, 0.024)
-  box(head, orange, 0, 0.629, 0.025, 0.423, 0.389, 0.24, 0.026)
+  box(head, ivory, 0, 0.629, 0.025, 0.423, 0.389, 0.24, 0.026)
   box(head, black, 0, 0.831, 0.026, 0.338, 0.028, 0.181, 0.009)
   // Vents and datum line on the top plate.
   for (let i = 0; i < 5; i++) box(head, grey, 0.088 + i * 0.014, 0.845, 0.026, 0.006, 0.003, 0.1)
-  box(head, plastic, -0.121, 0.846, 0.026, 0.048, 0.004, 0.115)
+  box(head, orange, -0.121, 0.846, 0.026, 0.048, 0.004, 0.115)
   round(head, steel, 0, 0.866, 0, 0.052, 0.045, 6)
   round(head, black, 0, 0.89, 0, 0.043, 0.039, 24)
   round(head, plastic, 0, 0.914, 0, 0.048, 0.018, 24)
@@ -411,7 +412,7 @@ export function printer({ model, bed, group, detail, plaque }) {
     )
   }
   disk(head, black, 0, 0.628, 0.174, 0.063, 0.026, 40)
-  disk(head, plastic, 0, 0.628, 0.189, 0.034, 0.005, 32)
+  disk(head, orange, 0, 0.628, 0.189, 0.034, 0.005, 32)
   for (const x of [-0.166, 0.166]) for (const h of [0.481, 0.775]) fastener(head, x, h, 0.145)
   // Heater cartridge, radiating fins and the break between steel and brass.
   round(head, black, 0, 0.4, 0, 0.097, 0.063, 32)
@@ -422,7 +423,7 @@ export function printer({ model, bed, group, detail, plaque }) {
   box(head, black, 0, 0.177, 0, 0.185, 0.067, 0.14, 0.006)
   fastener(head, -0.056, 0.176, 0.071)
   fastener(head, 0.056, 0.176, 0.071)
-  box(head, plastic, 0, 0.177, 0.071, 0.047, 0.009, 0.004)
+  box(head, orange, 0, 0.177, 0.071, 0.047, 0.009, 0.004)
   round(head, copper, 0, 0.126, 0, 0.038, 0.027)
   round(head, brass, 0, 0.112, 0, 0.051, 0.011)
   round(head, brass, 0, 0.09, 0, 0.062, 0.035, 6)
