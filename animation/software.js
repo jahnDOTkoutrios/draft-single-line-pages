@@ -247,7 +247,7 @@ export function softwareRenderer(canvas, paper) {
           Math.abs((a.feed - c.feed) * dx0 + (b.feed - c.feed) * dx1),
           Math.abs((a.feed - c.feed) * dy0 + (b.feed - c.feed) * dy1),
         )
-      scallop = 19 * Math.max(0, Math.min(1, (3.14 - coverage) * 0.47))
+      scallop = 6 * Math.max(0, Math.min(1, (3.14 - coverage) * 0.47))
     }
     for (let y = minY; y <= maxY; y++) {
       const m0 = dx0 * (minX - x2) + dy0 * (y - y2)

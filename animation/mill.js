@@ -438,7 +438,7 @@ function aluminium(bed, detail) {
         float phase = milled.x * 880.;
         float resolved = 1. - smoothstep(.7, 3.14, fwidth(phase));
         float ridges = cos(phase) * resolved;
-        roughnessFactor = mix(roughnessFactor, .27 + .055 * ridges, cut);
+        roughnessFactor = mix(roughnessFactor, .30 + .02 * ridges, cut);
         `,
       ).replace(
         '#include <normal_fragment_maps>',
@@ -450,12 +450,12 @@ function aluminium(bed, detail) {
         vec3 acrossX = cross(dy, normal), acrossY = cross(normal, dx);
         vec3 across = acrossX * dFdx(milled.x) + acrossY * dFdy(milled.x);
         across *= sign(dot(dx, acrossX)) / max(length(across), 1.e-12);
-        normal = normalize(normal + across * (.24 * ridges * cut));
+        normal = normalize(normal + across * (.07 * ridges * cut));
         `,
       ).replace(
         '#include <opaque_fragment>',
         `
-        outgoingLight *= mix(1., .86 + .085 * sin(phase) * resolved, cut);
+        outgoingLight *= mix(1., .90 + .025 * sin(phase) * resolved, cut);
         #include <opaque_fragment>
         `,
       )

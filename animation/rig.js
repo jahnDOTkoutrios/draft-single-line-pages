@@ -1,4 +1,4 @@
-import { machinePlate } from './mill.js?v=2'
+import { machinePlate } from './mill.js?v=3'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js'
 import { drill } from './drill.js'
 import { printer } from './printer.js?v=3'
@@ -696,7 +696,7 @@ export async function makeRig(canvas, paper) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
   const renderer = context
     ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
-    : (await import('./software.js?v=9')).softwareRenderer(canvas, paper)
+    : (await import('./software.js?v=10')).softwareRenderer(canvas, paper)
   if (context) renderer.setClearColor(0xe9e9e9, 1)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
