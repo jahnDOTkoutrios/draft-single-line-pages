@@ -55,7 +55,7 @@ export function work(machine, color) {
   function stop() {
     // Editing text interrupts a pass. Preserve only the portion already made.
     const clip = current()
-    const tip = position(clip, state.time)
+    const tip = position(clip, clip.write + state.time)
     clip.points = clip.points.slice(0, tip.index + 1)
     if (tip.time > clip.points.at(-1).time) clip.points.push(tip)
     clip.rows = clip.rows.map((row) => row.filter((stitch) => stitch.hit.time <= tip.time))
@@ -95,7 +95,7 @@ export function work(machine, color) {
         : Math.min(clip.base, state.time + dt * state.speed * Math.max(1, clip.base / 26))
       if (state.time >= clip.base) state.running = false
     }
-    const tip = position(clip, state.time)
+    const tip = position(clip, clip.write + state.time)
     if (!state.running) Object.assign(tip, home)
     return tip
   }

@@ -4,8 +4,8 @@ import { clamp, paperRenderer } from '../animation/sequence.js?v=7'
 import { machines } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
 import { layout, readText, typesetting } from './type.js?v=2'
-import { bed, work } from './work.js?v=2'
-import { controls } from './view.js?v=5'
+import { bed, work } from './work.js?v=3'
+import { controls } from './view.js?v=6'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),

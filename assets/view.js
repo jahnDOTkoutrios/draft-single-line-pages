@@ -169,7 +169,7 @@ export function controls(canvas, request, actions, reduced) {
     }
     const f = fingers.get(e.pointerId)
     if (!f) {
-      canvas.style.cursor = target(e) ? 'pointer' : actions.box() ? 'move' : overhead ? 'default' : 'grab'
+      canvas.style.cursor = target(e) ? 'pointer' : actions.box() ? 'move' : 'grab'
       return
     }
     const dx = e.clientX - f.x,
@@ -179,7 +179,8 @@ export function controls(canvas, request, actions, reduced) {
     f.y = e.clientY
     f.moved += Math.hypot(dx, dy)
     if (d) scale(distance() / d)
-    else if (!overhead && !f.pinched && f.moved >= 6) {
+    else if (!f.pinched && !pinch && f.moved >= 6) {
+      if (overhead) toggleView()
       const k = 218 / Math.min(width, height)
       yaw -= dx * k
       tilt = clamp(tilt + dy * k, -34, 38)
