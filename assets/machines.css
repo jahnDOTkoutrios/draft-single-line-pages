@@ -24,9 +24,6 @@
   position: relative;
   z-index: 1;
 }
-#models:has(#machineMenu:not([hidden])) {
-  z-index: 6;
-}
 #studio {
   right: max(var(--gutter), env(safe-area-inset-right));
   color: var(--ink);
@@ -74,7 +71,8 @@
   box-shadow:
     0 10px 40px #0001,
     0 2px 8px #0001;
-  max-height: calc(100dvh - var(--control) - var(--gutter) - 25px);
+  transform-origin: 40px bottom;
+  max-height: calc(100dvh - 166px);
   overflow: auto;
 }
 #machineMenu button {
@@ -153,12 +151,32 @@
 #machineName {
   display: none;
 }
-#actions:has(#machineMenu:not([hidden])) {
+#actions {
   z-index: 5;
   position: relative;
 }
-#machineMenu {
-  max-height: calc(100dvh - 166px);
+#machineMenu[inert] {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px) scale(.93, .76);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #machineMenu {
+    transition: transform .42s var(--bounce), opacity .18s ease-out;
+  }
+  #machineMenu[inert] {
+    transition: transform .21s ease-in, opacity .16s ease-in .05s, visibility 0s .21s;
+  }
+  #machineMenu button {
+    transition: transform .28s var(--ease), opacity .2s ease-out;
+    transition-delay: calc(40ms + (3 - var(--n)) * 24ms);
+  }
+  #machineMenu[inert] button {
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity .12s, transform .15s ease-in;
+  }
 }
 @media (max-width: 1080px), (max-height: 520px) and (orientation: landscape) {
   #studio {
@@ -209,6 +227,7 @@
   #machineMenu {
     left: auto;
     right: 0;
+    transform-origin: calc(100% - 32px) bottom;
     max-height: calc(100dvh - 75px);
   }
   #dock {
@@ -290,3 +309,11 @@
   .field #type, .field #empty { width: 35px; }
   #words { margin-left: 8px; }
 }
+/* Give the focused editor the full row while the host is panned by the keyboard. */
+main.editing #entry {
+  left: 50%;
+  width: min(460px, calc(100% - 30px));
+  max-width: none;
+  z-index: 6;
+}
+main.editing :is(#sound, #studio) { visibility: hidden; }

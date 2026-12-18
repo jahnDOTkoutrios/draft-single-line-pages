@@ -180,13 +180,38 @@ el('empty').onclick = () => {
   words.focus()
 }
 const main = document.querySelector('main')
+// A sandboxed iframe cannot read the parent Safari viewport. The keyboard
+// can pan that viewport without resizing or scrolling the frame itself.
+const embedded = window.self !== window.top
+const touch = matchMedia('(any-pointer: coarse)')
+let clippedTop = 0
 function alignInput() {
   const offset = (window.visualViewport?.offsetTop ?? 0) - main.getBoundingClientRect().top + main.scrollTop
-  main.style.setProperty('--editor-offset', Math.max(0, offset) + 'px')
+  const editing = embedded && touch.matches && document.activeElement === words
+  main.classList.toggle('editing', editing)
+  const inset = editing ? Math.max(clippedTop, main.clientHeight * 0.29) : 0
+  main.style.setProperty('--editor-offset', Math.max(0, offset, inset) + 'px')
 }
 for (const target of [window, window.visualViewport, main]) target?.addEventListener('scroll', alignInput)
 window.visualViewport?.addEventListener('resize', alignInput)
+if (embedded) {
+  const thresholds = Array.from({ length: 51 }, (_, i) => i / 50)
+  new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return
+    clippedTop = entry.intersectionRect.top - entry.boundingClientRect.top
+    alignInput()
+  }, { threshold: thresholds }).observe(main)
+}
+window.addEventListener('resize', alignInput)
 words.addEventListener('focus', alignInput)
+words.addEventListener('blur', () => requestAnimationFrame(alignInput))
+// Keep the field under the finger through the click, even when the keyboard closes.
+for (const button of [el('type'), el('empty')]) {
+  button.addEventListener('pointerdown', e => {
+    if (main.classList.contains('editing')) e.preventDefault()
+  })
+}
+el('type').addEventListener('click', () => words.blur())
 words.addEventListener(
   'focus',
   () =>
@@ -234,10 +259,8 @@ function picker(button, menu, closeOther) {
   function open(on) {
     if (on) closeOther()
     button.setAttribute('aria-expanded', String(on))
-    if (menu.id === 'pens') {
-      menu.inert = !on
-      menu.setAttribute('aria-hidden', String(!on))
-    } else menu.hidden = !on
+    menu.inert = !on
+    if (menu.id === 'pens') menu.setAttribute('aria-hidden', String(!on))
   }
   const expanded = () => button.getAttribute('aria-expanded') === 'true'
   function close() {
@@ -249,11 +272,14 @@ function picker(button, menu, closeOther) {
     document.addEventListener(event, (e) => {
       if (expanded() && !button.parentElement.contains(e.target)) open(false)
     })
-  button.parentElement.onkeydown = (e) => {
+  // Pointer activation doesn't always give the button keyboard focus.
+  document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && expanded()) {
       e.stopPropagation()
-      return close()
+      close()
     }
+  })
+  button.parentElement.onkeydown = (e) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()
     open(true)
@@ -274,6 +300,7 @@ const art = (tool) =>
 for (const [id, model] of Object.entries(machines)) {
   const row = document.createElement('button')
   row.dataset.model = id
+  row.style.setProperty('--n', el('machineMenu').childElementCount)
   row.setAttribute('role', 'menuitemradio')
   row.title = model.description
   row.innerHTML = icon(id) + model.label
