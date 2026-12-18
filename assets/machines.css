@@ -497,7 +497,7 @@ main.editing #studio {
 #pairInk input::-webkit-color-swatch { border: 0; border-radius: 50%; }
 #pairInk input::-moz-color-swatch { border: 0; border-radius: 50%; }
 #stylus:has(+ #palette #pairInk:not([hidden])) #tool,
-#pens button[value="Double fineliner"] .tool { transform: rotate(45deg); }
+#pens button[value="Double fineliner"] .tool { transform: rotate(30deg); }
 @media (min-width: 761px) and (min-height: 521px) {
   #stylus:has(+ #palette #pairInk:not([hidden])) #pen { width: max-content; }
 }

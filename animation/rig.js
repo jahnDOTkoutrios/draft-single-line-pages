@@ -1,5 +1,5 @@
 import { machinePlate } from './mill.js?v=3'
-import { machines, doublePen, nibOffset, secondInk } from './machines.js'
+import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=30'
 import { drill } from './drill.js'
 import { printer } from './printer.js?v=3'
 import { mirror, armSize } from './mirror.js'
@@ -619,8 +619,8 @@ function parts(model, paper, environment, bed, detail) {
     for (const side of [-1, 1]) {
       const piece = original.clone(false)
       piece.applyMatrix4(slim)
-      piece.position.x += side * nibOffset
-      piece.position.z += side * nibOffset
+      piece.position.x += side * nibOffset.x
+      piece.position.z += side * nibOffset.z
       if (tinted.includes(original) && side === 1) {
         piece.material = original.material.clone()
         secondaryTint.push(piece)

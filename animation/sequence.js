@@ -1,4 +1,4 @@
-import { machines, machineOf, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js'
+import { machines, machineOf, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=30'
 import { markSurface, prepareMarks, drawMark } from './process.js'
 import { font } from './draft.js'
 
@@ -348,9 +348,9 @@ function deposits(clip) {
     soak2
   function deposit(dot, secondary) {
     if (pen.tool === doublePen) {
-      dots.push({ ...dot, x: dot.x + nibOffset, z: dot.z + nibOffset, color: secondary })
-      dot.x -= nibOffset
-      dot.z -= nibOffset
+      dots.push({ ...dot, x: dot.x + nibOffset.x, z: dot.z + nibOffset.z, color: secondary })
+      dot.x -= nibOffset.x
+      dot.z -= nibOffset.z
     }
     dots.push(dot)
   }
