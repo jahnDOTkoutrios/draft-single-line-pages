@@ -73,6 +73,11 @@ export const toolArt = {
   Zigzag: stitch('M6 3l12 5-12 5 12 5-12 5 12 5', 2.5),
   Chain: stitch('M12 12C-3 0 27 0 12 12Zm0 9C-3 7 27 7 12 21Zm0 9C-3 16 27 16 12 30Z', 2.2),
   Satin: stitch('M6 6l12-3M6 10l12-3M6 14l12-3M6 18l12-3M6 22l12-3M6 26l12-3M6 30l12-3', 2.6),
+  Ray: stitch('M12 3v26M6 9h12', 2.4),
+  Fork: stitch('M12 3v8L6 19v10m6-18 6 8v10', 2.2),
+  Comb: stitch('M12 3v8M4 28V11h16v17m-11-17v17m6-17v17', 1.8),
+  Fan: stitch('M12 3v6L3 27m9-18 9 18M12 9v20', 2.3),
+  Reverse: stitch('M4 11h16l-6-6m6 16H4l6 6', 2.4),
 }
 
 // One silhouette per machine, legible even when a timeline clip has no room for a label.
@@ -87,4 +92,6 @@ export const machineArt = {
   sewing:
     '<path d="M3 25v-4h16v-7a3 3 0 0 0-3-3h-5v3H4V9a4 4 0 0 1 4-4h16a5 5 0 0 1 5 5v15z"/>' +
     '<path d="M7.5 14v4M21 5V2"/><circle cx="24" cy="11" r="1.5" fill="currentColor" stroke="none"/>',
+  mirror:
+    '<path d="M2 25h28M4 25v-4h10v4M7 16 13 6m5 0 7 6m1 4v3m-2 0h4"/><circle cx="7" cy="18" r="3"/><circle cx="15.5" cy="5" r="3"/><circle cx="26" cy="14" r="2.5"/>',
 }

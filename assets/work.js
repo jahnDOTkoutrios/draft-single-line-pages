@@ -43,7 +43,10 @@ export function work(machine, color) {
     const from = current().points.at(-1)
     if (!state.drawing) clips.length = 0
     state.drawing = { paths: box.paths(), scale: box.scale, missing: [] }
-    clips.push(pass(options(), state.drawing, from))
+    const next = pass(options(), state.drawing, from)
+    const previous = clips.at(-1)
+    if (previous) next.write = previous.write + previous.points.at(-1).time
+    clips.push(next)
     state.timeline = { bed, clips }
     state.paused = false
     state.running = true
@@ -70,7 +73,7 @@ export function work(machine, color) {
     shot.changes = shot.changes.filter((change) => change.at < at)
     shot.changes.push({ at, tool: state.tool, color: state.color })
     const clips = state.timeline.clips
-    clips[clips.length - 1] = pass(shot, state.drawing, previous.points[0])
+    clips[clips.length - 1] = { ...pass(shot, state.drawing, previous.points[0]), write: previous.write }
     state.timeline = { bed, clips }
   }
   function setDepth(value) {

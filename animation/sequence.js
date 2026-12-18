@@ -178,7 +178,7 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
         step(head(), 0, 0.047)
         for (const pos of path.slice(1)) {
           const dist = Math.hypot(pos.x - head().x, pos.z - head().z)
-          step(pos, 0, (print ? 0.66 : 0.435) * dist, true)
+          step(pos, 0, (print ? 0.66 : machine === 'mirror' ? 0.62 : 0.435) * dist, true)
         }
         step(head(), up, 0.047)
       }
@@ -455,7 +455,7 @@ export function paperRenderer(paper, longSide) {
     lastT = 0
   return function paint(timeline, index, tip) {
     // The mill owns a cut mesh. Never draw those tool paths as ink.
-    if (timeline.clips[index].machine === 'drill') {
+    if (['drill', 'mirror'].includes(timeline.clips[index].machine)) {
       last = null
       return false
     }
@@ -531,7 +531,7 @@ export function detailRenderer(software) {
   return function detail(timeline, index, tip, pose, quality, viewport) {
     const mounted = pose.camera === 'Pen mount'
     const follow = pose.camera === 'Follow pen'
-    if (timeline.clips[index].machine === 'drill') return null
+    if (['drill', 'mirror'].includes(timeline.clips[index].machine)) return null
     if (quality === 'draft' || (!mounted && (!follow || pose.zoom < 145))) return null
     const cap = software ? (quality === 'ultra' ? 2560 : 1600) : quality === 'ultra' ? 4096 : 2560
     const resolution = Math.min(cap, Math.max(768, Math.round(viewport * (quality === 'ultra' ? 2.1 : 1.55))))

@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=8'
+import { makeRig, cameras } from './rig.js?v=9'
 import {
   detailRenderer,
   penAt,
@@ -408,6 +408,7 @@ function normalizeProject(value) {
     result.changes = cleanChanges(item.changes, machine)
     if (Number.isFinite(item.layers)) result.layers = clamp(Math.round(item.layers), 1, 6)
     if (Number.isFinite(item.cutDepth)) result.cutDepth = clamp(item.cutDepth, 0.3, 2.5)
+    if (Number.isFinite(item.spread)) result.spread = clamp(item.spread, 6, 32)
     if (Number.isFinite(item.stitchPitch)) result.stitchPitch = clamp(item.stitchPitch, 0.8, 9)
     result.fresh = item.fresh === true
     result.paper = item.paper === true
@@ -574,6 +575,7 @@ function draw(seconds) {
       timeline,
       index,
       layerStart: section.layerStart,
+      speed: section.shot.speed,
       machine: section.machine,
       seconds,
     },
@@ -766,6 +768,16 @@ function slider(id, value) {
   input.style.setProperty('--p', (100 * (+input.value - input.min)) / (input.max - input.min) + '%')
 }
 const processSettings = {
+  mirror: {
+    key: 'spread',
+    name: 'Spread',
+    label: 'Width of light field',
+    min: 6,
+    max: 32,
+    step: 1,
+    unit: 'mm',
+    value: 16,
+  },
   drill: {
     key: 'cutDepth',
     name: 'Depth',
@@ -1941,6 +1953,7 @@ function changeShot(key, value, preserve) {
       'color',
       'park',
       'cutDepth',
+      'spread',
       'stitchPitch',
       'layers',
     ].includes(key)
@@ -1971,6 +1984,7 @@ function add(duplicate) {
         size: 40,
         machine: machineOf(selected()),
         cutDepth: selected().cutDepth,
+        spread: selected().spread,
         stitchPitch: selected().stitchPitch,
         layers: selected().layers,
         tool: selected().tool,

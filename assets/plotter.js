@@ -1,11 +1,11 @@
 import { machineSound } from './sound.js?v=2'
-import { makeRig } from '../animation/rig.js?v=8'
+import { makeRig } from '../animation/rig.js?v=9'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=7'
 import { machines } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
 import { layout, readText, typesetting } from './type.js?v=2'
-import { bed, work } from './work.js'
-import { controls } from './view.js?v=4'
+import { bed, work } from './work.js?v=2'
+import { controls } from './view.js?v=5'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -69,7 +69,7 @@ function frame(now) {
       speed,
       timeline,
       index,
-      seconds: active.time,
+      seconds: timeline.clips[index].write + active.time,
       layerStart: 0,
     },
     point,
@@ -403,6 +403,9 @@ function choose(id) {
     }
     el('pens').append(row)
   })
+  dial.setAttribute('aria-valuenow', active.speed)
+  dial.setAttribute('aria-valuetext', active.speed + '×')
+  dial.dataset.readout = 'Speed ' + active.speed + '×'
   status.textContent = model.label
   updateTools()
   refresh()

@@ -306,9 +306,12 @@ export function printer({ model, bed, group, detail, plaque }) {
   rim(panel, cavity, -0.041, 0.051, 0.072, 0.013, 0.004, 12)
   for (let i = 0; i < 4; i++)
     box(panel, i === 3 ? edge : sage, 0.01 + 0.022 * i, -0.023, 0.072, 0.014, 0.077, 0.003)
-  disk(panel, black, 0.256, 0, 0.084, 0.093, 0.062, 32)
-  disk(panel, orange, 0.256, 0, 0.116, 0.081, 0.017, 32)
-  box(panel, black, 0.256, 0.052, 0.125, 0.01, 0.049, 0.004)
+  const encoder = child(panel, 0.256, 0, 0.084)
+  encoder.name = 'Feed_dial'
+  encoder.userData.axis = 'z'
+  disk(encoder, black, 0, 0, 0, 0.093, 0.062, 32)
+  disk(encoder, orange, 0, 0, 0.032, 0.081, 0.017, 32)
+  box(encoder, black, 0, 0.052, 0.041, 0.01, 0.049, 0.004)
 
   // Both portal uprights ride the Y tracks. A pair of synchronised lead
   // screws drives the suspended X beam, independently of carriage travel.

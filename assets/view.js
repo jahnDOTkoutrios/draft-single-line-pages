@@ -39,7 +39,7 @@ export function controls(canvas, request, actions, reduced) {
     knob = model.getObjectByName('Feed_dial')
     dial.hidden = !knob
     targets = []
-    if (knob) {
+    if (model.getObjectByName('Steel_nib')) {
       const tools = model.getObjectByName('Steel_nib').parent
       targets = [...tools.children, model.getObjectByName('Key'), model.getObjectByName('Key001')].filter(
         (o) => o?.isMesh,

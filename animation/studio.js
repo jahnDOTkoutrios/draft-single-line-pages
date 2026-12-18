@@ -101,7 +101,7 @@ function surfaces(frustum) {
         mat.anisotropy = 0.56
       } else if (metal) {
         mat.roughness = Math.max(0.19, source.roughness * 0.9)
-        if (part.geometry.attributes.uv && !mat.flatShading) mat.anisotropy = 0.25
+        if (source.name !== 'Loom chrome' && part.geometry.attributes.uv && !mat.flatShading) mat.anisotropy = 0.25
       } else {
         const plastic =
           part.name === 'Filament' ||

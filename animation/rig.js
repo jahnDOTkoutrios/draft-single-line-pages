@@ -1,7 +1,8 @@
 import { machinePlate } from './mill.js'
 import { machines } from './machines.js'
 import { drill } from './drill.js'
-import { printer } from './printer.js?v=2'
+import { printer } from './printer.js?v=3'
+import { mirror, armSize } from './mirror.js'
 import { sewing } from './sewing.js'
 import { filament } from './filament.js'
 import * as THREE from './vendor.js?v=6'
@@ -202,10 +203,14 @@ function chassisShadow(machine) {
   const ctx = canvas.getContext('2d')
   const pixels = ctx.createImageData(canvas.width, canvas.height)
   const open = machine === 'printer',
-    curved = machine === 'sewing'
+    curved = machine === 'sewing' || machine === 'mirror'
   function edge(x, z) {
     const dx = Math.abs(x) - 2.1,
       dz = Math.abs(z) - 1.5
+    if (machine === 'mirror') {
+      const edgeZ = Math.abs(z + 0.35) - 1.66
+      return Math.max(dx + 0.175, edgeZ, (dx + edgeZ + 0.32) * 0.7071)
+    }
     if (open) return Math.max(dx + 0.04, Math.abs(z + 0.025) - 1.398)
     if (!curved) return Math.max(dx, dz, (dx + dz + 0.16) * 0.7071)
     const radius = 0.32
@@ -494,7 +499,7 @@ function plaque({ parent, x, y, z, width, height, machine, dark }) {
   ctx.fillRect(366, h * 0.19, 2, h * 0.62)
   ctx.font = '32px Draft,monospace'
   ctx.fillText(label.toUpperCase(), 398, h * 0.53, 300)
-  ctx.fillStyle = { printer: '#ed591c', drill: '#ed591c', sewing: '#323941' }[machine]
+  ctx.fillStyle = { printer: '#ed591c', drill: '#ed591c', sewing: '#323941', mirror: '#1239a9' }[machine]
   ctx.fillRect(728, h * 0.5 - 20, 40, 40)
   const map = printedSurface(c, 8)
   map.flipY = true
@@ -514,7 +519,36 @@ function machineParts(model, paper, bed, detail, machine) {
   group.position.y = 0.326
   model.add(group)
   const base = { model, bed, group, detail, plaque }
-  const update = { drill, printer, sewing }[machine](base)
+  const move = { drill, printer, sewing, mirror }[machine](base)
+  let dial = model.getObjectByName('Feed_dial')
+  if (!dial) {
+    const graphite = new THREE.MeshStandardMaterial({ color: 0x343632, roughness: 0.43 })
+    dial = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.102, 0.065, 32), graphite)
+    dial.name = 'Feed_dial'
+    const half = bed.width / 2, end = bed.depth / 2
+    if (machine === 'mirror') dial.position.set(half + 0.268, 0.398, end - 0.12)
+    else dial.position.set(half - 0.47, 0.35, end + 0.267)
+    const index = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.004, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0xf2eee3 }))
+    index.position.set(0, 0.034, -0.058)
+    dial.add(index)
+    model.add(dial)
+  }
+  function update(shot, point) {
+    dial.rotation[dial.userData.axis || 'y'] = -0.95 * Math.max(-2, Math.min(2, Math.log2(shot.speed || 1)))
+    move(shot, point)
+  }
+  if (machine === 'mirror')
+    return {
+      update,
+      setPreview() {},
+      ink() {},
+      pose(shot, point) {
+        group.userData.tool = shot.tool
+        group.position.set(point.x, 0.326 + point.h, point.z)
+        return true
+      },
+    }
   const sheet = model.getObjectByName('A4_2')
   const milling = machine === 'drill' ? machinePlate(base) : null
   if (milling) model.getObjectByName('A4').visible = false
@@ -642,7 +676,7 @@ export async function makeRig(canvas, paper) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
   const renderer = context
     ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
-    : (await import('./software.js?v=6')).softwareRenderer(canvas, paper)
+    : (await import('./software.js?v=7')).softwareRenderer(canvas, paper)
   if (context) renderer.setClearColor(0xe9e9e9, 1)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
@@ -730,7 +764,7 @@ export async function makeRig(canvas, paper) {
     }
     shadow.material.map = floorMaps[machine] ??= chassisShadow(machine)
     fitShadow(shadow, width, depth, machine)
-    setLighting?.(width, depth, detail, preview)
+    setLighting?.(width, machine === 'mirror' ? depth + 1.55 : depth, detail, preview)
     rig =
       machine === 'plotter'
         ? parts(model, paper, scene.environment, bed, detail)
@@ -790,14 +824,28 @@ export async function makeRig(canvas, paper) {
       const travel = (bed.depth * x + bed.width * z) / 2
       const penTop =
         (travel + 0.13) * Math.sin(tilt) +
-        (machine === 'printer' ? 2.65 : machine === 'drill' ? 1.56 : machine === 'sewing' ? 1.65 : 1.89) *
+        (machine === 'printer' ? 2.65 : machine === 'drill' ? 1.56 : machine === 'sewing' ? 1.65 : machine === 'mirror' ? 0.97 : 1.89) *
           Math.cos(tilt)
-      const top = Math.max(railTop, penTop)
+      let top = Math.max(railTop, penTop)
+      let frameWidth = extentX,
+        shiftX = 0,
+        low = bottom
+      if (machine === 'mirror' && !follow && !shot.paper) {
+        const arm = armSize(bed)
+        const baseX = arm.x * Math.cos(yaw) - arm.z * Math.sin(yaw)
+        const baseZ = arm.x * Math.sin(yaw) + arm.z * Math.cos(yaw)
+        const left = Math.min(-extentX / 2, baseX - 0.5),
+          right = Math.max(extentX / 2, baseX + 0.5)
+        frameWidth = right - left
+        shiftX = (right + left) / 2
+        low = Math.min(bottom, -(baseZ + 0.51) * Math.sin(tilt))
+        top = Math.max(top, (1.13 + arm.length) * Math.cos(tilt) - (baseZ - 0.24) * Math.sin(tilt))
+      }
       // Paper-relative shots keep the same magnification during camera rolls.
       // The writing area is offset to leave room for the carriage at the back.
       // The interactive page uses the full canvas, with controls above and below the bed.
       const viewport = shot.viewport
-      let halfHeight = Math.max(extentX / aspect, (top - bottom) / (viewport?.height ?? 1)) * 0.565
+      let halfHeight = Math.max(frameWidth / aspect, (top - low) / (viewport?.height ?? 1)) * 0.565
       if (follow) halfHeight = Math.max(1.13, 1.58 / aspect)
       else if (shot.paper) halfHeight = (bed.depth - 0.7) / 2
       halfHeight /= scale
@@ -809,7 +857,8 @@ export async function makeRig(canvas, paper) {
       else if (shot.paper) camera.position.set(0, 0.326, 0.16)
       else {
         camera.position.set(0, 0, 0)
-        camera.translateY((top + bottom) / 2)
+        camera.translateX(shiftX)
+        camera.translateY((top + low) / 2)
         if (viewport) camera.translateY((viewport.center * 2 - 1) * halfHeight)
       }
     }

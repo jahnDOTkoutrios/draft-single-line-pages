@@ -1,4 +1,4 @@
-import { Vector3, OrthographicCamera } from './vendor.js?v=6'
+import { Vector3, OrthographicCamera, Color } from './vendor.js?v=6'
 
 // Software rendering for browsers where WebGL is disabled. Both renderers use
 // the same Three scene, including the moving carriage and pen-mounted camera.
@@ -77,6 +77,7 @@ export function softwareRenderer(canvas, paper) {
   const view = new Vector3()
   const right = new Vector3()
   const normal = new Vector3()
+  const tile = new Color()
   const position = new Vector3()
   // Milling replaces a few tiles as the end mill advances. All tiles are
   // drawn in world coordinates, so reuse one projected buffer for the
@@ -191,6 +192,7 @@ export function softwareRenderer(canvas, paper) {
     const k = (0.008 - a.z) / (b.z - a.z)
     const result = { z: 0.008 }
     for (const key of ['x', 'y', 'u', 'v', 'shine', 'shade']) result[key] = a[key] + k * (b[key] - a[key])
+    if (a.rgb !== undefined) result.rgb = a.rgb
     if (a.cut !== undefined)
       for (const key of ['red', 'green', 'blue', 'cut', 'feed']) result[key] = a[key] + k * (b[key] - a[key])
     return result
@@ -224,6 +226,11 @@ export function softwareRenderer(canvas, paper) {
     if (minX > maxX || minY > maxY) return
     const area = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
     if (area >= -1e-6) return
+    if (mat.mirror) {
+      mat.r = a.rgb >> 16
+      mat.g = (a.rgb >> 8) & 255
+      mat.b = a.rgb & 255
+    }
     const dx0 = (y1 - y2) / area,
       dy0 = (x2 - x1) / area
     const dx1 = (y2 - y0) / area,
@@ -273,6 +280,16 @@ export function softwareRenderer(canvas, paper) {
           blue = mat.b
         let shade = a.shade * p + b.shade * q + c.shade * r
         let spec = a.shine * p + b.shine * q + c.shine * r
+        if (mat.chrome) {
+          const u = a.u * p + b.u * q + c.u * r
+          const v = a.v * p + b.v * q + c.v * r
+          shade = (0.17 + 0.68 * Math.abs(v)) * Math.min(1, 0.15 + Math.abs(u - 0.14) * 7)
+          shade +=
+            1.12 / (1 + ((u + 0.34) * 9) ** 4) +
+            0.84 / (1 + ((u - 0.48) * 32) ** 2) +
+            0.67 / (1 + ((v + 0.21) * 17) ** 2)
+          spec *= 0.24
+        }
         if (mat.blade) {
           // On the flat broad nib the softbox crosses the entire face, so
           // vertex lighting alone would lose the highlight between the edges.
@@ -348,6 +365,18 @@ export function softwareRenderer(canvas, paper) {
           green *= a.green * p + b.green * q + c.green * r
           blue *= a.blue * p + b.blue * q + c.blue * r
         }
+        if (mat.diffuser) {
+          const edge = a.u * p + b.u * q + c.u * r
+          const alpha = mat.diffuser + (0.92 - mat.diffuser) * edge
+          const under = bytes[index]
+          const mix = (color, base) => Math.min(255, base * (1 - alpha) + alpha * (color * shade + spec)) | 0
+          bytes[index] =
+            0xff000000 |
+            (mix(blue, (under >> 16) & 255) << 16) |
+            (mix(green, (under >> 8) & 255) << 8) |
+            mix(red, under & 255)
+          continue
+        }
         const rr = Math.min(255, red * shade + spec) | 0
         const gg = Math.min(255, green * shade + spec) | 0
         const bb = Math.min(255, blue * shade + spec) | 0
@@ -401,6 +430,7 @@ export function softwareRenderer(canvas, paper) {
     light.copy(view).add(key).normalize()
     const foreground = [],
       parts = [],
+      covers = [],
       background = []
     scene.traverseVisible((mesh) => {
       if (!mesh.isMesh || mesh.geometry.drawRange.count === 0) return
@@ -418,13 +448,14 @@ export function softwareRenderer(canvas, paper) {
         (Math.abs(position.y) - radius) * matrix[5] > extent
       )
         return
-      if (mesh.parent === holder || mesh.name === 'A4_2') foreground.push(mesh)
+      if (mesh.material.name === 'Diffuser') covers.push(mesh)
+      else if (mesh.parent === holder || mesh.name === 'A4_2') foreground.push(mesh)
       else if (mesh.material.transparent) background.push(mesh)
       else parts.push(mesh)
     })
     // Draw the nib before the page, then the rails and finally the ground
     // shadow. Close-ups can reject hidden pixels before sampling textures.
-    for (const mesh of [...foreground.reverse(), ...parts, ...background]) {
+    for (const mesh of [...foreground.reverse(), ...parts, ...background, ...covers]) {
       const geometry = mesh.geometry,
         material = mesh.material
       const { position: coords, normal: normals, uv } = geometry.attributes
@@ -436,6 +467,10 @@ export function softwareRenderer(canvas, paper) {
         tex: material.map ? texture(material.map.image, material.map.image === paper) : null,
         shadow: material.transparent && material.depthWrite === false,
         sheet: mesh.name === 'A4_2',
+        diffuser: material.name === 'Diffuser' ? material.opacity : 0,
+        chrome: material.name === 'Loom chrome',
+        chromeAngle: view.x + 0.39 * view.z,
+        mirror: mesh.name === 'Mirrors',
         plate: mesh.name === 'MachinedPlate',
         pen: mesh.parent === holder,
         blade: mesh.parent === holder && geometry.type === 'ExtrudeGeometry',
@@ -467,6 +502,11 @@ export function softwareRenderer(canvas, paper) {
       if (!mat.plate)
         for (let i = 0; i < coords.count; i++) {
           const v = vertices[i]
+          if (mat.mirror)
+            v.rgb =
+              i % 4
+                ? vertices[i - (i % 4)].rgb
+                : tile.fromBufferAttribute(geometry.attributes.color, i).getHex()
           position.fromBufferAttribute(coords, i).applyMatrix4(mesh.matrixWorld)
           normal.fromBufferAttribute(normals, i).transformDirection(mesh.matrixWorld)
           illuminate(v, normal, mat)
@@ -474,6 +514,24 @@ export function softwareRenderer(canvas, paper) {
           v.x = position.x * sx
           v.y = position.y * sy
           v.z = -position.z
+          if (mat.diffuser) {
+            v.u = (1 - Math.max(0, normal.dot(view))) ** 2
+            v.v = 0
+            continue
+          }
+          if (mat.chrome) {
+            const f = 2 * normal.dot(view)
+            v.u =
+              f * (normal.x + 0.39 * normal.z) -
+              mat.chromeAngle +
+              0.32 *
+                (mesh.matrixWorld.elements[12] +
+                  0.39 * mesh.matrixWorld.elements[14] +
+                  coords.getX(i) +
+                  0.39 * coords.getZ(i))
+            v.v = f * (normal.y - 0.16 * normal.x) - view.y + 0.16 * view.x
+            continue
+          }
           v.u = mat.blade ? coords.getX(i) + coords.getY(i) * 0.17 : uv ? uv.getX(i) : 0
           v.v = uv ? (material.map?.flipY ? 1 - uv.getY(i) : uv.getY(i)) : 0
         }

@@ -42,6 +42,16 @@ export const machines = {
     description: 'Thread on linen',
     pitch: 3.2,
   },
+  mirror: {
+    label: 'Mirror loom',
+    model: 'XY-012',
+    action: 'Expose',
+    noun: 'Optic',
+    color: 'Light',
+    surface: 'array',
+    tools: ['Ray', 'Fork', 'Comb', 'Fan', 'Reverse'],
+    description: 'Tilting optical tiles',
+  },
 }
 export const machineOf = (shot) => shot.machine || 'plotter'
 export const toolsFor = (shot) => machines[machineOf(shot)].tools
