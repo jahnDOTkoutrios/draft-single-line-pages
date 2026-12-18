@@ -13,8 +13,10 @@ export function controls(canvas, request, actions, reduced) {
   const plane = new Plane(new Vector3(0, 1, 0), -0.326)
   const fingers = new Map()
   const keys = new Set()
+  const views = ['angled', 'top', 'follow', 'attached']
+  const labels = ['3D', 'flat', 'tool-follow', 'tool-mounted']
+  let mode = 'angled'
   let camera,
-    overhead = false,
     yaw = 0,
     tilt = 0,
     zoom = 100,
@@ -35,6 +37,7 @@ export function controls(canvas, request, actions, reduced) {
   resize()
 
   function use(model) {
+    setView(mode)
     machine = model
     knob = model.getObjectByName('Feed_dial')
     dial.hidden = !knob
@@ -54,9 +57,10 @@ export function controls(canvas, request, actions, reduced) {
     camera = next
     if (knob) {
       const [x, y] = project(knob.getWorldPosition(new Vector3()))
+      dial.hidden = camera.isPerspectiveCamera || x < 0 || x > width || y < 0 || y > height
+      if (!dial.hidden) dial.style.setProperty('--hit', Math.max(36, (0.25 * width) / (camera.right - camera.left)) + 'px')
       dial.style.left = x + 'px'
       dial.style.top = y + 'px'
-      dial.style.setProperty('--hit', Math.max(36, (0.25 * width) / (camera.right - camera.left)) + 'px')
     }
     guide.toggleAttribute('hidden', !box)
     if (!box) return
@@ -119,15 +123,18 @@ export function controls(canvas, request, actions, reduced) {
     if (value) {
       // Finish any view transition before mapping touches to the work surface.
       yaw = tilt = 0
-      blend = Number(overhead)
+      if (mode === 'follow' || mode === 'attached') setView('top')
+      blend = Number(mode === 'top')
     }
   }
-  function toggleView() {
-    if (placing) return
-    overhead = !overhead
-    canvas.dataset.view = overhead ? 'top' : 'angled'
-    canvas.title = overhead ? 'Tap machine for angled view' : 'Tap machine for top view'
+  function setView(next) {
+    mode = next
+    canvas.dataset.view = mode
+    canvas.title = 'Tap for ' + labels[(views.indexOf(mode) + 1) % views.length] + ' view'
     request()
+  }
+  function toggleView() {
+    if (!placing) setView(views[(views.indexOf(mode) + 1) % views.length])
   }
   canvas.onpointerdown = (e) => {
     if (e.button !== 0 || !camera) return
@@ -180,7 +187,7 @@ export function controls(canvas, request, actions, reduced) {
     f.moved += Math.hypot(dx, dy)
     if (d) scale(distance() / d)
     else if (!f.pinched && !pinch && f.moved >= 6) {
-      if (overhead) toggleView()
+      if (mode !== 'angled') setView('angled')
       const k = 218 / Math.min(width, height)
       yaw -= dx * k
       tilt = clamp(tilt + dy * k, -34, 38)
@@ -198,6 +205,7 @@ export function controls(canvas, request, actions, reduced) {
       e.timeStamp - f.start > 450
     )
       return
+    if (mode === 'follow' || mode === 'attached') return toggleView()
     const hit = target(e)
     if (hit)
       return hit.name === 'Key' ? actions.play() : hit.name === 'Key001' ? actions.clear() : actions.tools()
@@ -243,7 +251,7 @@ export function controls(canvas, request, actions, reduced) {
     if (['0', 'Home'].includes(e.key)) reset()
     if (['+', '='].includes(e.key)) scale(1.2)
     if (e.key === '-') scale(1 / 1.2)
-    if (!overhead && e.key.startsWith('Arrow')) {
+    if (mode === 'angled' && e.key.startsWith('Arrow')) {
       e.preventDefault()
       keys.add(e.key)
       const delta = ['ArrowRight', 'ArrowUp'].includes(e.key) ? 8 : -8
@@ -269,6 +277,13 @@ export function controls(canvas, request, actions, reduced) {
       if (Math.abs(yaw) + Math.abs(tilt) < 0.05) yaw = tilt = 0
       else request()
     }
+    if (mode === 'follow' || mode === 'attached') {
+      blend = 0
+      return mode === 'follow'
+        ? { camera: 'Follow pen', yaw: -20, tilt: 48, zoom }
+        : { camera: 'Pen mount', yaw: 18, tilt: 23, zoom }
+    }
+    const overhead = mode === 'top'
     blend = reduced ? Number(overhead) : clamp(blend + ((overhead ? 1 : -1) * dt) / 0.42, 0, 1)
     if (blend !== Number(overhead)) request()
     const r = 1 - blend * blend * (3 - 2 * blend)

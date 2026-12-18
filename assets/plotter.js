@@ -5,7 +5,7 @@ import { machines, doublePen } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
 import { layout, readText, typesetting } from './type.js?v=2'
 import { bed, work } from './work.js?v=4'
-import { controls } from './view.js?v=6'
+import { controls } from './view.js?v=7'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -437,7 +437,7 @@ function choose(id) {
     'aria-label',
     '3D ' +
       model.label +
-      '. Tap or press Enter to switch views. Drag to turn, pinch or scroll to zoom, double click to reset.',
+      '. Tap or press Enter to cycle through 3D, flat, tool-follow and tool-mounted views. Drag to turn, pinch or scroll to zoom, double click to reset.',
   )
   for (const row of el('machineMenu').children)
     row.setAttribute('aria-checked', String(row.dataset.model === id))
