@@ -1,4 +1,4 @@
-import { machineSound } from './sound.js?v=3'
+import { machineSound } from './sound.js?v=4'
 import { makeRig } from '../animation/rig.js?v=9'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=7'
 import { machines } from '../animation/machines.js'
@@ -57,7 +57,7 @@ function frame(now) {
   )
   rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving)
   const point = active.advance(dt, reduced)
-  sound(machine, point, moving && active.running && !el('stage').inert, dt)
+  sound.motion(machine, point, moving && active.running && !el('stage').inert, dt)
   const index = timeline.clips.length - 1
   const dirty = paint(timeline, index, point)
   const camera = rig.render(
@@ -422,8 +422,10 @@ let timer,
   drag,
   scroll = 0,
   previous = 0
-function speed(index) {
-  const value = rates[clamp(index, 0, rates.length - 1)]
+function speed(index, wrap = false) {
+  const next = clamp(index, 0, rates.length - 1)
+  const value = rates[next]
+  if (value !== active.speed) sound.detents(wrap ? 1 : Math.abs(next - rates.indexOf(active.speed)))
   active.speed = value
   dial.setAttribute('aria-valuenow', value)
   dial.setAttribute('aria-valuetext', value + '×')
@@ -476,7 +478,7 @@ dial.onpointermove = (e) => {
   if (active.speed !== rates[index]) speed(index)
 }
 dial.onpointerup = (e) => {
-  if (e.pointerId === drag?.id && !drag.moved) speed((drag.index + 1) % rates.length)
+  if (e.pointerId === drag?.id && !drag.moved) speed((drag.index + 1) % rates.length, true)
 }
 dial.onlostpointercapture = () => {
   dial.classList.remove('turning')

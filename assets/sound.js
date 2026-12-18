@@ -1,7 +1,8 @@
 // A shared motor, resonator and filtered noise source follow the actual tool path.
 export function machineSound() {
   const Audio = window.AudioContext || window.webkitAudioContext
-  if (!Audio) return () => {}
+  const silent = { motion() {}, detents() {} }
+  if (!Audio) return silent
   let ctx,
     motor,
     body,
@@ -56,7 +57,7 @@ export function machineSound() {
   try {
     init()
   } catch {
-    return () => {}
+    return silent
   }
   function resume() {
     if (ctx.state !== 'running') ctx.resume().catch(() => {})
@@ -70,7 +71,27 @@ export function machineSound() {
     if (!visible) silence()
   }).observe(document.querySelector('#stage'))
 
-  return (machine, point, playing, dt) => {
+  let nextTick = 0
+  function detents(count) {
+    if (!count || !visible || document.hidden) return
+    resume()
+    for (let i = 0; i < count; i++) {
+      const t = Math.max(ctx.currentTime, nextTick)
+      const strike = ctx.createOscillator()
+      const envelope = ctx.createGain()
+      strike.type = 'triangle'
+      strike.frequency.setValueAtTime(1150, t)
+      strike.frequency.exponentialRampToValueAtTime(410, t + 0.012)
+      envelope.gain.setValueAtTime(0, t)
+      envelope.gain.linearRampToValueAtTime(0.038, t + 0.001)
+      envelope.gain.exponentialRampToValueAtTime(0.0001, t + 0.018)
+      strike.connect(envelope).connect(ctx.destination)
+      strike.start(t)
+      strike.stop(t + 0.019)
+      nextTick = t + 0.025
+    }
+  }
+  function motion(machine, point, playing, dt) {
     if (!visible || ctx.state !== 'running') return
     if (!playing) {
       if (previous) silence()
@@ -125,4 +146,5 @@ export function machineSound() {
         break
     }
   }
+  return { motion, detents }
 }
