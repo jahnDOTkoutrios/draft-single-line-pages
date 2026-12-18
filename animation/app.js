@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=11'
+import { makeRig, cameras } from './rig.js?v=13'
 import {
   detailRenderer,
   penAt,
@@ -16,7 +16,7 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js?v=8'
+} from './sequence.js?v=9'
 import { toolArt as penIcons, machineArt } from './tool-art.js'
 import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js'
 import { study, crossCuts } from './study.js'

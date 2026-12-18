@@ -1,6 +1,6 @@
 import { machineSound } from './sound.js?v=4'
-import { makeRig } from '../animation/rig.js?v=12'
-import { clamp, paperRenderer } from '../animation/sequence.js?v=8'
+import { makeRig } from '../animation/rig.js?v=13'
+import { clamp, paperRenderer } from '../animation/sequence.js?v=9'
 import { machines, doublePen } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
 import { layout, readText, typesetting } from './type.js?v=2'
@@ -117,6 +117,7 @@ document.addEventListener('keydown', async event => {
     if (embedded && window.origin === 'null') {
       const dialog = el('exportPreview')
       const img = dialog.querySelector('img')
+      dialog.querySelector('button').onclick = () => dialog.close()
       img.src = url
       img.alt = name
       dialog.onclose = () => { img.removeAttribute('src'); URL.revokeObjectURL(url) }

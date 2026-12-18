@@ -482,5 +482,22 @@ main.editing #studio {
 #exportPreview { max-width: 90vw; padding: 14px; border: 0; border-radius: 14px; }
 #exportPreview::backdrop { background: #0006; }
 #exportPreview img { display: block; max-width: 84vw; max-height: 72dvh; object-fit: contain; -webkit-touch-callout: default; }
-#exportPreview form { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+#exportPreview > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
 #exportPreview button { padding: 8px 14px; }
+
+#pens { width: max-content; min-width: 100%; }
+#pairInk input {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 3px;
+  border-radius: 50%;
+}
+#pairInk input::-webkit-color-swatch-wrapper { padding: 0; }
+#pairInk input::-webkit-color-swatch { border: 0; border-radius: 50%; }
+#pairInk input::-moz-color-swatch { border: 0; border-radius: 50%; }
+#stylus:has(+ #palette #pairInk:not([hidden])) #tool,
+#pens button[value="Double fineliner"] .tool { transform: rotate(45deg); }
+@media (min-width: 761px) and (min-height: 521px) {
+  #stylus:has(+ #palette #pairInk:not([hidden])) #pen { width: max-content; }
+}

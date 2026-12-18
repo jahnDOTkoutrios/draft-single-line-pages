@@ -1,7 +1,8 @@
 // The same five positions in each tool rack have analogous weights. A round
 // trip through all machines therefore preserves even mid-shot tool changes.
 export const doublePen = 'Double fineliner'
-export const nibOffset = 0.036
+// Equal X and Z offsets give the holder a 45° footprint at the original tip spacing.
+export const nibOffset = 0.036 * Math.SQRT1_2
 export const secondInk = '#f93732'
 export const machines = {
   plotter: {

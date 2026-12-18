@@ -348,8 +348,9 @@ function deposits(clip) {
     soak2
   function deposit(dot, secondary) {
     if (pen.tool === doublePen) {
-      dots.push({ ...dot, x: dot.x + nibOffset, color: secondary })
+      dots.push({ ...dot, x: dot.x + nibOffset, z: dot.z + nibOffset, color: secondary })
       dot.x -= nibOffset
+      dot.z -= nibOffset
     }
     dots.push(dot)
   }

@@ -620,6 +620,7 @@ function parts(model, paper, environment, bed, detail) {
       const piece = original.clone(false)
       piece.applyMatrix4(slim)
       piece.position.x += side * nibOffset
+      piece.position.z += side * nibOffset
       if (tinted.includes(original) && side === 1) {
         piece.material = original.material.clone()
         secondaryTint.push(piece)
