@@ -8,6 +8,7 @@ export function machineSound() {
     friction,
     click,
     visible = true,
+    tileTravel = 0,
     previous
   function voice(source, frequency) {
     const gain = ctx.createGain()
@@ -77,7 +78,10 @@ export function machineSound() {
     }
     const last = previous
     previous = { ...point, machine }
-    if (!last || last.machine !== machine || !dt) return
+    if (!last || last.machine !== machine || !dt) {
+      tileTravel = 0
+      return
+    }
     const speed = Math.min(5, Math.hypot(point.x - last.x, point.z - last.z) / dt)
     const down = point.ink
     const contact = down && !last.ink
@@ -88,6 +92,18 @@ export function machineSound() {
         friction(2100, down ? 0.09 : 0)
         if (contact) click(510, 0.068, 0.009)
         break
+      case 'mirror': {
+        const travel = Math.hypot(point.x - last.x, point.z - last.z)
+        motor(165 + speed * 64, Math.min(0.042, speed * 0.024))
+        body(330 + speed * 30, down ? 0.014 : 0)
+        tileTravel = down ? tileTravel + travel : 0
+        if (contact || tileTravel >= 0.065) {
+          click(1480, 0.037, 0.012)
+          friction(2900, 0.043, 0.008)
+          tileTravel %= 0.065
+        }
+        break
+      }
       case 'printer':
         motor(148 + speed * 92, 0.02 + speed * 0.009)
         body(91 + speed * 39, 0.034)

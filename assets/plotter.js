@@ -1,4 +1,4 @@
-import { machineSound } from './sound.js?v=2'
+import { machineSound } from './sound.js?v=3'
 import { makeRig } from '../animation/rig.js?v=9'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=7'
 import { machines } from '../animation/machines.js'
