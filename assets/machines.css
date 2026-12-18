@@ -363,3 +363,21 @@ main.editing :is(#sound, #studio) {
     display: none;
   }
 }
+
+/* The portfolio puts both the iframe and the terminal switch inside the
+   safe area. Only the standalone page needs its own device insets. */
+@container plotter (min-width: 1px) {
+  main {
+    height: 100%;
+    --bottom: var(--gutter);
+  }
+  #entry, #studio, #sound { top: var(--gutter); }
+  main:not(.editing) :is(#entry, #studio, #sound) { translate: none; }
+}
+@container plotter (max-width: 760px) {
+  main { --bottom: 20px; }
+}
+@container plotter (max-height: 520px) and (orientation: landscape) {
+  main { --bottom: 10px; }
+  main #dock { --inset: 15px; }
+}
