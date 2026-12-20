@@ -72,7 +72,8 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
       errorText.textContent = 'Preview unavailable.'
     })
   }
-  function progress(value) {
+  function progress(value, retry) {
+    if (retry) message.textContent = 'Retrying with less memory'
     bar.value = value
     const text = Math.floor(value * 100) + '%'
     if (percent.textContent !== text) percent.textContent = text
@@ -105,7 +106,7 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
         ? await new Promise(resolve => sheetImage.toBlob(resolve, 'image/png'))
         : await rig.renderStill(frame, { rayTrace, sheetImage, signal, progress })
       signal.throwIfAborted()
-      if (!blob) throw new Error('Empty image')
+      if (!blob) throw new DOMException('Empty image', 'EncodingError')
       url = URL.createObjectURL(blob)
       image.src = link.href = url
       image.alt = link.download = shot.machine + '-' + (surfaceOnly ? 'surface' : filenames[mode]) + '.png'
@@ -120,7 +121,11 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
       if (!signal.aborted) {
         console.error(error)
         errorText.hidden = false
-        errorText.textContent = rayTrace
+        if (error.name === 'GraphicsRetryError')
+          errorText.textContent = 'The graphics device failed twice. Turn off ray tracing for a standard PNG.'
+        else if (error.name === 'EncodingError')
+          errorText.textContent = 'The browser could not create the PNG. Free some memory and try again.'
+        else errorText.textContent = rayTrace
           ? 'Ray tracing failed. Turn it off to export a standard PNG.'
           : 'Could not render the PNG. Please try again.'
       }

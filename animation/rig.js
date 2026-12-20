@@ -1102,8 +1102,9 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
   }
+  const loadTracer = () => import('./pathtrace.js?v=13')
   async function beginTrace() {
-    const { traceSession } = await import('./pathtrace.js?v=12')
+    const { traceSession } = await loadTracer()
     return traceSession()
   }
   function traceFrame(session, width, height, signal) {
@@ -1162,7 +1163,6 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     const oldMap = sheet.material.map
     const map = sheetImage && printedSurface(sheetImage, 4)
     const w = canvas.width, h = canvas.height, quick = preview
-    let tracing
     try {
       if (map) sheet.material.map = map
       if (shot.machine === 'mirror') rig.update({ ...shot, ...pose }, tip)
@@ -1175,11 +1175,16 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
         for (const part of hidden) part.visible = false
       }
       if (trace) {
-        tracing = await beginTrace()
+        const { traceStill } = await loadTracer()
         // Twenty paths complete both the four-source studio cycle and
         // the five-source gel cycle before the edge-aware resolve.
-        const image = await tracing.frame(scene, model, lens, width, height, 20, signal, progress, surfaceOnly)
-        return new Promise(resolve => image.toBlob(resolve, 'image/png'))
+        const image = await traceStill(scene, model, lens, width, height, 20, signal, progress, surfaceOnly)
+        try {
+          signal?.throwIfAborted()
+          return await new Promise(resolve => image.toBlob(resolve, 'image/png'))
+        } finally {
+          image.width = image.height = 1
+        }
       }
       const factor = previewCanvas ? (context ? 1280 : 800) / Math.max(width, height) : 1
       resize(Math.round(width * factor), Math.round(height * factor), false)
@@ -1194,7 +1199,6 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       return new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
     } finally {
       contacts.value = true
-      if (tracing) await tracing.dispose()
       sheet.material.map = oldMap
       map?.dispose()
       for (const part of hidden) part.visible = true

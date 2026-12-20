@@ -43,7 +43,32 @@ export function tracedSilicone(source) {
   })
 }
 
-export function traceSession() {
+// A failed GPU read or a lost context can be transient. Release the entire
+// first session before rebuilding with smaller targets, never switch to raster.
+export async function traceStill(scene, model, lens, width, height, samples, signal, progress, surfaceOnly, create = traceSession) {
+  for (const compact of [false, true]) {
+    signal?.throwIfAborted()
+    let session
+    try {
+      session = create(compact)
+      return await session.frame(scene, model, lens, width, height, samples, signal, progress, surfaceOnly)
+    } catch (error) {
+      const graphicsFailure = /context lost|lost its graphics context|could not read the rendered image|out of memory|creating WebGL context/i
+      if (signal?.aborted || !graphicsFailure.test(error.message)) throw error
+      if (compact) {
+        const failure = new Error('Graphics retry failed', { cause: error })
+        failure.name = 'GraphicsRetryError'
+        throw failure
+      }
+    } finally {
+      await session?.dispose()
+    }
+    progress?.(0, true)
+    await yieldFrame()
+  }
+}
+
+export function traceSession(compact = false) {
   const renderer = new WebGLRenderer({ preserveDrawingBuffer: true, antialias: false })
   // Three polls parallel shader compilation. Retire this context only after
   // those polls complete, including when a user cancels the first sample.
@@ -78,7 +103,8 @@ export function traceSession() {
   tracer.filterGlossyFactor = 0.35
   tracer.renderDelay = tracer.fadeDuration = tracer.minSamples = 0
   tracer.rasterizeScene = tracer.dynamicLowRes = false
-  tracer.textureSize.set(2048, 2048)
+  const textureSize = compact ? 1024 : 2048
+  tracer.textureSize.set(textureSize, textureSize)
   const scene = new Scene()
   scene.background = new Color(0xe9e9e9)
   const ground = new Mesh(
@@ -97,6 +123,7 @@ export function traceSession() {
     cropped.length = 0
   }
   const opticalMaterials = new Map()
+  let unfinishedImage
   function materialFor(part, bath) {
     const source = part.material
     // A transparent sheet consumes a ray bounce even outside the ink.
@@ -212,15 +239,18 @@ export function traceSession() {
       })
       renderer.toneMapping = NeutralToneMapping
       const image = document.createElement('canvas')
+      unfinishedImage = image
       image.width = width
       image.height = height
       const output = image.getContext('2d', { willReadFrequently: true })
+      if (!output) throw new DOMException('Could not allocate the PNG canvas.', 'EncodingError')
       const view = camera.clone()
       // Bound the floating-point accumulation targets even for a 4K bath.
       // Camera view offsets address the original image, preserving pixel pitch
       // and the projection at every join. Build the BVH once per frame.
-      const cols = Math.ceil(width / 1280),
-        rows = Math.ceil(height / 1280)
+      const tileSize = compact ? 512 : bath ? 896 : 1280
+      const cols = Math.ceil(width / tileSize),
+        rows = Math.ceil(height / tileSize)
       tracer.renderToCanvasCallback = (target, renderer, quad) =>
         filter.resolve(target, renderer, quad, scene, view, samples, bath)
       tracer.setScene(scene, view)
@@ -258,10 +288,12 @@ export function traceSession() {
           }
           copyPixels(gl, output, x, y, w, h, left, bottom)
         }
+      unfinishedImage = null
       return image
     },
     async dispose() {
-      await Promise.allSettled(compiling)
+      if (unfinishedImage) unfinishedImage.width = unfinishedImage.height = 1
+      if (!renderer.getContext().isContextLost()) await Promise.allSettled(compiling)
       for (const material of opticalMaterials.values()) {
         material.map?.dispose()
         material.dispose()

@@ -1,5 +1,5 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=45'
+import { makeRig } from '../animation/rig.js?v=46'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=20'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=6'
@@ -9,7 +9,7 @@ import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=17'
 import { mobileDock } from './dock.js?v=4'
-import { exportDrawing } from './still.js?v=5'
+import { exportDrawing } from './still.js?v=6'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
