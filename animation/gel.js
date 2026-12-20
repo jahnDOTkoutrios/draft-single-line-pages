@@ -25,11 +25,13 @@ function softEdge(shader) {
       #if NUM_DIR_LIGHTS > 0
         float glancing = 1.0 - saturate(dot(normal, geometryViewDir));
         float wrap = smoothstep(-0.45,0.65,dot(normal,directionalLights[0].direction));
-        // A broad scattering lobe carries the pigment into the shaded
-        // side. Restrict the pale highlight to the lit, glancing edge.
-        vec3 highlight = mix(vec3(0.28,0.78,1.0),diffuse,0.56);
-        outgoingLight += diffuse * (0.16 + 0.10 * wrap);
-        outgoingLight += highlight * glancing * glancing * (0.05 + 0.46 * wrap);
+        // The refractive tank can only sample opaque objects. Approximate
+        // light passing through thin silicone here so it stays in that pass.
+        vec3 tint = sqrt(diffuse);
+        float scatter = (1.0 - 0.6 * roughness) * (0.13 + 0.42 * glancing);
+        outgoingLight += tint * scatter + diffuse * (0.05 + 0.08 * wrap);
+        vec3 highlight = mix(vec3(0.67,0.87,1.0),tint,0.25);
+        outgoingLight += highlight * glancing * glancing * (0.10 + 0.60 * wrap);
       #endif
       #include <opaque_fragment>
     `,
@@ -54,8 +56,8 @@ function finish(material, tool, color) {
   material.roughness = roughness
   material.metalness = metalness
   material.sheen = sheen
-  material.clearcoat = coating
-  material.clearcoatRoughness = roughness * 0.78
+  material.clearcoat = coating + (1 - coating) * (1 - roughness)
+  material.clearcoatRoughness = roughness * 0.36
   return material
 }
 

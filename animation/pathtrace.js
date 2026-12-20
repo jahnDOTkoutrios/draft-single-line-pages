@@ -1,9 +1,9 @@
 // Export-only dependency bundle: three-gpu-pathtracer 0.0.24, three-mesh-bvh
 // 0.9.8 and Three.js r185. Keep the interactive canvas free while accumulating.
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
-import { Scene, Color, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
+import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
-import { balanceLights, tileWindow, createResolve, exportGeometry } from './trace-resolve.js?v=1'
+import { balanceLights, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=2'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -20,6 +20,27 @@ function copyPixels(gl, output, x, y, width, height, left, bottom) {
     tile.data.set(rgba.subarray(start, start + stride), line * stride)
   }
   output.putImageData(tile, x, y)
+}
+
+// Let the ray length through the print supply the tint. The live
+// vertex colours already approximate absorption, so don't apply both.
+export function tracedSilicone(source) {
+  const tint = source.color.clone()
+  tint.setRGB(Math.sqrt(tint.r), Math.sqrt(tint.g), Math.sqrt(tint.b))
+  const white = new Color(0xffffff)
+  const clarity = Math.max(tint.r, tint.g, tint.b)
+  return new MeshPhysicalMaterial({
+    side: DoubleSide,
+    color: tint.clone().lerp(white, 0.32 * clarity),
+    attenuationColor: tint.lerp(white, 0.06),
+    attenuationDistance: 0.19,
+    thickness: 0.1,
+    transmission: 0.96 - source.roughness ** 2 * 0.56,
+    ior: 1.43,
+    emissive: source.emissive.clone().multiplyScalar(0.52),
+    roughness: Math.max(0.095, source.roughness * 0.26),
+    metalness: source.metalness,
+  })
 }
 
 export function traceSession() {
@@ -48,7 +69,10 @@ export function traceSession() {
     throw error
   }
   const filter = createResolve()
-  const origin = balanceLights(tracer._pathTracer.material)
+  const shader = tracer._pathTracer.material
+  const origin = balanceLights(shader)
+  const standardShader = shader.fragmentShader
+  const gelShader = transmissionShader(standardShader)
   tracer.stableNoise = true
   tracer.bounces = 3
   tracer.filterGlossyFactor = 0.35
@@ -94,22 +118,9 @@ export function traceSession() {
       finish.map.needsUpdate = true
       return finish
     }
-    // The live sheen shader is raster-only. A dielectric skin catches the
-    // studio panels, with a little pigment fill in the recessed surfaces.
     if (part.name === 'GelPrint') {
-      const key = [source.color.getHex(), source.roughness, source.metalness, source.side].join('/')
-      if (!opticalMaterials.has(key))
-        opticalMaterials.set(
-          key,
-          new MeshStandardMaterial({
-            color: source.color,
-            side: source.side,
-            vertexColors: true,
-            emissive: source.emissive.clone().multiplyScalar(1.38),
-            roughness: Math.max(0.19, source.roughness * 0.62),
-            metalness: source.metalness,
-          }),
-        )
+      const key = [source.color.getHex(), source.roughness, source.metalness].join('/')
+      if (!opticalMaterials.has(key)) opticalMaterials.set(key, tracedSilicone(source))
       return opticalMaterials.get(key)
     }
     if (part.name === 'BathTray') {
@@ -148,6 +159,11 @@ export function traceSession() {
       releaseCrops()
       scene.clear()
       const bath = source.userData.machine === 'gel'
+      const fragment = bath ? gelShader : standardShader
+      if (shader.fragmentShader !== fragment) {
+        shader.fragmentShader = fragment
+        shader.needsUpdate = true
+      }
       if (!surfaceOnly) scene.add(ground)
       scene.environment = source.environment
       scene.environmentIntensity = source.environmentIntensity
@@ -169,7 +185,7 @@ export function traceSession() {
       }
       if (bath) {
         // A strip box reflects along the curved lip of the extrusions.
-        const strip = new RectAreaLight(0xfffaf3, 8, 7.5, 1.05)
+        const strip = new RectAreaLight(0xfffaf3, 12, 7.5, 0.7)
         strip.position.set(1.6, 8, 4)
         strip.lookAt(0, 0, 0)
         scene.add(strip)

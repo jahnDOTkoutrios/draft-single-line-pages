@@ -2,7 +2,7 @@ import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { drill } from './drill.js?v=2'
 import { printer } from './printer.js?v=4'
-import { gel } from './gel.js?v=15'
+import { gel } from './gel.js?v=16'
 import { cyclesLighting } from './cycles.js?v=4'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
@@ -1103,7 +1103,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     camera.updateProjectionMatrix()
   }
   async function beginTrace() {
-    const { traceSession } = await import('./pathtrace.js?v=9')
+    const { traceSession } = await import('./pathtrace.js?v=10')
     return traceSession()
   }
   function traceFrame(session, width, height, signal) {

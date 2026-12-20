@@ -1,5 +1,21 @@
 import { MeshBasicMaterial, HalfFloatType, Vector2, Float32BufferAttribute } from './vendor.js?v=6'
 
+// Corrections for three-gpu-pathtracer 0.0.24. At the exit face eta > 1,
+// so pow(negative, 2.) is undefined in GLSL. diffuseEval already accounts
+// for the non-transmitted fraction, so applying it again darkens the print.
+export function transmissionShader(shader) {
+  return shader
+    .replace('pow( ( 1.0 - eta ) / ( 1.0 + eta ), 2.0 )', 'pow( abs( 1.0 - eta ) / ( 1.0 + eta ), 2.0 )')
+    .replace('color *= 1.0 - surf.transmission;', '')
+    // Sample more paths through the bath instead of reflecting at each wall.
+    .replace('max( 0.25, fEstimate )', 'max( 0.075, fEstimate )')
+    // Bound rare indirect caustics before accumulation, preserving hue.
+    .replace('gl_FragColor.a *= opacity;', `
+      vec3 radiance = gl_FragColor.rgb;
+      gl_FragColor.rgb *= 8. / max(8., max(radiance.r, max(radiance.g, radiance.b)));
+      gl_FragColor.a *= opacity;`)
+}
+
 // The studio panels and the environment have very different radiance.
 // Give each an equal turn in every cycle, with a different starting light at
 // each pixel. This preserves the tracer's uniform emitter PDF and MIS weights.
@@ -166,7 +182,8 @@ export function createResolve() {
         if (!mesh.isMesh) continue
         const src = mesh.material
         originals.push([mesh, src])
-        if (src.transmission) {
+        // See through the tank, but keep the pigment silhouette in the guide.
+        if (src.transmission === 1) {
           mesh.visible = false
           continue
         }

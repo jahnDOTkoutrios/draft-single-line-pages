@@ -1,8 +1,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BufferGeometry, Float32BufferAttribute } from '../animation/vendor.js'
-import { balanceLights, exportGeometry, tileWindow } from '../animation/trace-resolve.js'
+import { BufferGeometry, Color, Float32BufferAttribute } from '../animation/vendor.js'
+import { tracedSilicone } from '../animation/pathtrace.js'
+import { balanceLights, exportGeometry, tileWindow, transmissionShader } from '../animation/trace-resolve.js'
+
+test('the pinned tracer handles exit rays and applies the diffuse fraction once', () => {
+  const bundle = readFileSync(new URL('../animation/pathtracer-deps.js', import.meta.url), 'utf8')
+  const shader = transmissionShader(bundle.slice(bundle.indexOf('float iorRatioToF0')))
+  assert.ok(shader.includes('pow( abs( 1.0 - eta ) / ( 1.0 + eta ), 2.0 )'))
+  assert.ok(shader.includes('transFactor = ( 1.0 - surf.transmission )'))
+  assert.ok(!shader.includes('color *= 1.0 - surf.transmission;'))
+  assert.ok(shader.includes('max( 0.075, fEstimate )'))
+  assert.ok(shader.includes('vec3 radiance = gl_FragColor.rgb;'))
+})
+
+test('silicone transmits colour through its volume without tinting the live material', () => {
+  for (const hex of [0xff8000, 0x005fff, 0x171920]) {
+    const color = new Color(hex)
+    const source = { color, metalness: 0, emissive: color.clone().multiplyScalar(0.065) }
+    const [polished, satin, matte] = [0.24, 0.54, 0.86].map(roughness =>
+      tracedSilicone({ ...source, roughness }))
+    assert.ok(1 > polished.transmission && polished.transmission > satin.transmission)
+    assert.ok(satin.transmission > matte.transmission && matte.transmission > 0)
+    assert.ok(satin.thickness > 0 && Number.isFinite(satin.attenuationDistance))
+    assert.ok(satin.attenuationColor.toArray().every(channel => channel > 0 && channel <= 1))
+    assert.equal(satin.vertexColors, false)
+    assert.equal(color.getHex(), hex)
+    assert.equal(source.emissive.getHex(), color.clone().multiplyScalar(0.065).getHex())
+  }
+})
 
 test('the bundled tracer supports balanced studio lighting and full-image sampling', () => {
   const shader = readFileSync(new URL('../animation/pathtracer-deps.js', import.meta.url), 'utf8')
