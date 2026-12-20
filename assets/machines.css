@@ -408,6 +408,7 @@ main.editing #lighting,
 
 #exportPreview {
   --preview-vh: 1dvh;
+  --footer-height: 44px;
   width: min(94vw, 1000px, max(470px, 102 * var(--preview-vh)));
   max-width: 96vw;
   max-height: calc(94 * var(--preview-vh));
@@ -415,14 +416,23 @@ main.editing #lighting,
   border: 0;
   border-radius: 22px;
   color: var(--ink);
+  outline: none;
   box-shadow: 0 12px 60px #0002;
 }
 /* The homepage extends the canvas beyond the visible area on iOS. */
 @container plotter (min-width: 1px) {
   #exportPreview { --preview-vh: 1cqh; }
 }
-#exportPreview::backdrop { background: #14141466; }
+#exportPreview::backdrop { background: #14141455; }
+#exportHeader { outline: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #exportPreview[open] { animation: export-open .28s var(--wake); }
+  @keyframes export-open {
+    from { opacity: 0; transform: translateY(8px) scale(.98); }
+  }
+}
 .exportRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#exportSurface { display: flex; align-items: center; gap: 10px; padding-left: 6px; }
 #exportCameras { display: flex; background: #eee; padding: 3px; border-radius: 30px; }
 #exportCameras button {
   padding: 0 clamp(9px, 1.45vw, 19px);
@@ -434,7 +444,7 @@ main.editing #lighting,
   background: white;
   box-shadow: 0 1px 5px #0002;
 }
-#exportCameras button:focus-visible { outline: 2px solid #0074da; outline-offset: -2px; }
+#exportCameras button:focus-visible { outline-offset: -2px; }
 #closeExport { background: #eee; width: 44px; height: 44px; margin-left: auto; flex: none; }
 #exportFrame {
   margin: 12px 0;
@@ -443,25 +453,121 @@ main.editing #lighting,
   background: #e9e9e9;
 }
 #exportFrame[role=button] { cursor: pointer; touch-action: manipulation; }
-#exportFrame:focus-visible { outline: 2px solid #0074da; outline-offset: 2px; }
 #exportPreview #exportFrame :is(canvas, img) {
   display: block;
   width: 100%;
-  max-height: max(100px, 94 * var(--preview-vh) - 156px);
+  max-height: max(70px, 94 * var(--preview-vh) - 110px - var(--footer-height));
   object-fit: contain;
   -webkit-touch-callout: default;
 }
-#exportSize { font-size: clamp(12px, 3vw, 14px); margin-left: 4px; color: #595959; }
-#renderPNG, #downloadPNG {
+#exportFooter { display: grid; align-items: center; container-type: inline-size; }
+#exportSettings, #exportProgress { grid-area: 1 / 1; min-width: 0; }
+#exportSettings {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: clamp(10px, 1.6vw, 18px);
+}
+#exportSettings[inert] { visibility: hidden; }
+#exportSize, #renderPercent { font-size: 13px; white-space: nowrap; color: #616161; }
+.traceChoice {
   display: inline-flex;
   align-items: center;
+  justify-self: start;
+  min-height: 44px;
+  gap: 9px;
+  padding-inline: 5px;
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.traceChoice input {
+  appearance: none;
+  width: 21px;
+  height: 21px;
+  margin: 0;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.6px #888;
+  transition: background-color .15s, box-shadow .15s, transform .2s var(--bounce);
+}
+.traceChoice input:checked {
+  background: var(--ink);
+  box-shadow: none;
+}
+.traceChoice input:checked::before {
+  content: '';
+  width: 5px;
+  height: 10px;
+  border: solid var(--sky);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.traceChoice:active input:enabled { transform: scale(.88); }
+.traceChoice:has(:disabled) { color: #717171; cursor: default; }
+.traceChoice input:disabled { opacity: .5; cursor: default; }
+#traceUnavailable { display: block; font-size: 12px; }
+#renderPNG, #downloadPNG, #cancelPNG {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   padding: 0 18px;
   border-radius: 24px;
+  white-space: nowrap;
   color: white;
   background: var(--ink);
   text-decoration: none;
   font-size: clamp(14px, 3.2vw, 16px);
+}
+#renderPNG svg, #downloadPNG svg { color: var(--sky); width: 18px; height: 18px; stroke-width: 2; }
+#cancelPNG { background: #eee; color: var(--ink); }
+#exportProgress { gap: clamp(14px, 2.4vw, 26px); padding-left: 5px; }
+#exportProgress > div { flex: 1; }
+#renderStatus { font-size: 14px; outline: none; }
+#exportProgress progress {
+  display: block;
+  appearance: none;
+  margin-top: 8px;
+  border: 0;
+  border-radius: 6px;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  background: #e9e9e9;
+}
+#exportProgress progress::-webkit-progress-bar { background: transparent; }
+#exportProgress progress::-webkit-progress-value { background: var(--ink); border-radius: 6px; }
+#exportProgress progress::-moz-progress-bar { background: var(--ink); border-radius: 6px; }
+#exportProgress progress:indeterminate {
+  background: linear-gradient(90deg, #eee 30%, #888 50%, #eee 70%) 0 0 / 300% 100%;
+  animation: export-busy 1.2s ease-in-out infinite;
+}
+@keyframes export-busy { from { background-position: 100% 0; } to { background-position: 0 0; } }
+#exportSaveHint, #exportError { margin: 10px 5px 2px; font-size: 14px; }
+#exportError { color: #a33021; }
+@media (hover: hover) {
+  .traceChoice:hover input:enabled:not(:checked) { box-shadow: inset 0 0 0 1.8px var(--ink); }
+  #renderPNG:hover, #downloadPNG:hover { color: var(--sky); }
+  #cancelPNG:hover, #closeExport:hover { background: #e1e1e1; }
+}
+@container (max-width: 500px) {
+  #exportSettings { gap: 8px; }
+  #renderPNG, #downloadPNG { font-size: 14px; padding-inline: 14px; }
+  .traceChoice { font-size: 14px; gap: 7px; }
+}
+@media (max-width: 550px) {
+  #exportPreview { --footer-height: 94px; }
+  #exportSettings { grid-template-columns: 1fr auto; gap: 6px; }
+  #exportSize { margin-right: 5px; }
+  #renderPNG, #downloadPNG { grid-column: 1 / -1; }
+  #exportFrame { margin-bottom: 4px; }
+}
+@media (forced-colors: active) {
+  .traceChoice input { appearance: auto; }
+  .traceChoice input:checked::before { content: none; }
 }
 @media (max-width: 374px) {
   #exportCameras button { padding: 0 7px; font-size: 12px; }
@@ -499,13 +605,6 @@ main:not(.compact) #pens { left: 50%; translate: -50% 0; }
   #palette button::before { max-width: 76%; height: auto; aspect-ratio: 1; }
   #palette button::after { max-width: calc(100% - 4px); height: auto; aspect-ratio: 1; }
 }
-#exportSaveHint { margin: 8px 0 0; }
-
-#exportProgress { border: 0; border-radius: 14px; padding: 18px; max-width: 90vw; }
-#exportProgress::backdrop { background: #0006; }
-#exportProgress label { display: grid; gap: 10px; }
-#exportProgress button { margin-top: 12px; }
-
 /* Only the touch targets and brief readouts are in the document. */
 #stage .hardware {
   position: absolute;

@@ -11,9 +11,11 @@
     <title>Draft Single Line</title>
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
-    <script type="module" crossorigin src="./assets/plotter.js?v=37"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=38"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css?v=2">
-    <link rel="stylesheet" href="./assets/machines.css?v=24" />
+    <link rel="stylesheet" href="./assets/machines.css?v=25" />
+    <link rel="stylesheet" href="./assets/focus.css?v=1" />
+    <script type="module" src="./assets/focus.js?v=1"></script>
   </head>
   <body>
     <main>
@@ -153,12 +155,12 @@
       <div class="sr" role="status" id="status"></div>
       <noscript>Enable JavaScript to run the machines.</noscript>
     </main>
-    <dialog id="exportProgress" aria-label="Rendering PNG">
-      <label><span>Rendering PNG</span> <progress max="1"></progress></label>
-      <button type="button">Cancel</button>
-    </dialog>
     <dialog id="exportPreview" aria-label="Export PNG">
-      <div class="exportRow">
+      <div id="exportHeader" class="exportRow" tabindex="-1" autofocus>
+        <span id="exportSurface" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M6 9h12M6 12h8"/></svg>
+          Surface only
+        </span>
         <div id="exportCameras" role="group" aria-label="Camera angle">
           <button type="button" data-view="angled">3D</button>
           <button type="button" data-view="top">Flat</button>
@@ -173,11 +175,34 @@
         <canvas hidden></canvas>
         <img alt="" hidden>
       </div>
-      <div class="exportRow">
-        <span id="exportSize"></span>
-        <button id="renderPNG" type="button" hidden>Render PNG</button>
-        <a id="downloadPNG" download hidden>Download PNG</a>
+      <div id="exportFooter">
+        <div id="exportSettings">
+          <label class="traceChoice">
+            <input id="rayTrace" type="checkbox" />
+            <span>Ray tracing<small id="traceUnavailable" hidden>Unavailable</small></span>
+          </label>
+          <span id="exportSize"></span>
+          <button id="renderPNG" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+            Render PNG
+          </button>
+          <a id="downloadPNG" download hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+            Download PNG
+          </a>
+        </div>
+        <div id="exportProgress" class="exportRow" hidden>
+          <div>
+            <div class="exportRow">
+              <span id="renderStatus" role="status" tabindex="-1"></span>
+              <span id="renderPercent" aria-hidden="true"></span>
+            </div>
+            <progress max="1" aria-labelledby="renderStatus"></progress>
+          </div>
+          <button id="cancelPNG" type="button">Cancel</button>
+        </div>
       </div>
+      <p id="exportError" role="alert" hidden></p>
       <p id="exportSaveHint" hidden>Right-click or hold the image to save.</p>
     </dialog>
   </body>

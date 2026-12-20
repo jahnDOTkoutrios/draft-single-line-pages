@@ -7,8 +7,10 @@
     <title>Draft Single Line · Animation Studio</title>
     <meta name="description" content="Animate a pen plotter, CNC mill, 3D printer or embroidery machine and export your sequence as a video." />
     <link rel="icon" href="../mark.svg" />
-    <link rel="stylesheet" href="style.css?v=7" />
-    <script type="module" src="app.js?v=25"></script>
+    <link rel="stylesheet" href="style.css?v=8" />
+    <link rel="stylesheet" href="../assets/focus.css?v=1" />
+    <script type="module" src="../assets/focus.js?v=1"></script>
+    <script type="module" src="app.js?v=26"></script>
   </head>
   <body>
     <header>
@@ -1544,6 +1546,10 @@ Simple lettering</button>
               <option value="studio">Studio</option>
             </select>
           </div>
+          <label class="check" id="videoRayOption" hidden>
+            <input type="checkbox" id="videoRayTrace" />Ray tracing
+            <span id="videoRayUnavailable" hidden>Unavailable</span>
+          </label>
           <label for="range">Range</label>
           <div class="select">
             <select id="range">
@@ -1571,7 +1577,7 @@ Simple lettering</button>
           </div>
         </div>
         <p id="exportInfo"></p>
-        <progress id="progress" max="1" hidden></progress>
+        <progress id="progress" max="1" aria-label="Video export progress" hidden></progress>
         <p id="exportMessage" aria-live="polite"></p>
         <button id="exportStart" class="primary wide">Export video</button>
         <button id="cancel" class="wide" hidden>Cancel export</button>

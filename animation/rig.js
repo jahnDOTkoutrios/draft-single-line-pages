@@ -1058,9 +1058,9 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
 
   // A small raster preview and the full PNG share a frozen scene and lens.
   // Never run the path tracer just to switch between camera choices.
-  async function renderStill(frame, { previewCanvas, sheetImage, signal, progress }) {
+  async function renderStill(frame, { previewCanvas, sheetImage, signal, progress, rayTrace = false }) {
     const { lens, width, height, shot, tip, pose, surfaceOnly } = frame
-    const trace = !previewCanvas && supportsStudio
+    const trace = rayTrace && !previewCanvas && supportsStudio
     const hidden = []
     const sheet = model.getObjectByName('A4_2')
     const oldMap = sheet.material.map

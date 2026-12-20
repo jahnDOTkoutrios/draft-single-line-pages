@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=28'
+import { makeRig, cameras } from './rig.js?v=29'
 import {
   detailRenderer,
   penAt,
@@ -2346,6 +2346,9 @@ function dimensions(short) {
 }
 function exportsUI() {
   const dialog = el('exportDialog')
+  const quality = el('exportQuality')
+  const rayTrace = el('videoRayTrace')
+  const traceVideo = () => quality.value === 'ultra' && rayTrace.checked && rig.supportsStudio
   const fps = el('fps'),
     res = el('resolution')
   const message = el('exportMessage'),
@@ -2364,6 +2367,7 @@ function exportsUI() {
     cacheRequest = 0
   function settings() {
     preview.pause()
+    rayTrace.checked = false
     resultPanel.hidden = true
     el('lastVideo').hidden = !last
     start.hidden = el('settings').hidden = false
@@ -2441,8 +2445,12 @@ function exportsUI() {
     el('retrySmall').textContent =
       'Try ' + Math.min(+res.value, 720) + 'p · ' + Math.min(+fps.value, 30) + ' fps'
     const [width, height] = dimensions(+res.value)
-    const studio = el('exportQuality').value === 'studio'
-    const traced = el('exportQuality').value === 'ultra' && rig.supportsStudio
+    const studio = quality.value === 'studio'
+    el('videoRayOption').hidden = quality.value !== 'ultra'
+    rayTrace.disabled = !rig.supportsStudio
+    el('videoRayUnavailable').hidden = !rayTrace.disabled
+    if (quality.value !== 'ultra' || rayTrace.disabled) rayTrace.checked = false
+    const traced = traceVideo()
     if (studio && !rig.supportsStudio) {
       info.textContent =
         'Studio needs WebGL 2 with floating-point colour buffers. Choose Ultra on this device.'
@@ -2462,14 +2470,18 @@ function exportsUI() {
         ? info.textContent +
           ' · Soft shadows and contact shading. Studio renders frame by frame and takes longer.'
         : 'Studio needs a frame encoder. Try a smaller size or choose Ultra.'
-    if (traced && format) info.textContent += ' · Path traced, 8 samples per frame'
+    if (traced)
+      info.textContent = format
+        ? info.textContent + ' · Ray tracing at 8 samples per pixel takes longer.'
+        : 'Ray tracing needs a frame encoder. Turn it off or try a smaller resolution.'
     start.disabled = !format
     start.textContent = 'Export ' + (format || 'video')
     if (!format && !studio && (+res.value > 720 || +fps.value > 30)) el('retrySmall').hidden = false
   }
   range.onchange =
     res.onchange =
-    el('exportQuality').onchange =
+    quality.onchange =
+    rayTrace.onchange =
       () => {
         rememberView()
         message.textContent = ''
@@ -2499,7 +2511,7 @@ function exportsUI() {
   el('retrySmall').onclick = async () => {
     res.value = String(Math.min(+res.value, 720))
     fps.value = String(Math.min(+fps.value, 30))
-    el('exportQuality').value = 'draft'
+    quality.value = 'draft'
     el('fpsLabel').textContent = fps.value + ' fps'
     rememberView()
     message.textContent = ''
@@ -2520,12 +2532,12 @@ function exportsUI() {
         true
     el('progress').hidden = el('cancel').hidden = false
     el('progress').value = 0
-    let label = 'Rendering',
+    const studio = quality.value === 'studio'
+    const traced = traceVideo()
+    let label = traced ? 'Ray tracing' : 'Rendering',
       prev = -1
     message.textContent = 'Preparing video…'
     let secondary, tracing
-    const studio = el('exportQuality').value === 'studio'
-    const traced = el('exportQuality').value === 'ultra' && rig.supportsStudio
     try {
       rendered = null
       if (studio) {
@@ -2534,7 +2546,7 @@ function exportsUI() {
         running.signal.throwIfAborted()
         currentBed = null
       }
-      configureRender(studio ? 'ultra' : el('exportQuality').value)
+      configureRender(studio ? 'ultra' : quality.value)
       if (traced) tracing = await rig.beginTrace()
       const { offset, duration } = bounds()
       const upper = range.value === 'shot' ? clipEnd(clip()) : timeline.duration
@@ -2618,7 +2630,7 @@ function exportsUI() {
       el('retrySmall').hidden =
         studio ||
         cancelled ||
-        (+res.value <= 720 && +fps.value <= 30 && el('exportQuality').value === 'draft')
+        (+res.value <= 720 && +fps.value <= 30 && quality.value === 'draft')
     } finally {
       await tracing?.dispose()
       if (secondary) secondary.width = secondary.height = 1

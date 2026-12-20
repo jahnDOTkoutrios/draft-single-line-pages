@@ -1,0 +1,12 @@
+/* A deliberate keyboard stop stays distinct from a selected option. */
+:root :is(button, a, [role=button], input[type=checkbox], canvas):focus-visible {
+  outline: 2px solid #19799e;
+}
+:root.quiet-focus :is(button, a, [role=button], input[type=checkbox], canvas):focus {
+  outline: none !important;
+}
+@media (forced-colors: active) {
+  :root :is(button, a, [role=button], input[type=checkbox], canvas):focus-visible {
+    outline-color: Highlight;
+  }
+}

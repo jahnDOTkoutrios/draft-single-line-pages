@@ -4,33 +4,42 @@ import { paperRenderer } from '../animation/sequence.js?v=15'
 const el = id => document.getElementById(id)
 const filenames = { angled: '3d', top: 'overhead', follow: 'follow', attached: 'mounted' }
 
-// Keep the live job frozen until the dialog closes. Only the chosen frame
-// goes through the full-resolution render and the existing download flow.
+// Both shortcuts start with a lightweight preview of one frozen frame.
+// Only Render PNG can start a high-resolution render or load the ray tracer.
 export async function exportDrawing(rig, { shot, point }, cameras) {
   const dialog = el('exportPreview')
   const busy = el('exportProgress')
   const bar = busy.querySelector('progress')
-  const message = busy.querySelector('span')
-  const cancel = busy.querySelector('button')
+  const message = el('renderStatus')
+  const percent = el('renderPercent')
+  const cancel = el('cancelPNG')
+  const errorText = el('exportError')
   const picker = el('exportCameras')
   const screen = el('exportFrame')
   const previewCanvas = screen.querySelector('canvas')
   const image = screen.querySelector('img')
+  const trace = el('rayTrace')
   const render = el('renderPNG')
   const link = el('downloadPNG')
   const hint = el('exportSaveHint')
   const surfaceOnly = !cameras
+  const flatSheet = surfaceOnly && ['plotter', 'sewing'].includes(shot.machine)
   const restricted = window.self !== window.top && window.origin === 'null' &&
     !document.querySelector('meta[name="plotter-downloads"]')
   const session = new AbortController()
   const listen = (element, type, fn) => element.addEventListener(type, fn, { signal: session.signal })
-  let mode = cameras?.mode, frame, url, sheetImage
+  let mode, frame, url, sheetImage, job
   let endSession
   const closed = new Promise(resolve => { endSession = resolve })
+
+  function stop() {
+    job?.abort()
+    cancel.disabled = true
+    message.textContent = 'Cancelling…'
+  }
   function close(event) {
-    // Release the export lock immediately, even if the native close event
-    // arrives after the next keyboard shortcut.
     event.preventDefault()
+    if (job) return stop()
     dialog.close()
     endSession()
   }
@@ -41,37 +50,50 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
     url = null
   }
   function choose(id) {
-    if (id === mode && frame) return
+    if (job || (id === mode && frame)) return
     mode = id
-    release()
-    image.hidden = link.hidden = hint.hidden = true
-    render.hidden = previewCanvas.hidden = false
     for (const button of picker.children)
       button.setAttribute('aria-pressed', String(button.dataset.view === mode))
-    frame = rig.stillFrame(shot, cameras.poses[mode])
-    sizeLabel()
+    frame = rig.stillFrame(shot, surfaceOnly ? null : cameras.poses[mode])
+    el('exportSize').textContent = frame.width + ' × ' + frame.height
     showPreview()
   }
-  function sizeLabel() {
-    el('exportSize').textContent = frame.width + ' × ' + frame.height
-  }
   function showPreview() {
+    release()
+    image.hidden = link.hidden = hint.hidden = errorText.hidden = true
+    render.hidden = previewCanvas.hidden = false
+    if (flatSheet && !trace.checked) {
+      paperRenderer(previewCanvas, 1280)(shot.timeline, shot.index, point)
+      return
+    }
     rig.renderStill(frame, { previewCanvas }).catch(error => {
       console.error(error)
-      el('exportSize').textContent = 'Preview unavailable'
+      errorText.hidden = false
+      errorText.textContent = 'Preview unavailable.'
     })
   }
+  function progress(value) {
+    bar.value = value
+    const text = Math.floor(value * 100) + '%'
+    if (percent.textContent !== text) percent.textContent = text
+  }
+  function setBusy(active) {
+    busy.hidden = !active
+    el('exportHeader').inert = screen.inert = el('exportSettings').inert = active
+    if (active) message.focus({ preventScroll: true })
+  }
   async function finish() {
-    if (busy.open) return
-    const controller = new AbortController()
-    const { signal } = controller
-    cancel.onclick = () => controller.abort()
-    busy.oncancel = event => { event.preventDefault(); controller.abort() }
-    bar.hidden = false
-    bar.value = 0
-    message.textContent = rig.supportsStudio ? 'Path tracing PNG' : 'Rendering PNG'
-    cancel.textContent = 'Cancel'
-    busy.showModal()
+    if (job) return
+    job = new AbortController()
+    const { signal } = job
+    const rayTrace = trace.checked && rig.supportsStudio
+    errorText.hidden = true
+    message.textContent = rayTrace ? 'Ray tracing' : 'Rendering PNG'
+    cancel.disabled = false
+    percent.hidden = !rayTrace
+    if (rayTrace) progress(0)
+    else bar.removeAttribute('value')
+    setBusy(true)
     try {
       await rig.readyLighting()
       signal.throwIfAborted()
@@ -79,9 +101,9 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
         sheetImage = document.createElement('canvas')
         paperRenderer(sheetImage, 4096)(shot.timeline, shot.index, point)
       }
-      const blob = !rig.supportsStudio && surfaceOnly && ['plotter', 'sewing'].includes(shot.machine)
+      const blob = flatSheet && !rayTrace
         ? await new Promise(resolve => sheetImage.toBlob(resolve, 'image/png'))
-        : await rig.renderStill(frame, { sheetImage, signal, progress: value => { bar.value = value } })
+        : await rig.renderStill(frame, { rayTrace, sheetImage, signal, progress })
       signal.throwIfAborted()
       if (!blob) throw new Error('Empty image')
       url = URL.createObjectURL(blob)
@@ -93,42 +115,42 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
       render.hidden = previewCanvas.hidden = true
       link.hidden = restricted
       hint.hidden = !restricted
-      busy.close()
-      if (!dialog.open) dialog.showModal()
-      if (!restricted) link.focus({ preventScroll: true })
-      else el('closeExport').focus({ preventScroll: true })
     } catch (error) {
       release()
       if (!signal.aborted) {
         console.error(error)
-        bar.hidden = true
-        message.textContent = 'Could not export the drawing. ' + error.message
-        busy.oncancel = null
-        cancel.onclick = () => busy.close()
-        cancel.textContent = 'Close'
-        await new Promise(resolve => busy.addEventListener('close', resolve, { once: true }))
+        errorText.hidden = false
+        errorText.textContent = rayTrace
+          ? 'Ray tracing failed. Turn it off to export a standard PNG.'
+          : 'Could not render the PNG. Please try again.'
       }
     } finally {
-      if (busy.open) busy.close()
-      busy.oncancel = cancel.onclick = null
+      job = null
+      setBusy(false)
+      const target = !url ? render : restricted ? el('closeExport') : link
+      target.focus({ preventScroll: true })
     }
   }
 
   try {
+    trace.checked = false
+    trace.disabled = !rig.supportsStudio
+    el('traceUnavailable').hidden = !trace.disabled
     picker.hidden = surfaceOnly
+    el('exportSurface').hidden = !surfaceOnly
     listen(el('closeExport'), 'click', close)
     listen(dialog, 'cancel', close)
-    if (surfaceOnly) {
-      frame = rig.stillFrame(shot, null)
-      sizeLabel()
-      await finish()
-    } else {
+    listen(cancel, 'click', stop)
+    listen(render, 'click', finish)
+    listen(trace, 'change', showPreview)
+    if (!surfaceOnly) {
       screen.setAttribute('role', 'button')
       screen.setAttribute('aria-label', 'Next camera angle')
       screen.tabIndex = 0
       for (const button of picker.children) listen(button, 'click', () => choose(button.dataset.view))
       listen(screen, 'click', () => choose(nextView(mode)))
       listen(dialog, 'keydown', event => {
+        if (job || event.target === trace) return
         const cycle = event.target === screen && ['Enter', ' '].includes(event.key)
         if (!cycle && !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
         event.preventDefault()
@@ -136,18 +158,14 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
         if (picker.contains(event.target) || event.target === link)
           picker.querySelector('[aria-pressed=true]').focus()
       })
-      listen(render, 'click', finish)
-      choose(mode)
-      dialog.showModal()
-      picker.querySelector('[aria-pressed=true]').focus({ preventScroll: true })
-      if (!frame.lit) rig.readyLighting().then(count => {
-        if (count && !session.signal.aborted && dialog.open && !busy.open && !url) showPreview()
-      })
     }
-    if (dialog.open) {
-      listen(dialog, 'close', () => { if (!dialog.open) endSession() })
-      await closed
-    }
+    choose(cameras?.mode)
+    dialog.showModal()
+    if (!frame.lit) rig.readyLighting().then(count => {
+      if (count && !session.signal.aborted && dialog.open && !job && !url) showPreview()
+    })
+    listen(dialog, 'close', () => { if (!dialog.open) endSession() })
+    await closed
   } finally {
     session.abort()
     release()
