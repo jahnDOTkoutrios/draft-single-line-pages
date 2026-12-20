@@ -42,8 +42,8 @@ function simplify(points, tolerance) {
 function trimJoin(a, b, dx, dz, sign) {
   const cross = sign * (a.x * b.z - a.z * b.x)
   if (cross <= 0) return
-  const u = Math.min(1, 0.96 * (b.z * dx - b.x * dz) / cross)
-  const v = Math.min(1, 0.96 * (a.z * dx - a.x * dz) / cross)
+  const u = Math.max(0, Math.min(1, 0.96 * (b.z * dx - b.x * dz) / cross))
+  const v = Math.max(0, Math.min(1, 0.96 * (a.z * dx - a.x * dz) / cross))
   a.x *= u
   a.z *= u
   b.x *= v
@@ -53,9 +53,11 @@ function trimJoin(a, b, dx, dz, sign) {
 function stroke(clip, points, pen) {
   const { tool } = pen
   const radius = pens[tool].width * 0.5 * Math.min(1, (clip.scale || 1) / (tool === 'Jumbo' ? 0.0008 : 0.00037))
-  const line = simplify(points, Math.min(0.00012, radius * 0.008))
+  // Scale simplification with the tip. Sub-pixel kinks from sampling a
+  // corner can otherwise leave a segment much shorter than the nib.
+  const line = simplify(points, radius * 0.008)
   const sections = []
-  function add(p, left, right = left) {
+  function add(p, left, right = { ...left }) {
     const last = sections.at(-1)
     if (last && last.time < p.time) {
       trimJoin(last.left, left, p.x - last.x, p.z - last.z, 1)
@@ -76,7 +78,7 @@ function stroke(clip, points, pen) {
       // Bisect the corner. Limit the inner join on very short segments
       // and use a circular fan on the outside of a sharp turn.
       const cross = prev.x * z - prev.z * x, dot = prev.x * x + prev.z * z
-      const k = (prev.r + r) / (2 * Math.max(0.5, 1 + dot))
+      const k = (prev.r + r) / (2 * Math.max(0.25, 1 + dot))
       const inner = { x: (prev.x + x) * k, z: (prev.z + z) * k }
       if (dot > 0.94) add(a, inner)
       else {
@@ -89,6 +91,16 @@ function stroke(clip, points, pen) {
           else add(a, outer, inner)
         }
       }
+    }
+    // Keep a full-width section beyond the reach of either join. Only
+    // the inner edge near the bend may narrow, never the whole stroke.
+    if (len > 6 * radius) {
+      const margin = 3 * radius / len
+      const fullWidth = t => {
+        add({ x: a.x + dx * t, z: a.z + dz * t, time: mix(a.time, b.time, t) }, { x: x * r, z: z * r })
+      }
+      if (prev) fullWidth(margin)
+      if (i < line.length - 1) fullWidth(1 - margin)
     }
     prev = { x, z, r }
   }
@@ -133,24 +145,24 @@ function ribbon(mesh, run, from, to, side) {
   const [centre, mid, edge] = [1, 0.7, 0.18].map(coverage =>
     color.map(c => linear((0.08 + 0.84 * c) ** (pens[pen.tool].flow * coverage))))
   function cap(p, sign) {
-    const cx = p.x + x, cz = p.z + z
-    const center = mesh.vertex(cx, mesh.y, cz, centre)
+    const cx = p.x + x, cz = p.z + z, y = mesh.y + p.time * mesh.rise
+    const center = mesh.vertex(cx, y, cz, centre)
     for (let j = 0; j <= 10; j++) {
       const angle = Math.PI * j / 10, c = Math.cos(angle) * sign, s = Math.sin(angle) * sign
       const dx = p.left.x * c + p.left.z * s, dz = p.left.z * c - p.left.x * s
-      const i = mesh.vertex(cx + 0.75 * dx, mesh.y, cz + 0.75 * dz, mid)
-      mesh.vertex(cx + dx, mesh.y, cz + dz, edge)
+      const i = mesh.vertex(cx + 0.75 * dx, y, cz + 0.75 * dz, mid)
+      mesh.vertex(cx + dx, y, cz + dz, edge)
       if (j) mesh.indices.push(center, i - 2, i, i - 2, i - 1, i, i, i - 1, i + 1)
     }
   }
   let last
   function section(p) {
-    const cx = p.x + x, cz = p.z + z
-    const i = mesh.vertex(cx - p.right.x, mesh.y, cz - p.right.z, edge)
-    mesh.vertex(cx - 0.75 * p.right.x, mesh.y, cz - 0.75 * p.right.z, mid)
-    mesh.vertex(cx, mesh.y, cz, centre)
-    mesh.vertex(cx + 0.75 * p.left.x, mesh.y, cz + 0.75 * p.left.z, mid)
-    mesh.vertex(cx + p.left.x, mesh.y, cz + p.left.z, edge)
+    const cx = p.x + x, cz = p.z + z, y = mesh.y + p.time * mesh.rise
+    const i = mesh.vertex(cx - p.right.x, y, cz - p.right.z, edge)
+    mesh.vertex(cx - 0.75 * p.right.x, y, cz - 0.75 * p.right.z, mid)
+    mesh.vertex(cx, y, cz, centre)
+    mesh.vertex(cx + 0.75 * p.left.x, y, cz + 0.75 * p.left.z, mid)
+    mesh.vertex(cx + p.left.x, y, cz + p.left.z, edge)
     if (last?.time === p.time) {
       // Only the outside arc advances through a corner.
       if (last.left === p.left) mesh.indices.push(i - 5, i - 4, i, i, i - 4, i + 1, i - 4, i - 3, i + 1)
@@ -224,15 +236,26 @@ export function inkMeshes(timeline, clipIndex, previousTime, currentTime) {
     if (to <= from) continue
     const sewing = clip.machine === 'sewing'
     if (clip.machine !== 'plotter' && !sewing) continue
+    // Give each ink pass a few microns of relief. At a self-crossing
+    // coplanar transparent faces otherwise produce mottled triangles
+    // in Cycles. Use source time so adjacent frames meet exactly.
     mesh.y = up + (i - first) * 0.00001
     if (!paths.has(clip)) paths.set(clip, sewing ? clip.dabs ?? prepareMarks(clip, penAt) : strokes(clip))
     const marks = paths.get(clip)
     for (let j = after(marks, from); j < marks.length; j++) {
       const mark = marks[j]
       if ((mark.start ?? mark.time) > to) break
-      if (sewing) stitch(mesh, mark)
-      else if (mark.pen.tool === doublePen) {
+      if (sewing) {
+        stitch(mesh, mark)
+        continue
+      }
+      // Separate successive end caps even when a tool changes at the
+      // very same sample, and give the second tip its own surface.
+      mesh.y = up + (i - first) * 0.00008 + j / marks.length * 0.00003
+      mesh.rise = 0.00004 / clip.base
+      if (mark.pen.tool === doublePen) {
         ribbon(mesh, mark, from, to, -1)
+        mesh.y += 0.000005
         ribbon(mesh, mark, from, to, 1)
       } else ribbon(mesh, mark, from, to, 0)
     }

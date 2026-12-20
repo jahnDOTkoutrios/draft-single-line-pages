@@ -787,7 +787,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
   const mount = new THREE.PerspectiveCamera(42, 1, 0.005, 60)
   const [gltf, shadowMap] = await Promise.all([
-    new THREE.GLTFLoader().loadAsync(new URL('../plotter.glb?v=2', import.meta.url).href),
+    new THREE.GLTFLoader().loadAsync(new URL('../plotter.glb?v=3', import.meta.url).href),
     new THREE.TextureLoader().loadAsync(new URL('../shadow.png', import.meta.url).href),
   ])
   const setLighting = context ? lighting(scene, renderer) : null

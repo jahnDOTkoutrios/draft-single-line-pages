@@ -15,7 +15,7 @@ async function inspect(blob) {
   const get = i => {
     const {bufferView, componentType} = doc.accessors[i]
     const {byteOffset, byteLength} = doc.bufferViews[bufferView]
-    const Type = {5126: Float32Array, 5123: Uint16Array, 5125: Uint32Array}[componentType]
+    const Type = {5121: Uint8Array, 5126: Float32Array, 5123: Uint16Array, 5125: Uint32Array}[componentType]
     assert.equal(byteOffset % 4, 0)
     return [...new Type(buffer, start + byteOffset, byteLength / Type.BYTES_PER_ELEMENT)]
   }
@@ -103,4 +103,46 @@ test('deforming parts are captured at each change, shared parts reuse the mesh',
 test('cancelled scene export stops before sampling the timeline', async () => {
   const {settings} = scene()
   await assert.rejects(renderGLB({ ...settings, signal: AbortSignal.abort(), sample: assert.fail }), {name:'AbortError'})
+})
+
+test('CNC batches keep unchanged triangles across draw range and geometry changes', async () => {
+  const {model, part, camera, settings} = scene()
+  settings.timeline.clips[0].machine = 'drill'
+  part.name = 'MachinedPlate'
+  let frame = 0
+  const {doc, get} = await inspect(await renderGLB({ ...settings, sample() {
+    if (frame === 1) part.geometry.setDrawRange(0, 6)
+    if (frame === 2) {
+      part.geometry.attributes.position.setY(3, 5)
+      part.geometry.attributes.position.needsUpdate = true
+    }
+    if (frame === 3) part.visible = false
+    frame++
+    return {model, camera, index: 0, scene: 0}
+  }}))
+  const patches = doc.nodes.filter(n => n.mesh !== undefined)
+  assert.deepEqual(patches.map(n => n.extras.draftVisible).sort(), [[0,2],[1,1],[2,2]])
+  const last = patches.find(n => n.extras.draftVisible[0] === 2)
+  assert.deepEqual(get(doc.meshes[last.mesh].primitives[0].attributes.POSITION), [1,0,0, 1,.5,0, 0,1,0])
+})
+
+test('mirror colours use normalized bytes and a fresh sheet retires the moving tile', async () => {
+  const {model, part, camera, settings} = scene()
+  settings.timeline.clips = [0,1].map(layerStart => ({machine:'mirror', layerStart}))
+  part.name = 'Mirrors'
+  part.material.vertexColors = true
+  const color = new Float32BufferAttribute(new Float32Array(12), 3)
+  part.geometry.setAttribute('color', color)
+  part.geometry.setDrawRange(0, 6)
+  let frame = 0
+  const {doc, get} = await inspect(await renderGLB({ ...settings, sample() {
+    color.setXYZ(0, frame === 1 ? .5 : 0, 1, 0)
+    const index = frame++ < 2 ? 0 : 1
+    return {model, camera, index, scene: index}
+  }}))
+  const tiles = doc.nodes.filter(n => n.mesh !== undefined)
+  assert.deepEqual(tiles.map(n => n.extras.draftVisible), [[0,0],[1,1],[2,3]])
+  const id = doc.meshes[tiles[1].mesh].primitives[0].attributes.COLOR_0
+  assert.ok(doc.accessors[id].normalized)
+  assert.deepEqual(get(id).slice(0,4), [128,255,0,255])
 })

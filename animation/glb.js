@@ -61,7 +61,9 @@ export function glbFile(draft) {
   function accessor(array, size, target, limits = false) {
     return add(doc.accessors, {
       bufferView: buffer(array, target),
-      componentType: array instanceof Uint16Array ? 5123 : array instanceof Uint32Array ? 5125 : 5126,
+      componentType: array instanceof Uint8Array ? 5121 :
+        array instanceof Uint16Array ? 5123 : array instanceof Uint32Array ? 5125 : 5126,
+      normalized: array instanceof Uint8Array || undefined,
       count: array.length / size, type: ['', 'SCALAR', 'VEC2', 'VEC3', 'VEC4'][size],
       ...(limits ? bounds(array, size) : {}),
     })
@@ -182,7 +184,7 @@ export function glbFile(draft) {
       pbrMetallicRoughness: pbr,
       doubleSided: source.side === 2,
     }
-    if (alpha < 1) entry.alphaMode = 'BLEND'
+    if (alpha < 1 || source.userData?.panelInk) entry.alphaMode = 'BLEND'
     else if (source.alphaTest > 0) Object.assign(entry, { alphaMode: 'MASK', alphaCutoff: source.alphaTest })
     const emit = source.emissive?.toArray().map(v => clamp(v * source.emissiveIntensity))
     if (emit?.some(Boolean)) entry.emissiveFactor = emit
@@ -203,7 +205,7 @@ export function glbFile(draft) {
     const points = Float32Array.from(positions, v => v * unit)
     const attributes = { POSITION: accessor(points, 3, 34962, true) }
     if (normals) attributes.NORMAL = accessor(normals, 3, 34962)
-    if (colors) attributes.COLOR_0 = accessor(colors, 3, 34962)
+    if (colors) attributes.COLOR_0 = accessor(colors, colors instanceof Uint8Array ? 4 : 3, 34962)
     if (uv) attributes.TEXCOORD_0 = accessor(uv, 2, 34962)
     const primitive = { attributes, material }
     if (indices) {

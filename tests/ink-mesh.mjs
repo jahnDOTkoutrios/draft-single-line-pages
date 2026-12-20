@@ -105,3 +105,30 @@ test('thread appears at needle contacts and rises above the fabric', () => {
     assert.deepEqual(inkMeshes(timeline, 0, contact + 0.001, contact + 0.002), [])
   }
 })
+
+test('Jumbo 2 keeps the nib width all along the diagonal up to the sampled corner', () => {
+  const path = [{x: .16727, z: .10904}, {x: -.32748, z: .76871},
+    {x: -.33247, z: .776}, {x: .34830, z: .776}]
+  const clip = pass(path, {tool: 'Jumbo'})
+  const timeline = {clips: [clip]}
+  const angle = Math.atan2(path[2].z - path[0].z, path[2].x - path[0].x)
+  const first = clip.points.findIndex(p => p.ink)
+  const a = clip.points[first-1].time, b = clip.points[first].time
+  for (const fraction of [.25, .6, .9]) {
+    const t = clip.write + (a + (b - a) * fraction) / clip.shot.speed
+    const [{positions: p}] = inkMeshes(timeline, 0, null, t)
+    const end = p.length - 3
+    const width = (p[end+2] - p[end-10]) * Math.cos(angle) - (p[end] - p[end-12]) * Math.sin(angle)
+    assert.ok(Math.abs(width - pens.Jumbo.width) < .001, 'width ' + width)
+  }
+})
+
+test('ink crossing its own start sits above it with no coplanar caps', () => {
+  const clip = pass([...line, {x: .5, z: 1}, line[0]])
+  const [{positions}] = inkMeshes({clips:[clip]}, 0, null, clip.finish)
+  const heights = []
+  for (let i = 0; i < positions.length; i += 3) {
+    if (!positions[i] && !positions[i + 2]) heights.push(positions[i + 1])
+  }
+  assert.ok(Math.max(...heights) - Math.min(...heights) > .00001)
+})

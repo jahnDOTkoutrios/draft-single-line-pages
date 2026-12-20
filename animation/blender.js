@@ -1,5 +1,5 @@
-import { glbFile } from './glb.js'
-import { inkMeshes, inkSheet } from './ink-mesh.js'
+import { glbFile } from './glb.js?v=2'
+import { inkMeshes, inkSheet } from './ink-mesh.js?v=2'
 import { paperRenderer } from './sequence.js?v=19'
 import { machines } from './machines.js?v=35'
 
@@ -53,6 +53,17 @@ function mirrorField(file, part, parent, material, first) {
   function emit(source, ids, start, end) {
     if (!ids.length) return
     const data = geometryData(source, part.material, 0, ids.length, ids)
+    // Each mirror is an isolated flat quad. Its face normal follows the
+    // winding, so there's no need to repeat it four times on every frame.
+    data.normals = null
+    const rgba = new Uint8Array(data.colors.length / 3 * 4)
+    for (let i = 0, j = 0; i < data.colors.length; i += 3) {
+      rgba[j++] = Math.round(data.colors[i] * 255)
+      rgba[j++] = Math.round(data.colors[i + 1] * 255)
+      rgba[j++] = Math.round(data.colors[i + 2] * 255)
+      rgba[j++] = 255
+    }
+    data.colors = rgba
     const mesh = file.mesh('Mirrors', material, data)
     file.visible(file.node('Mirrors', parent, { mesh }), start, end)
   }
@@ -87,8 +98,88 @@ function mirrorField(file, part, parent, material, first) {
   }
 }
 
+// The mill rebuilds whole stock tiles as the bit moves. Split each tile
+// into small patches without cutting any triangles. Keep a patch visible
+// until its geometry actually changes, then batch patches by lifetime.
+function milledStock(file, root) {
+  const tiles = new Map(), retired = new Map()
+  function retire(patch) {
+    const { first, material } = patch
+    const key = first + ':' + material
+    if (!retired.has(key)) retired.set(key, { first, material, pieces: [] })
+    retired.get(key).pieces.push(patch.data)
+  }
+  function same(a, b) {
+    return Object.keys(a).every(k => a[k] === b[k] ||
+      (a[k]?.length === b[k]?.length && a[k].every((v, i) => v === b[k][i])))
+  }
+  function capture(part, material, frame, start, count, version) {
+    const g = part.geometry
+    const last = tiles.get(part)
+    if (last?.g === g && last.version === version && last.material === material &&
+        last.start === start && last.count === count) {
+      last.frame = frame
+      return
+    }
+    const chunks = new Map()
+    const { position } = g.attributes
+    const ids = g.index.array
+    for (let i = start; i < start + count; i += 3) {
+      const a = ids[i], b = ids[i + 1], c = ids[i + 2]
+      const x = position.getX(a) + position.getX(b) + position.getX(c)
+      const z = position.getZ(a) + position.getZ(b) + position.getZ(c)
+      const key = Math.floor(x * 16) + 65536 * Math.floor(z * 16)
+      if (!chunks.has(key)) chunks.set(key, [])
+      chunks.get(key).push(a, b, c)
+    }
+    const patches = new Map()
+    for (const [key, selection] of chunks) {
+      const data = geometryData(g, part.material, 0, selection.length, selection)
+      const old = last?.patches.get(key)
+      if (old && old.material === material && same(data, old.data)) {
+        patches.set(key, old)
+        last.patches.delete(key)
+      } else {
+        patches.set(key, { first: frame, material, data })
+      }
+    }
+    last?.patches.forEach(retire)
+    tiles.set(part, { g, version, material, patches, frame, start, count })
+  }
+  function flush(frame) {
+    for (const [part, tile] of tiles) {
+      if (tile.frame > frame) continue
+      tile.patches.forEach(retire)
+      tiles.delete(part)
+    }
+    for (const { first, material, pieces } of retired.values()) {
+      const data = {}
+      let offset = 0
+      for (const piece of pieces) {
+        for (let i = 0; i < piece.indices.length; i++) piece.indices[i] += offset
+        offset += piece.positions.length / 3
+      }
+      for (const [key, attr] of Object.entries(pieces[0])) {
+        if (!attr) continue
+        const joined = new attr.constructor(pieces.reduce((n, p) => n + p[key].length, 0))
+        let start = 0
+        for (const p of pieces) {
+          joined.set(p[key], start)
+          start += p[key].length
+        }
+        data[key] = joined
+      }
+      const mesh = file.mesh('MachinedPlate', material, data)
+      file.visible(file.node('MachinedPlate', root, { mesh }), first, frame)
+    }
+    retired.clear()
+  }
+  return { capture, flush }
+}
+
 function mechanism(file, model, timeline, machine) {
   const root = file.node(machines[machine].label)
+  const stock = machine === 'drill' ? milledStock(file, root) : null
   const actors = new Map(), active = new Map(), shared = new WeakMap()
   // The animated marks are real geometry. The surface map contains only
   // registration marks, fabric weave or the printer grid.
@@ -121,21 +212,26 @@ function mechanism(file, model, timeline, machine) {
     for (const [id, first] of item.pieces) file.visible(id, first, last)
     active.delete(part)
   }
-  function capture(frame) {
+  function capture(frame, layerStart) {
     model.traverseVisible(part => {
       if (!part.isMesh || part.name === 'PaperDetail') return
       const { geometry: g, material: m } = part
       const total = (g.index ?? g.attributes.position).count
       const start = g.drawRange.start, count = Math.min(g.drawRange.count, total - start)
       if (!count) return
-      const parent = actor(part, frame)
       const map = part.name === 'A4_2' ? blankSurface() : m.map
       const material = file.material(m, map)
       const attrs = g.attributes
       // Retain the bath's sculpted surface and animate the fill level.
       // Its very small local ripple would duplicate the full tank per frame.
-      const version = m.userData.opticalMedium === 'gel' || part.name === 'Mirrors' ? 0 :
-        [attrs.position.version, attrs.normal?.version, attrs.color?.version, g.index?.version].join('/')
+      // A fresh sheet resets every tile. Retire the old animated set
+      // instead of re-exporting thousands of now stationary tiles.
+      const version = part.name === 'Mirrors' ? layerStart : m.userData.opticalMedium === 'gel' ? 0 :
+        [attrs.position.version, attrs.normal?.version, attrs.color?.version, attrs.uv?.version, g.index?.version].join('/')
+      if (stock && part.name === 'MachinedPlate' && g.index) {
+        return stock.capture(part, material, frame, start, count, version)
+      }
+      const parent = actor(part, frame)
       let item = active.get(part)
       if (item && (item.geo !== g || item.material !== material || item.version !== version ||
           start !== item.start || count < item.count || (start && count !== item.count))) {
@@ -165,11 +261,13 @@ function mechanism(file, model, timeline, machine) {
       item.pieces.push([file.node(name, parent, { mesh }), frame])
       item.count = count
     })
+    stock?.flush(frame - 1)
     for (const [part, item] of active) if (item.frame !== frame) close(part, item, frame - 1)
   }
   return {
     capture,
     finish(last) {
+      stock?.flush(last)
       for (const [part, item] of active) close(part, item, last)
       for (const {motion} of actors.values()) motion.finish()
     },
@@ -198,7 +296,7 @@ export async function renderGLB({ width, height, fps, duration, offset, upper, t
       model = next
       machine = mechanism(file, model, timeline, clip.machine)
     }
-    machine.capture(frame)
+    machine.capture(frame, clip.layerStart)
     if (cut !== scene) {
       camera?.finish()
       camera = file.camera('Shot ' + (index + 1) + ' · ' + (frame + 1), lens, frame)

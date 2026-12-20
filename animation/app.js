@@ -3,7 +3,7 @@ import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=8'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=38'
+import { makeRig, cameras } from './rig.js?v=39'
 import {
   detailRenderer,
   penAt,
@@ -2593,7 +2593,7 @@ function exportsUI() {
       if (blender) {
         message.textContent = 'Preparing scene…'
         info.textContent = ''
-        const { renderGLB } = await import('./blender.js')
+        const { renderGLB } = await import('./blender.js?v=2')
         running.signal.throwIfAborted()
         const capture = rig.captureFrames()
         const blob = await renderGLB({
