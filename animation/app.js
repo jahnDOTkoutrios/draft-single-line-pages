@@ -647,10 +647,15 @@ function inkList() {
     ...[selected(), ...selected().changes].map((pen, index) => {
       const stop = document.createElement('button')
       const at = c.write + (pen.at || 0) * (c.finish - c.write)
-      const detail = pen.tool + ' · ' + clock(at)
+      const stamp = clock(at)
+      const detail = pen.tool + ' · ' + stamp
       stop.setAttribute('aria-label', machines[c.machine].noun + ' ' + (index + 1) + ' · ' + detail)
       stop.style.setProperty('--paint', pen.color)
+      stop.style.setProperty('--paint2', pen.color2 ?? secondInk)
       stop.innerHTML = '<svg viewBox="0 0 24 32" aria-hidden="true">' + penIcons[pen.tool] + '</svg>'
+      const start = document.createElement('span')
+      start.textContent = stamp.startsWith('00:') ? stamp.slice(3).replace(/^0/, '') + ' s' : stamp
+      stop.append(start)
       stop.onclick = () => {
         pause()
         seek(Math.min(clipEnd(c), at), true)
@@ -717,18 +722,27 @@ function editInk(field, value) {
       c.machine === 'drill' ? 'Choose a cutter for this change.' : 'Choose a tool or colour for this change.',
     )
 }
+function inkEdges() {
+  const strip = el('inkStops')
+  strip.classList.toggle('earlier', strip.scrollLeft > 1)
+  strip.classList.toggle('later', strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1)
+}
 function syncColor() {
   const item = currentInk()
   const tint = item.color
   lastInk = item
   el('tool').value = item.tool
   const strip = el('inkStops')
+  let activeStop
   for (const [i, stop] of Array.from(strip.children).entries()) {
     const current = (i ? selected().changes[i - 1] : selected()) === item
     stop.setAttribute('aria-pressed', String(current))
-    if (current && strip.clientWidth && strip.scrollWidth > strip.clientWidth)
-      strip.scrollLeft = stop.offsetLeft - strip.clientWidth / 2 + stop.clientWidth / 2
+    if (current) activeStop = stop
   }
+  // Measure after the previous button has given up its timestamp.
+  if (activeStop && strip.scrollWidth > strip.clientWidth)
+    strip.scrollLeft = activeStop.offsetLeft - (strip.clientWidth - activeStop.clientWidth) / 2
+  inkEdges()
   el('deleteInk').disabled = item === selected()
   for (const swatch of el('palette').children) {
     const checked = swatch.dataset.color
@@ -2208,6 +2222,8 @@ function bind() {
     replace(next)
     previewSpecimen()
   }
+  el('inkStops').onscroll = inkEdges
+  new ResizeObserver(inkEdges).observe(el('inkStops'))
   el('insertInk').onclick = () => editInk()
   el('deleteInk').onclick = () => {
     const pen = currentInk()

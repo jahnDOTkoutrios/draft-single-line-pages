@@ -2227,36 +2227,76 @@ nav .icon {
 #inkStops {
   display: flex;
   align-items: center;
-  gap: 3px;
   min-width: 0;
 }
+.inkControls {
+  --stop-size: 40px;
+  background: var(--field);
+  border-radius: 12px;
+}
+@media (pointer: coarse), (max-width: 770px) {
+  .inkControls { --stop-size: 44px; }
+}
 .inkControls button {
-  min-height: 32px;
-  height: 32px;
-  min-width: 31px;
-  width: 31px;
-  border-radius: 20px;
-  padding: 0;
-  flex-shrink: 0;
+  min-height: var(--stop-size);
+  flex: none;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 13px;
+  border-radius: 9px;
 }
-.inkControls button:hover {
-  background: #eee;
+.inkControls > button {
+  position: relative;
+  width: var(--stop-size);
 }
-.inkControls button .icon {
-  width: 17px;
+.inkControls > button::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 18px;
+  background: #0002;
 }
-.inkControls button[aria-pressed='true'] {
-  background: #e2f5ff;
-  box-shadow: inset 0 0 0 1px #bbe8ff;
+.inkControls button:disabled {
+  background: transparent;
+  color: #aaa;
+  opacity: 1;
+}
+.inkControls button:focus-visible {
+  outline-offset: -3px;
 }
 #inkStops {
+  position: relative;
   flex: 1;
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  mask-image: linear-gradient(to right, transparent, black var(--left-fade, 0px),
+    black calc(100% - var(--right-fade, 0px)), transparent);
+}
+#inkStops.earlier { --left-fade: 18px; }
+#inkStops.later { --right-fade: 18px; }
+#inkStops::-webkit-scrollbar {
+  display: none;
+}
+#inkStops button {
+  min-width: var(--stop-size);
+}
+#inkStops button:not([aria-pressed='true']) span {
+  display: none;
+}
+#inkStops button[aria-pressed='true'] {
+  padding-inline: 12px;
+  background: white;
+  box-shadow: inset 0 0 0 3px var(--field), inset 0 0 0 4px #0001;
 }
 #inkStops svg {
-  width: 18px;
-  transform: rotate(30deg);
+  width: 16px;
+  height: 22px;
+  transform: rotate(26deg);
+}
+#inkStops svg:has(.doubleNib) {
+  transform: rotate(-30deg);
 }
 .clip.multi:after {
   content: '';
@@ -2340,17 +2380,6 @@ nav .icon {
   }
 }
 
-#inkStops {
-  position: relative;
-  scrollbar-width: none;
-}
-#inkStops::-webkit-scrollbar {
-  display: none;
-}
-#inkStops button {
-  width: 27px;
-  min-width: 27px;
-}
 #fpsLabel {
   font-variant-numeric: tabular-nums;
 }
