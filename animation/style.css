@@ -12,7 +12,6 @@
   --sub: #656565;
   --ink: #141414;
   --sky: #65ceff;
-  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2365ceff' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.2 10.1 8.5 13.4 15 6.7'/%3E%3C/svg%3E");
   --action: #0074da;
   --header: 78px;
   --footer: 218px;
@@ -649,57 +648,7 @@ input[type='range']::-moz-range-thumb {
   user-select: none;
   color: #333;
 }
-.check input {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: none;
-  margin: 0;
-  padding: 0;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  border: 1px solid #878787;
-  background: var(--field);
-  cursor: inherit;
-}
-.check input:checked {
-  background: var(--ink) var(--check-mark) center / 20px no-repeat;
-  border-color: var(--ink);
-}
-.check input:disabled {
-  opacity: 0.53;
-}
-.check:has(input:disabled) {
-  cursor: default;
-  color: var(--sub);
-}
-.check input:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: 3px;
-}
-@media (hover: hover) {
-  .check:hover input:enabled:not(:checked) {
-    border-color: var(--ink);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .check input {
-    transition:
-      transform 0.18s var(--bounce),
-      background-color 0.12s,
-      border-color 0.12s;
-  }
-  .check:active input:enabled {
-    transform: scale(0.88);
-  }
-}
 @media (forced-colors: active) {
-  .check input,
-  .check input:checked {
-    appearance: auto;
-    background: none;
-    border: revert;
-  }
   .draftPicker .pickerRow:is([aria-checked='true'], [aria-selected='true']),
   #machineScope [aria-checked='true'] {
     outline: 2px solid Highlight;
