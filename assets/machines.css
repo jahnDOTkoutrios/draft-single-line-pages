@@ -541,7 +541,8 @@ main.editing #lighting,
 #stylus #pens { width: max-content; min-width: 100%; }
 #pens button { white-space: nowrap; }
 #stylus.nozzles :is(#tool, .tool) { transform: none; }
-#stylus.nozzles :is(#tool, .tool) svg { width: 23px; height: 23px; stroke-width: 1.8; }
+/* Match the machine icon's 1.26px stroke on the smaller nozzle viewBox. */
+#stylus.nozzles :is(#tool, .tool) svg { width: 23px; height: 23px; stroke-width: 1.31; }
 #stylus.nozzles #pens { display: flex; flex-direction: column; overflow: hidden; }
 #stylus.nozzles #toolOptions { position: relative; overflow-y: auto; overscroll-behavior: contain; }
 #stylus.nozzles #pens:not([inert]) button {
