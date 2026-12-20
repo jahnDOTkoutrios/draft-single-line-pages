@@ -23,7 +23,9 @@ async function capture(machine) {
   const tools = machine === 'gel' ? Object.keys(gelProfiles) : machines[machine].tools
   const meshes = [], images = [], maps = new Map()
   function collect(node, key) {
-    if (node.isMesh && !['MachinedPlate','Filament','GelPrint','PaperDetail'].includes(node.name))
+    // The mirror's unlit exposure rays are transient effects, not hardware.
+    if (node.isMesh && !(machine === 'mirror' && node.material.isMeshBasicMaterial)
+        && !['MachinedPlate','Filament','GelPrint','PaperDetail'].includes(node.name))
       meshes.push({ node, key, motions: [], visible: [] })
     node.children.forEach((child, i) => collect(child, key ? key+'.'+i : String(i)))
   }

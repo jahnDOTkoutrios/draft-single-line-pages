@@ -40,15 +40,20 @@ class Model:
         count, size = values.shape
         if not np.isfinite(values).all():
             raise ValueError('Non-finite mesh attribute')
-        raw = values.tobytes()
+        # 16-bit VEC3 attributes require a four-byte-aligned vertex stride.
+        padded = size == 3 and values.itemsize == 2
+        raw = (np.pad(values, ((0, 0), (0, 1))) if padded else values).tobytes()
         key = (values.dtype, size, bounds, raw)
         if key in self.accessors:
             return self.accessors[key]
         kind = {1: 'SCALAR', 2: 'VEC2', 3: 'VEC3', 4: 'VEC4'}[size]
-        component = {'<u2': 5123, '<u4': 5125, '<f4': 5126}[values.dtype.str]
-        entry = dict(bufferView=self.append(raw, target=34963 if size == 1 else 34962),
+        component = {'<i2': 5122, '<u2': 5123, '<u4': 5125, '<f4': 5126}[values.dtype.str]
+        view = self.append(raw, target=34963 if size == 1 else 34962)
+        if padded:
+            self.doc['bufferViews'][view]['byteStride'] = 8
+        entry = dict(bufferView=view,
                      componentType=component, type=kind, count=count)
-        if size > 1 and component == 5123:
+        if size > 1 and component in (5122, 5123):
             entry['normalized'] = True
         if bounds:
             entry.update(min=values.min(axis=0).tolist(), max=values.max(axis=0).tolist())
@@ -118,7 +123,11 @@ def primitive(model, m, atlas, material_id):
     if not lengths.all():
         raise ValueError(f'Zero-length normal on {k}')
     normal /= lengths
-    attr['NORMAL'] = model.accessor(normal)
+    # Keep every position exact. A signed 16-bit normal is accurate enough
+    # for the polished tool tips, while saving a third of the normal buffer.
+    model.extensions.add('KHR_mesh_quantization')
+    model.doc['extensionsRequired'] = ['KHR_mesh_quantization']
+    attr['NORMAL'] = model.accessor(np.rint(normal * 32767).astype('<i2'))
     if m.get('uv'):
         uv = np.asarray(m['uv'], '<f4').reshape(-1, 2)[remap]
         if uv.min() >= -1e-7 and uv.max() <= 1 + 1e-7:
@@ -131,6 +140,8 @@ def primitive(model, m, atlas, material_id):
         # The frosted tray stores RGBA and the mirror facets store RGB.
         # Both surfaces are opaque and share their alpha across vertices.
         colors = np.asarray(m['colors'], '<f4').reshape(len(m['pos']) // 3, -1)[remap, :3]
+        if colors.min() >= 0 and colors.max() <= 1:
+            colors = np.rint(colors * 65535).astype('<u2')
         attr['COLOR_0'] = model.accessor(colors)
     prim = dict(attributes=attr, material=material_id)
     if faces is not None:

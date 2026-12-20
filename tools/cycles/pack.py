@@ -26,7 +26,11 @@ def lightmap(rays):
     ao = denoise('ao').clip(0, 1)
     window = denoise('direct').clip(0, 1)
     bounce = denoise('indirect').clip(0, .35)
-    light = (.27 + .57 * ao + .16 * np.sqrt(window) + .6 * bounce).clip(0, 1)
+    # Keep bounced fill visible inside shaded recesses without lifting
+    # occluded seams all the way to white. Turning parts take only the
+    # direction-independent sky visibility; Three supplies their key light.
+    light = .23 + .53 * ao + .24 * np.sqrt(window) + .56 * bounce
+    light = np.where(rays['turning'], .28 + .72 * ao, light.clip(0, 1))
     # Copy edge values out into the gutter. Blender's image order already
     # matches glTF and the unflipped WebGL texture (row zero has v=0).
     distance, ij = ndimage.distance_transform_edt(~mask, return_indices=True)
@@ -44,15 +48,28 @@ def delta(array):
     return values.view('u1').reshape(-1, 2).T.tobytes()
 
 
-def contacts(values):
+def contacts(rays, machine):
     # Denoise each projection in isolation, then taper to neutral so the
     # borders remain invisible during travel, even on oversized surfaces.
-    h, w = values.shape[1:]
-    y,x = np.ogrid[:h,:w]
-    border = np.minimum(np.minimum(x,w-x-1),np.minimum(y,h-y-1))
-    fade = (border/22).clip(0,1)
-    shadow = (1-ndimage.gaussian_filter(values, (0,3,3)) / 1.383).clip(0,1)
-    return np.rint(127 * shadow * fade**2 * (3-2*fade)).astype('u1') * 2
+    def taper(shadow):
+        h, w = shadow.shape
+        y,x = np.ogrid[:h,:w]
+        border = np.minimum(np.minimum(x,w-x-1),np.minimum(y,h-y-1))
+        fade = (border/22).clip(0,1)
+        return shadow * fade**2 * (3-2*fade)
+
+    direct, ambient = rays['direct'], rays['ambient']
+    def shade(region, softness):
+        return (1-ndimage.gaussian_filter(direct[region], softness) / 1.383).clip(0,1)
+    def occlusion(region):
+        return (1-ndimage.gaussian_filter(ambient[region], 1.2)).clip(0,1)
+
+    head, rail, floor = slice(0,256), slice(256,512), slice(512,1024)
+    tool = taper(.8 * shade(head, 3) + .2 * occlusion(head))
+    # The loom has a jointed arm, no fixed-shape moving gantry.
+    beam = np.zeros_like(tool) if machine == 'mirror' else taper(shade(rail, 3))
+    base = taper(.36 * shade(floor, 1.9) + .42 * occlusion(floor)**1.55)
+    return np.rint(127 * np.vstack((tool, beam, base))).astype('u1') * 2
 
 
 def packet(data, atlas, pixels, contact):
@@ -71,8 +88,12 @@ def packet(data, atlas, pixels, contact):
         chunks.extend([delta(source), delta(faces), delta(uv[:,0]), delta(uv[:,1])])
     height, width = pixels.shape
     header = json.dumps(dict(width=width, height=height, parts=items), separators=(',', ':')).encode()
-    return gzip.compress(struct.pack('<I', len(header)) + header + b''.join(chunks) + pixels.tobytes() + contact.tobytes(),
-                         compresslevel=8, mtime=0)
+    # Subtract the previous scanline modulo 256 (PNG Up). Smooth gradients
+    # and identical padded regions then compress to runs of small deltas.
+    for image in (pixels, contact):
+        chunks.append(np.diff(image, axis=0, prepend=np.uint8(0)).tobytes())
+    return gzip.compress(struct.pack('<I', len(header)) + header + b''.join(chunks),
+                         compresslevel=9, mtime=0)
 
 
 def pack(src, dest, name):
@@ -80,7 +101,7 @@ def pack(src, dest, name):
     data = json.loads((src/(name+'.json')).read_text())
     pixels = lightmap(np.load(src/(name+'-rays.npz')))
     assert tuple(atlas['size']) == pixels.shape[::-1]
-    contact = contacts(np.load(src/(name+'-contact.npy')))
+    contact = contacts(np.load(src/(name+'-contact.npz')), name)
     packet_bytes = packet(data, atlas, pixels, contact)
     (dest/(name+'.bin')).write_bytes(packet_bytes)
     print(name, pixels.shape[::-1], len(packet_bytes), 'web bytes', flush=True)

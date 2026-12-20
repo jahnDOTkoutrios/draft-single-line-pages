@@ -31,9 +31,14 @@ def bake(folder, name, samples):
     print('Baking',name,width,height,flush=True)
     # Large angular light sources give identical illumination across every
     # carriage position. Keep the studio's key and fill on the same sides.
-    for title,direction,power,angle in [
-        ('Window',(-8.58,10.61,-6.24) if name=='gel' else (-7,12,6),2.6,40),
-        ('Strip',(4.4,10,-8.2),1.25,36), ('Fill',(6.6,3,5.7),.52,60)]:
+    lights = [
+        ('Window',(-7,12,6),2.16,40), ('Strip',(4.4,10,-8.2),1.26,36),
+        ('Fill',(6.6,6.6,5.7),.54,60)]
+    if name == 'gel':
+        lights = [
+            ('Window',(-8.58,10.61,-6.24),3.2,40), ('Strip',(6,3.8,-9),1.18,36),
+            ('Fill',(-4,5,9),.41,60)]
+    for title,direction,power,angle in lights:
         lamp = bpy.data.lights.new(title,'SUN')
         lamp.energy = power
         lamp.angle = math.radians(angle)
@@ -42,13 +47,17 @@ def bake(folder, name, samples):
         src.rotation_euler = (-Vector(direction)).to_track_quat('-Z','Y').to_euler()
     # Bake the complete atlas in a single transaction. Lay rigid islands
     # far apart perpendicular to the key. No parked head is above a bed.
-    verts,faces,uvs,normals,colors=[],[],[],[],[]
+    verts,faces,uvs,normals,colors,orientation=[],[],[],[],[],[]
     offset=0
     for m in data['meshes']:
         k=m['key']
         if k+'-g' not in atlas: continue
         group=int(atlas[k+'-g'])
         mat=np.array(m['motions'][0]).reshape(4,4).T
+        # A carriage that only translates retains the same studio lighting.
+        # Mark hinges, reels and dials so no fixed light turns with them.
+        linear=np.array(m['motions']).reshape(-1,4,4)[:,:3,:3]
+        turns=not np.allclose(linear,linear[0],atol=1e-5)
         p=np.array(m['pos']).reshape(-1,3)
         n=np.array(m['normal']).reshape(-1,3)
         xyz=p@mat[:3,:3].T + mat[:3,3]
@@ -73,6 +82,7 @@ def bake(folder, name, samples):
         # on secondary bounces and never replaces albedo in Three.
         col=.18 + .62*np.array(m['color'])
         colors.append(np.tile([*col,1.],(len(unique),1)))
+        orientation.append(np.tile([1.,float(turns),0.,1.],(len(unique),1)))
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata(np.concatenate(verts).tolist(),[],np.concatenate(faces).tolist(),shade_flat=False)
     mesh.update()
@@ -81,6 +91,8 @@ def bake(folder, name, samples):
     tex.data.foreach_set('uv',np.concatenate(uvs).astype('f').ravel())
     attr=mesh.color_attributes.new(name='bounce',type='FLOAT_COLOR',domain='POINT')
     attr.data.foreach_set('color',np.concatenate(colors).astype('f').ravel())
+    attr=mesh.color_attributes.new(name='orientation',type='FLOAT_COLOR',domain='POINT')
+    attr.data.foreach_set('color',np.concatenate(orientation).astype('f').ravel())
     obj=bpy.data.objects.new(name,mesh)
     scene.collection.objects.link(obj)
     obj.select_set(True)
@@ -112,11 +124,11 @@ def bake(folder, name, samples):
             link(emission.outputs[0],nodes['Material Output'].inputs[0])
             bpy.ops.object.bake(type='EMIT')
         elif layer=='coverage':
-            # Diffuse bakes in Blender 5 have opaque backgrounds. A white
-            # emission pass differentiates empty texels from deep occlusion.
+            # Red distinguishes coverage from deep occlusion. Green flags
+            # surfaces that change orientation during animation.
             scene.cycles.samples=1
-            material.node_tree.links.remove(emission.inputs[0].links[0])
-            emission.inputs[0].default_value=(1,1,1,1)
+            paint.layer_name='orientation'
+            link(paint.outputs['Color'],emission.inputs[0])
             bpy.ops.object.bake(type='EMIT')
         else:
             bpy.ops.object.bake(type='DIFFUSE',pass_filter={layer.upper()})
@@ -125,6 +137,8 @@ def bake(folder, name, samples):
         pixels=pixels.reshape(height,width,4)
         if layer=='coverage':
             mask=pixels[:,:,0]>.5
+            turning=pixels[:,:,1]>.5
+            assert 0 < turning.sum() < mask.sum() and not (turning & ~mask).any()
             assert .08 < mask.mean() < .95, 'Missing or invalid bake coverage'
             for key,values in out.items():
                 print(name,key,mask.sum(),np.percentile(values[mask],[0,10,50,90,100]),flush=True)
@@ -132,7 +146,7 @@ def bake(folder, name, samples):
             out[layer]=pixels[:,:,:3].mean(2).astype('f2')
         target.image=None
         bpy.data.images.remove(image)
-    np.savez(folder/(name+'-rays.npz'),mask=mask,**out)
+    np.savez(folder/(name+'-rays.npz'),mask=mask,turning=turning,**out)
     print('Baked',name,round(time.time()-t,1),flush=True)
 
 if __name__=='__main__':

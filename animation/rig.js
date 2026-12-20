@@ -3,7 +3,7 @@ import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=34'
 import { drill } from './drill.js?v=2'
 import { printer } from './printer.js?v=4'
 import { gel } from './gel.js?v=10'
-import { cyclesLighting } from './cycles.js?v=1'
+import { cyclesLighting } from './cycles.js?v=2'
 import { machinePanel } from './panel.js'
 import { gelKey } from './gel-light.js?v=2'
 import { mirror, armSize } from './mirror.js'
@@ -218,13 +218,17 @@ function batchVents(model) {
 
 // Keep the falloff at the four edges of the baked contact shadow constant.
 // The outer cells retain their original sizes, and the centre follows the bed.
-function fitShadow(shadow, width, depth, machine) {
+function fitShadow(shadow, width, depth, machine, baked = false) {
   const geometry = shadow.geometry
   const { position, uv } = geometry.attributes
+  const rows = baked ? [2.8, .75, -.75, -2.8] : [2.25, .75, -.75, -2.25]
   for (let i = 0; i < position.count; i++) {
     const x = ((i % 4) - 1.5) * 2.1
-    const z = (1.5 - Math.floor(i / 4)) * 1.5
-    if (machine === 'plotter') uv.setXY(i, 0.5 + x / 12, 0.5 + z / 12)
+    const z = rows[Math.floor(i / 4)]
+    // The lower half of the single-channel contact atlas is a 6.3 × 5.6
+    // floor receiver. Its rows run along world Z, opposite the plane's Y.
+    if (baked) uv.setXY(i, 0.5 + x / 6.3, 0.75 - z / 11.2)
+    else if (machine === 'plotter') uv.setXY(i, 0.5 + x / 12, 0.5 + z / 12)
     else uv.setXY(i, 0.5 + x / 6, 0.5 + z / 4.75)
     position.setXY(i, x + (Math.sign(x) * (width - 4.2)) / 2, z + (Math.sign(z) * (depth - 3)) / 2)
   }
@@ -464,9 +468,13 @@ function addPens(group, tools, tinted, detail) {
 // contact shadow follows the actual pen lift even below one shadow texel.
 function makePaperDetail(model, sheet, bed, quality) {
   const nib = { value: new THREE.Vector3() }
+  const pair = { value: false }
   const halfPaper = { value: [bed.width / 2, bed.depth / 2] }
   function shade(shader) {
     shader.uniforms.nib = nib
+    shader.uniforms.pairedTips = pair
+    shader.uniforms.tipOffset = { value: [nibOffset.x, nibOffset.z] }
+    shader.uniforms.showNib = quality.contacts
     shader.uniforms.halfPaper = halfPaper
     shader.vertexShader =
       'varying vec2 paperPoint;\n' +
@@ -479,21 +487,32 @@ function makePaperDetail(model, sheet, bed, quality) {
       `
       varying vec2 paperPoint;
       uniform vec3 nib;
+      uniform bool pairedTips, showNib;
+      uniform vec2 tipOffset;
       uniform vec2 halfPaper;
     ` +
       shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
        if (any(greaterThan(abs(paperPoint), halfPaper))) discard;
+       if (showNib) {
        vec2 delta = paperPoint - nib.xz;
        float lift = clamp(nib.y, 0.0, 0.4);
-       float radius = 0.034 + 0.60 * lift;
-       vec2 foot = (delta - lift * vec2(0.45, -0.35)) / radius;
-       float contact = exp(-dot(foot, foot)) * (0.50 / (1.0 + 31.0 * lift));
+       float radius = (pairedTips ? .018 : .034) + .60 * lift;
+       vec2 foot = delta - lift * vec2(.45, -.35);
+       vec2 offset = pairedTips ? tipOffset : vec2(0.);
+       vec2 a = (foot - offset) / radius;
+       float contact = exp(-dot(a,a));
+       if (pairedTips) {
+         vec2 b = (foot + offset) / radius;
+         contact += exp(-dot(b,b));
+       }
+       contact *= .50 / (1. + 31. * lift);
        vec2 head = (delta + vec2(0.0, 0.10)) / vec2(0.19, 0.23);
        float occlusion = 0.105 * exp(-dot(head, head));
        float rail = (delta.y + 0.33) / 0.23;
-       diffuseColor.rgb *= 1.0 - contact - occlusion - 0.045 * exp(-rail * rail);`,
+       diffuseColor.rgb *= 1.0 - contact - occlusion - 0.045 * exp(-rail * rail);
+       }`,
       )
   }
   const patch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sheet.material.clone())
@@ -507,8 +526,9 @@ function makePaperDetail(model, sheet, bed, quality) {
   model.add(patch)
   // PlaneGeometry's top vertices use V=1, unlike the Blender sheet.
   const updatePatch = canvasSurface(patch.material, quality.anisotropy, true)
-  return function update(point, detail, quick) {
+  return function update(point, detail, quick, paired = false) {
     nib.value.set(point.x, point.h, point.z)
+    pair.value = paired
     patch.visible = !!detail
     if (!detail) return
     updatePatch(detail.canvas, quick, true)
@@ -694,7 +714,7 @@ function parts(model, paper, environment, bed, detail) {
     },
     ink(point, patch, quick, changed) {
       updateSheet(paper, quick, changed)
-      updatePaper?.(point, patch, quick)
+      updatePaper?.(point, patch, quick, tool === doublePen)
     },
     pose(pen, position) {
       const toolChanged = tool !== pen.tool
@@ -773,6 +793,13 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   shadow.position.y = -0.002
   scene.add(shadow)
   const floorMaterial = shadow.material
+  const bakedFloor = floorMaterial.clone()
+  bakedFloor.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>', 'diffuseColor.a *= texture2D(map, vMapUv).r;',
+    )
+  }
+  const contacts = { value: true }
   const floorMaps = { plotter: shadowMap }
   const originalGeometry = new Set()
   gltf.scene.traverse((part) => {
@@ -795,12 +822,19 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   const baked = context && mode !== 'original' && typeof DecompressionStream !== 'undefined'
     ? cyclesLighting(() => {
         scene.userData.baked = baked.active()
-        if (bed) setLighting(bed.width + 1.23, bed.depth + 0.9, qualityLevels[currentQuality], preview)
+        if (bed) {
+          const width = bed.width + 1.23, depth = bed.depth + .9
+          bakedFloor.map = baked.floorMap()
+          shadow.material = scene.userData.baked ? bakedFloor : floorMaterial
+          fitShadow(shadow, width, depth, scene.userData.machine, scene.userData.baked)
+          setLighting(width, depth, qualityLevels[currentQuality], preview)
+        }
         redraw()
-      })
+      }, contacts)
     : null
   function setBed(next, quality = 'high', machine = 'plotter') {
     baked?.clear()
+    bakedFloor.map = null
     scene.userData.baked = false
     scene.userData.machine = machine
     if (model) {
@@ -816,7 +850,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     }
     bed = next
     currentQuality = quality
-    const detail = { ...qualityLevels[quality], full: !!context, refract: supportsStudio }
+    const detail = { ...qualityLevels[quality], full: !!context, refract: supportsStudio, contacts }
     if (!context) {
       // Spend the software renderer's triangle budget on the nib, where it
       // matters at macro distances. Leave the chassis at its original density.
@@ -902,7 +936,9 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   // reserved for the live page's controls.
   function positionCamera(camera, shot, point, focus, aspect) {
     const machine = shot.machine || 'plotter'
-    const yaw = (shot.yaw * Math.PI) / 180
+    // At a full turn even a tiny sine residue can change which transparent
+    // face wins the depth test along the edge of the gel tank.
+    const yaw = ((shot.yaw % 360) * Math.PI) / 180
     const tilt = (shot.tilt * Math.PI) / 180
     const scale = shot.zoom / 100
     const visible = shot.viewport?.visible ?? 1
@@ -1035,6 +1071,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       if (map) sheet.material.map = map
       if (shot.machine === 'mirror') rig.update({ ...shot, ...pose }, tip)
       if (surfaceOnly) {
+        contacts.value = false
         scene.traverseVisible(part => {
           if (part.isMesh && !['A4_2', 'Filament', 'MachinedPlate', 'Mirrors', 'GelPrint', 'BathTray'].includes(part.name))
             hidden.push(part)
@@ -1058,6 +1095,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       }
       return new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
     } finally {
+      contacts.value = true
       if (tracing) await tracing.dispose()
       sheet.material.map = oldMap
       map?.dispose()

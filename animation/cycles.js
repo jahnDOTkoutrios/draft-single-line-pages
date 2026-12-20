@@ -1,10 +1,11 @@
-import { BufferGeometry, DataTexture, Float32BufferAttribute, LinearFilter, Vector3 } from './vendor.js?v=6'
+import { BufferGeometry, DataTexture, LinearFilter, Vector3 } from './vendor.js?v=6'
+import { da as BufferAttribute } from './engine-chunk.js'
 
 // The GLBs contain complete static models. The interactive rig already owns
 // the meshes, so it only downloads the matching UV seams and lightmap.
 const redFormat = 1028, linearMipLinear = 1008 // Three.js constants in engine-chunk.js
 async function packet(machine, signal) {
-  const url = new URL('../assets/cycles/' + machine + '.bin?v=1', import.meta.url)
+  const url = new URL('../assets/cycles/' + machine + '.bin?v=2', import.meta.url)
   const response = await fetch(url, { signal })
   if (!response.ok) throw Error('Lightmap HTTP ' + response.status)
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'))
@@ -12,7 +13,7 @@ async function packet(machine, signal) {
 }
 
 export function readLighting(bytes) {
-  const start = 4 + new DataView(bytes.buffer).getUint32(0, true)
+  const start = 4 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true)
   const header = JSON.parse(new TextDecoder().decode(bytes.subarray(4, start)))
   const { width, height, parts } = header
   let offset = start
@@ -31,8 +32,13 @@ export function readLighting(bytes) {
     source: read(vertices), faces: read(corners), u: read(vertices), v: read(vertices),
   }))
   const end = offset + width * height
-  if (end + 512 * 512 !== bytes.length) throw Error('Invalid Cycles packet')
-  return { meshes, width, height, light: bytes.slice(offset, end), contact: bytes.slice(end) }
+  if (end + 512 * 1024 !== bytes.length) throw Error('Invalid Cycles packet')
+  function image(start, stop, stride) {
+    const data = new Uint8Array(bytes.subarray(start, stop))
+    for (let i = stride; i < data.length; i++) data[i] += data[i - stride]
+    return data
+  }
+  return { meshes, width, height, light: image(offset, end, width), contact: image(end, bytes.length, 512) }
 }
 
 // Keep independent vertices at lightmap seams, preserving the original
@@ -40,18 +46,26 @@ export function readLighting(bytes) {
 function unwrap(geometry, { source, faces, u, v }) {
   const result = new BufferGeometry()
   for (const [name, attr] of Object.entries(geometry.attributes)) {
-    const size = attr.itemSize
-    const copy = new Float32BufferAttribute(source.length * size, size)
+    if (name === 'uv1') continue
+    const size = attr.itemSize, input = attr.array
+    const stride = attr.isInterleavedBufferAttribute ? attr.data.stride : size
+    const offset = attr.isInterleavedBufferAttribute ? attr.offset : 0
+    const values = new input.constructor(source.length * size)
     for (let i = 0; i < source.length; i++) {
-      const j = source[i]
-      for (let k = 0; k < size; k++) copy.array[i * size + k] = attr.getComponent(j, k)
+      const start = source[i] * stride + offset
+      for (let k = 0; k < size; k++) values[i * size + k] = input[start + k]
     }
-    result.setAttribute(name, copy)
+    result.setAttribute(name, new BufferAttribute(values, size, attr.normalized))
   }
-  const uv = new Float32BufferAttribute(source.length * 2, 2)
-  for (let i = 0; i < source.length; i++) uv.setXY(i, u[i] / 65535, v[i] / 65535)
-  result.setAttribute('uv1', uv)
-  result.setIndex(Array.from(faces))
+  // Match the GLB's normalized UNSIGNED_SHORT coordinates. WebGL decodes
+  // them at fetch time, and the packet's index array can be used directly.
+  const uv = new Uint16Array(source.length * 2)
+  for (let i = 0; i < source.length; i++) {
+    uv[2 * i] = u[i]
+    uv[2 * i + 1] = v[i]
+  }
+  result.setAttribute('uv1', new BufferAttribute(uv, 2, true))
+  result.setIndex(new BufferAttribute(faces, 1))
   result.userData = geometry.userData
   return result
 }
@@ -113,14 +127,16 @@ function shade(material, map, amount, pen) {
 // A moving shadow on a changing sheet belongs in machine coordinates. Use
 // the same projection across the main sheet and its close-up patch. Keep
 // live PCF and the existing subpixel nib contact for fine movements.
-function receiver(material, map, amount, position, bed, machine) {
+function receiver(material, map, amount, position, bed, machine, contacts) {
   const prior = material.onBeforeCompile
   const key = material.customProgramCacheKey()
   const vertical = machine === 'gel'
+  const lifts = machine === 'printer' || machine === 'mirror'
   material.customProgramCacheKey = () => 'cycles-contact:' + machine + key
   material.onBeforeCompile = function (shader, renderer) {
     prior.call(this, shader, renderer)
     shader.uniforms.contactMap = { value: map }
+    shader.uniforms.showContact = contacts
     shader.uniforms.cyclesAmount = amount
     shader.uniforms.toolPosition = { value: position }
     shader.uniforms.bedSize = { value: [bed.width, bed.depth] }
@@ -134,28 +150,34 @@ function receiver(material, map, amount, position, bed, machine) {
       uniform vec2 bedSize;
       uniform float cyclesAmount;
       uniform sampler2D contactMap;
-    ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
-      {
+      uniform bool showContact;
+    ` + shader.fragmentShader.replace('#include <aomap_fragment>', `
+      #include <aomap_fragment>
+      if (showContact) {
         vec2 p = contactPoint - toolPosition.xz;
-        float lift = clamp(toolPosition.y, 0., 1.);
+        float lift = ${lifts ? 'clamp(toolPosition.y, 0., 1.)' : '0.'};
         vec2 headUV = (p - vec2(.31,-.23)*lift) / (3.8 + lift);
         headUV += vec2(.5,.25);
         vec2 axis = ${vertical ? 'vec2(p.x,contactPoint.y*2.1/bedSize.y)' : 'vec2(contactPoint.x*2.97/bedSize.x,p.y)'};
         vec2 railUV = axis / 6.8 + vec2(.5,.75);
-        float head = texture2D(contactMap, clamp(headUV, vec2(0.), vec2(1.,.499))).r;
-        float beam = texture2D(contactMap, clamp(railUV, vec2(0.,.501), vec2(1.))).r;
+        // First quarter of the atlas is the carriage, second is the gantry.
+        float head = texture2D(contactMap, clamp(headUV, vec2(0.), vec2(1.,.499)) * vec2(1.,.5)).r;
+        float beam = ${machine === 'mirror' ? '0.' :
+          'texture2D(contactMap, clamp(railUV, vec2(0.,.501), vec2(1.,.999)) * vec2(1.,.5)).r'};
         float soft = (1. - .52 * head / (1. + 2. * lift)) * (1. - .39 * beam);
         float edge = min(.5*bedSize.x - abs(contactPoint.x), .5*bedSize.y - abs(contactPoint.y));
         soft *= 1. - .075 * exp(-max(edge,0.) * 20.);
-        outgoingLight *= mix(1., soft, cyclesAmount);
+        float shade = (1. - soft) * cyclesAmount;
+        reflectedLight.indirectDiffuse *= 1. - shade;
+        reflectedLight.directDiffuse *= 1. - .65 * shade;
+        reflectedLight.indirectSpecular *= 1. - .52 * shade;
       }
-      #include <opaque_fragment>
     `)
   }
   material.needsUpdate = true
 }
 
-export function cyclesLighting(refresh) {
+export function cyclesLighting(refresh, contacts) {
   let controller, texture, projection, cached, pending = Promise.resolve(0)
   const position = new Vector3()
   const amount = { value: 1 }
@@ -203,18 +225,19 @@ export function cyclesLighting(refresh) {
     }
     for (const old of replaced) old.dispose()
     for (const [material, pen] of materials) shade(material, texture, amount, pen)
-    projection = new DataTexture(contact, 512, 512, redFormat)
+    projection = new DataTexture(contact, 512, 1024, redFormat)
     projection.minFilter = projection.magFilter = LinearFilter
     projection.needsUpdate = true
     const surfaces = stock ? [stock] : ['A4_2', 'PaperDetail', 'Mirrors', 'BathTray']
       .map(name => model.getObjectByName(name)?.material).filter(Boolean)
-    for (const material of new Set(surfaces)) receiver(material, projection, amount, position, bed, machine)
+    for (const material of new Set(surfaces)) receiver(material, projection, amount, position, bed, machine, contacts)
     refresh()
     return replacements.size
   }
   return {
     clear,
     position,
+    floorMap: () => projection,
     active: () => !!texture && !!amount.value,
     ready: () => pending,
     enable(value) {

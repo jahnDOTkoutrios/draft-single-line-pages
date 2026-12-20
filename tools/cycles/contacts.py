@@ -22,19 +22,23 @@ def contact(folder, name, samples):
         src = bpy.data.objects.new('Window',lamp)
         scene.collection.objects.link(src)
         src.rotation_euler = (-Vector(direction)).to_track_quat('-Z','Y').to_euler()
-    # The upper and lower halves of a 512-square atlas hold isolated head
-    # and gantry receivers. Never bake the moving arm into a fixed surface.
+    # Three isolated receivers for the tool, gantry and floor. Only the
+    # stationary housing and feet can occlude the floor permanently.
     positions, indices = [], []
     for m in data['meshes']:
         k = m['key']
         if not m['visible'][0] or k+'-g' not in atlas or 'metal' not in m:
             continue
-        first, second = np.array(m['motions'][:2]).reshape(-1,4,4).transpose(0,2,1)
+        poses = np.array(m['motions']).reshape(-1,4,4).transpose(0,2,1)
+        first, second = poses[:2]
         delta = second @ np.linalg.inv(first)
         if not np.allclose(delta[:3,:3],np.eye(3),atol=1e-5):
             continue
         dx, dz = delta[[0,2],3]
-        if np.allclose([dx,dz],[.58,-.35],atol=1e-5):
+        fixed = all(m['visible']) and np.allclose(poses,first,atol=1e-5)
+        if fixed:
+            shift = [24,0,0]
+        elif np.allclose([dx,dz],[.58,-.35],atol=1e-5):
             shift = [.12,0,-.08]
         elif np.allclose([dx,dz],[0,-.35],atol=1e-5):
             shift = [12,0,-.08]
@@ -45,7 +49,8 @@ def contact(folder, name, samples):
         points = np.array(m['pos']).reshape(-1,3) @ first[:3,:3].T + first[:3,3] + shift
         ids = atlas[k+'-v'][atlas[k+'-i']]
         # Very near the surface the live tip shadow is more accurate.
-        ids = ids[points[ids,1].mean(axis=1) > .39]
+        if not fixed:
+            ids = ids[points[ids,1].mean(axis=1) > .39]
         indices.extend(ids + len(positions))
         positions.extend(points)
     assert len(indices) > 0
@@ -54,11 +59,13 @@ def contact(folder, name, samples):
     scene.collection.objects.link(bpy.data.objects.new('Occluders',shape))
     shape = bpy.data.meshes.new('Receiver')
     points, uv = [], []
-    for i, (x, span) in enumerate([(0,3.8),(12,6.8)]):
+    for x, y, width, depth, row, height in [
+        (0,.326,3.8,1.9,0,.25), (12,.326,6.8,3.4,.25,.25),
+        (24,-.002,6.3,5.6,.5,.5)]:
         for u,v in [(0,0),(0,1),(1,1),(1,0)]:
-            points.append((x+(u-.5)*span, .326, (v-.5)*span*.5))
-            uv.extend((u,(i+v)*.5))
-    shape.from_pydata(points,[],[(0,1,2,3),(4,5,6,7)])
+            points.append((x+(u-.5)*width, y, (v-.5)*depth))
+            uv.extend((u,row+v*height))
+    shape.from_pydata(points,[],[(0,1,2,3),(4,5,6,7),(8,9,10,11)])
     shape.uv_layers.new(name='Projection').data.foreach_set('uv',np.array(uv,'f'))
     obj = bpy.data.objects.new('Work surface',shape)
     scene.collection.objects.link(obj)
@@ -70,17 +77,29 @@ def contact(folder, name, samples):
     nodes = mat.node_tree.nodes
     surface = nodes.new('ShaderNodeBsdfDiffuse')
     mat.node_tree.links.new(surface.outputs[0],nodes['Material Output'].inputs[0])
-    image = bpy.data.images.new('Contact',512,512,float_buffer=True)
+    image = bpy.data.images.new('Contact',512,1024,float_buffer=True)
     image.colorspace_settings.name = 'Non-Color'
     target = nodes.new('ShaderNodeTexImage')
     target.image = image
     nodes.active = target
     bpy.ops.object.bake(type='DIFFUSE',pass_filter={'DIRECT'})
-    pixels = np.empty(512*512*4,dtype='f')
-    image.pixels.foreach_get(pixels)
-    pixels = pixels.reshape(2,256,512,4)[:,:,:,:3].mean(3)
-    print(name,'contact',np.percentile(pixels,[0,20,50,80,100],axis=(1,2)),flush=True)
-    np.save(folder/(name+'-contact.npy'),pixels)
+    def read():
+        pixels = np.empty(512*1024*4,dtype='f')
+        image.pixels.foreach_get(pixels)
+        return pixels.reshape(1024,512,4)[:,:,:3].mean(2)
+    direct = read()
+    # Add short-range contact around the actual rubber feet and side rails.
+    ao = nodes.new('ShaderNodeAmbientOcclusion')
+    ao.samples = 2
+    ao.inputs['Distance'].default_value = .52
+    emission = nodes.new('ShaderNodeEmission')
+    mat.node_tree.links.new(ao.outputs['AO'],emission.inputs[0])
+    mat.node_tree.links.new(emission.outputs[0],nodes['Material Output'].inputs[0])
+    nodes.active = target
+    bpy.ops.object.bake(type='EMIT')
+    ambient = read()
+    print(name,'contact',np.percentile(direct,[0,20,50,80,100]),flush=True)
+    np.savez(folder/(name+'-contact.npz'),direct=direct,ambient=ambient)
 
 
 if __name__ == '__main__':

@@ -11,7 +11,7 @@ def parts(data):
         if abs(np.linalg.det(matrix[0])) < 1e-10: continue
         motion = matrix @ np.linalg.inv(matrix[0])
         m['m'] = matrix[0]
-        if (not any(m['visible']) or m.get('deforms') or m['transparent'] or m['vertexColors']
+        if (not any(m['visible']) or 'metal' not in m or m.get('deforms') or m['transparent'] or m['vertexColors']
             or m['name'] in ('A4_2', 'BathTray') or m.get('map') is not None
             or np.max(abs(motion[:,:3,:3].transpose(0,2,1) @ motion[:,:3,:3] - np.eye(3))) > 1e-4):
             continue
@@ -49,7 +49,10 @@ def main(folder, machine):
         scale = np.clip((0.6 / m['surface'])**.22, .58, 3.2)
         atlas.add_mesh(np.ascontiguousarray((p-p.mean(axis=0))*scale, np.float32),m['faces'],np.ascontiguousarray(m['normals'],np.float32))
     opt = xatlas.PackOptions()
-    opt.resolution, opt.padding, opt.bilinear, opt.rotate_charts = 1536, 5, True, True
+    # xatlas's target excludes padding. The printer has many small charts
+    # and needs a smaller target for the final texture to fit within 2K.
+    opt.resolution = 1420 if machine == 'printer' else 1536
+    opt.padding, opt.bilinear, opt.rotate_charts = 5, True, True
     opt.max_chart_size = 900
     opt.create_image = True
     chart = xatlas.ChartOptions()
@@ -59,6 +62,8 @@ def main(folder, machine):
     print('packed',atlas.width,atlas.height,atlas.chart_count,atlas.atlas_count,atlas.utilization,time.time()-start,flush=True)
     assert atlas.atlas_count==1
     width,height=atlas.width,atlas.height
+    if max(width, height) > 2048:
+        raise ValueError(f'{machine} lightmap exceeds 2048 texels')
     arrays = {}
     for i,m in enumerate(meshes):
         remap,ids,uv=atlas[i]
