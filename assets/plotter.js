@@ -1,5 +1,5 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=23'
+import { makeRig } from '../animation/rig.js?v=24'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=14'
 import { machines, doublePen } from '../animation/machines.js?v=34'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
@@ -7,7 +7,8 @@ import { layout, readText, typesetting, setGelForm } from './type.js?v=7'
 import { bed, work } from './work.js?v=8'
 import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
 import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
-import { controls } from './view.js?v=12'
+import { controls } from './view.js?v=13'
+import { dial, notify } from './dials.js'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -40,7 +41,7 @@ const textControls = typesetting(edit, () => size)
 const view = controls(
   canvas,
   request,
-  { box: guide, place, play, clear, toggleGel, tools: () => tools.open(true) },
+  { box: guide, place, play, clear, tools: () => tools.open(true) },
   reduced,
 )
 
@@ -75,6 +76,8 @@ function frame(now) {
     ...view.pose(dt),
     gelLevel: active.gelLevel,
     gelForm: active.gelForm,
+    drained: active.drained,
+    cutDepth: active.cutDepth,
     machine,
     tool,
     color2: active.color2,
@@ -85,6 +88,8 @@ function frame(now) {
     seconds: timeline.clips[index].write + active.time,
     layerStart: 0,
   }
+  const setting = machine === 'gel' && gelProfiles[active.gelForm].setting
+  if (setting) shot[setting.key] = gelValue(active)
   const camera = rig.render(shot, point, point, dirty)
   lastFrame = { shot, point }
   view.overlay(camera, guide(), machine === 'drill' ? '#ed591c' : color)
@@ -465,9 +470,7 @@ function choose(id) {
     surfaces.set(id, work(id, color))
   }
   active = surfaces.get(id)
-  syncGelForm()
-  el('gelControls').hidden = id !== 'gel'
-  syncDrain()
+  syncPanel()
   const model = machines[id]
   last = null
   place(null)
@@ -484,9 +487,8 @@ function choose(id) {
   )
   for (const row of el('machineMenu').children)
     row.setAttribute('aria-checked', String(row.dataset.model === id))
-  el('palette').setAttribute('aria-label', id === 'drill' ? 'Cut depth' : model.color + ' colour')
-  el('depth').hidden = id !== 'drill'
-  for (const item of el('palette').querySelectorAll('button')) item.hidden = id === 'drill'
+  el('palette').setAttribute('aria-label', model.color + ' colour')
+  el('palette').hidden = id === 'drill'
   el('clear').setAttribute('aria-label', 'Clear ' + model.surface)
   const prompt = 'Choose ' + model.noun.toLowerCase()
   el('pen').setAttribute('aria-description', prompt)
@@ -504,145 +506,76 @@ function choose(id) {
     }
     el('pens').append(row)
   })
-  dial.setAttribute('aria-valuenow', active.speed)
-  dial.setAttribute('aria-valuetext', active.speed + '×')
-  dial.dataset.readout = 'Speed ' + active.speed + '×'
   status.textContent = model.label
   updateTools()
   refresh()
   if (fresh && !draw.disabled) start()
 }
-const nozzle = el('gelForm')
-const amount = el('gelThickness')
-const adjustment = el('gelWeightRow')
-for (const [id, profile] of Object.entries(gelProfiles)) {
-  const option = new Option(profile.name, id)
-  option.setAttribute('aria-description', profile.label)
-  nozzle.add(option)
+const forms = Object.keys(gelProfiles)
+const nozzle = dial(el('gelForm'), sound, index => {
+  active.gelForm = forms[index]
+  syncGelForm()
+  reshape()
+})
+const amount = dial(el('gelThickness'), sound, value => {
+  const { setting } = gelProfiles[active.gelForm]
+  if (!setting) return
+  active[setting.key] = value
+  setGelForm(active.gelForm, value)
+  reshape()
+})
+const depth = dial(el('cutDepth'), sound, value => {
+  active.setDepth(value)
+  request()
+})
+const speed = dial(el('speed'), sound, value => {
+  active.speed = value
+  request()
+})
+function syncPanel() {
+  speed({ values: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4], name: 'Speed', value: 1, unit: '×' }, active.speed)
+  if (active.machine === 'drill') {
+    depth({
+      min: 0.3, max: 2.5, step: 0.1, value: 1.6, name: 'Cut depth',
+      text: n => n.toFixed(1) + ' mm',
+    }, active.cutDepth)
+  }
+  if (active.machine !== 'gel') return setGelForm(null)
+  nozzle({
+    min: 0, max: forms.length - 1, value: 0, name: 'Gel nozzle',
+    text: index => gelProfiles[forms[index]].name,
+  }, forms.indexOf(active.gelForm))
+  syncDrain()
+  syncGelForm()
 }
 function syncGelForm() {
-  if (active.machine !== 'gel') return setGelForm(null)
   const { gelForm } = active
   const { name, label, setting } = gelProfiles[gelForm]
-  const value = gelValue(active)
-  setGelForm(gelForm, value)
-  nozzle.value = gelForm
-  nozzle.setAttribute('aria-description', label)
-  el('gelFormRow').querySelector('span').textContent = name
-  adjustment.hidden = !setting
-  if (!setting) return
-  const { min, max, step, unit } = setting
-  if (amount.dataset.key !== setting.key) {
-    Object.assign(amount, { min, max, step })
-    amount.dataset.key = setting.key
-    amount.setAttribute('aria-label', setting.label)
-    adjustment.querySelector('span').textContent = setting.name
-    adjustment.classList.toggle('signed', min < 0)
+  el('gelForm').dataset.readout = name
+  el('gelForm').setAttribute('aria-description', label)
+  if (setting) {
+    amount(setting, gelValue(active))
+    el('gelThickness').setAttribute('aria-description', setting.label)
   }
-  amount.value = value
-  amount.style.setProperty('--level', (100 * (value - min)) / (max - min) + '%')
-  const display = value + unit
-  amount.setAttribute('aria-valuetext', display)
-  adjustment.querySelector('output').value = display
+  setGelForm(gelForm, gelValue(active))
 }
-function updateGelForm() {
-  syncGelForm()
+function reshape() {
   const { text } = readText()
   if (!draw.disabled && active.lastPrint === text) active.reshape(layout(text, anchor, size))
   refresh()
 }
-nozzle.onchange = () => {
-  active.gelForm = nozzle.value
-  updateGelForm()
-}
-amount.oninput = () => {
-  active[gelProfiles[active.gelForm].setting.key] = +amount.value
-  updateGelForm()
-}
 function syncDrain() {
-  const action = active.drained ? 'Refill' : 'Drain'
-  el('drainGel').firstElementChild.textContent = action
-  el('drainGel').setAttribute('aria-label', action + ' gel')
+  const action = active.drained ? 'Refill gel' : 'Drain gel'
+  el('drainGel').setAttribute('aria-label', action)
+  el('drainGel').dataset.readout = active.drained ? 'Gel drained' : 'Gel filled'
 }
-function toggleGel() {
-  if (active?.machine !== 'gel') return
+el('drainGel').onclick = () => {
+  if (active.machine !== 'gel') return
+  sound.detents(1)
   active.drained = !active.drained
   syncDrain()
+  notify(el('drainGel'))
   request()
-}
-el('drainGel').onclick = toggleGel
-el('cutDepth').oninput = (e) => {
-  active.setDepth(+e.target.value)
-  el('depth').querySelector('output').value = active.cutDepth.toFixed(1) + ' mm'
-  request()
-}
-const dial = el('speed')
-const rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
-let timer,
-  drag,
-  scroll = 0,
-  previous = 0
-function speed(index, wrap = false) {
-  const next = clamp(index, 0, rates.length - 1)
-  const value = rates[next]
-  if (value !== active.speed) sound.detents(wrap ? 1 : Math.abs(next - rates.indexOf(active.speed)))
-  active.speed = value
-  dial.setAttribute('aria-valuenow', value)
-  dial.setAttribute('aria-valuetext', value + '×')
-  dial.dataset.readout = 'Speed ' + value + '×'
-  dial.classList.add('show')
-  clearTimeout(timer)
-  timer = setTimeout(() => dial.classList.remove('show'), 950)
-  request()
-}
-dial.onkeydown = (e) => {
-  const i = rates.indexOf(active.speed)
-  const steps = {
-    ArrowRight: i + 1,
-    ArrowUp: i + 1,
-    ArrowLeft: i - 1,
-    ArrowDown: i - 1,
-    Home: 0,
-    End: rates.length - 1,
-    Enter: 3,
-    ' ': 3,
-  }
-  if (Object.hasOwn(steps, e.key)) {
-    e.preventDefault()
-    speed(steps[e.key])
-  }
-}
-dial.onwheel = (e) => {
-  if (e.ctrlKey) return
-  e.preventDefault()
-  if (e.timeStamp - previous > 180) scroll = 0
-  previous = e.timeStamp
-  scroll += (e.deltaX - e.deltaY) * (e.deltaMode ? 30 : 1)
-  if (Math.abs(scroll) >= 22) {
-    speed(rates.indexOf(active.speed) + Math.sign(scroll))
-    scroll = 0
-  }
-}
-dial.onpointerdown = (e) => {
-  if (e.button || !e.isPrimary) return
-  dial.setPointerCapture(e.pointerId)
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, index: rates.indexOf(active.speed) }
-  dial.classList.add('turning')
-}
-dial.onpointermove = (e) => {
-  if (e.pointerId !== drag?.id) return
-  const dx = e.clientX - drag.x,
-    dy = drag.y - e.clientY
-  if (Math.hypot(dx, dy) > 5) drag.moved = true
-  const index = clamp(drag.index + Math.round((dx + dy) / 18), 0, rates.length - 1)
-  if (active.speed !== rates[index]) speed(index)
-}
-dial.onpointerup = (e) => {
-  if (e.pointerId === drag?.id && !drag.moved) speed((drag.index + 1) % rates.length, true)
-}
-dial.onlostpointercapture = () => {
-  dial.classList.remove('turning')
-  drag = null
 }
 
 async function init() {

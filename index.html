@@ -12,9 +12,9 @@
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
     <link rel="preload" href="./plotter.glb" as="fetch" crossorigin />
-    <script type="module" crossorigin src="./assets/plotter.js?v=29"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=30"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css?v=2">
-    <link rel="stylesheet" href="./assets/machines.css?v=19" />
+    <link rel="stylesheet" href="./assets/machines.css?v=20" />
   </head>
   <body>
     <main>
@@ -31,8 +31,13 @@
           <img src="./plotter-blank.webp" alt="Pen plotter" />
           <div id="ink"></div>
         </div>
+        <div id="gelForm" class="hardware" role="slider" aria-label="Gel nozzle" tabindex="0" hidden></div>
+        <div id="gelThickness" class="hardware" role="slider" tabindex="0" hidden></div>
+        <button id="drainGel" class="hardware" aria-label="Drain gel" type="button" hidden></button>
+        <div id="cutDepth" class="hardware" role="slider" aria-label="Cut depth" tabindex="0" hidden></div>
         <div
           id="speed"
+          class="hardware"
           role="slider"
           aria-label="Drawing speed"
           tabindex="0"
@@ -110,18 +115,6 @@
         <p id="hint" role="status"></p>
       </div>
       <div id="dock" aria-label="Drawing controls" role="group">
-        <div id="gelControls" hidden>
-          <label id="gelFormRow">
-            <span aria-hidden="true"></span>
-            <select id="gelForm" aria-label="Gel nozzle"></select>
-          </label>
-          <label id="gelWeightRow">
-            <span></span>
-            <input id="gelThickness" type="range">
-            <output for="gelThickness"></output>
-          </label>
-          <button id="drainGel" type="button"><span>Drain</span><span> gel</span></button>
-        </div>
         <div id="stylus" class="unit">
           <button type="button" id="pen" aria-controls="pens" aria-expanded="false">
             <span id="tool"></span><span id="pen-name">Fineliner</span>
@@ -131,7 +124,6 @@
         </div>
         <div id="palette" class="unit" role="group" aria-label="Ink colour">
           <div id="pairInk" hidden><label>Left <input type="color" id="leftInk"></label><label>Right <input type="color" id="rightInk"></label></div>
-          <label id="depth" hidden>Depth <input id="cutDepth" type="range" min="0.3" max="2.5" step="0.1" value="1.6"><output for="cutDepth">1.6 mm</output></label>
         </div>
         <div id="actions" class="unit">
           <div id="models">

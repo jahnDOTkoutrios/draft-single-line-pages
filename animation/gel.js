@@ -343,23 +343,6 @@ export function gel({ model, bed, group, plaque, detail }) {
   function cylinder(parent, x, y, z, top, bottom, height, finish, name) {
     return piece(parent, new T.CylinderGeometry(top, bottom, height, 32), finish, x, y, z, name)
   }
-  function label(text, width, height, x, y, z) {
-    const canvas = document.createElement('canvas')
-    canvas.width = 512
-    canvas.height = 96
-    const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#f5f9ff'
-    ctx.fillRect(0, 0, 512, 96)
-    ctx.fillStyle = '#334759'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = '48px Draft, monospace'
-    ctx.fillText(text, 256, 50, 495)
-    const map = new T.CanvasTexture(canvas)
-    map.colorSpace = T.SRGBColorSpace
-    const tag = piece(model, new T.PlaneGeometry(width, height), new T.MeshStandardMaterial({ map }), x, y, z)
-    tag.rotation.x = -Math.PI / 2
-  }
   box(model, 0, 0.11, 0, w + 0.86, 0.19, d + 0.83, 0.07, dark)
   box(model, 0, 0.235, 0, w + 0.95, 0.19, d + 0.88, 0.032, shell)
   box(model, 0, floor - 0.007, 0, w + 0.13, 0.037, d + 0.13, 0.018, seal)
@@ -661,18 +644,6 @@ export function gel({ model, bed, group, plaque, detail }) {
     feed.computeBoundingSphere()
   }
   let lastZ, lastFill
-  const drainX = half - 0.86,
-    drainZ = front + 0.263
-  box(model, drainX, 0.337, drainZ, 0.222, 0.028, 0.133, 0.018, trim)
-  const drain = box(model, drainX, 0.365, drainZ, 0.192, 0.046, 0.11, 0.019, switchBlue, 'Drain_key')
-  label('DRAIN', 0.19, 0.041, drainX, 0.332, drainZ + 0.11)
-  const lamp = cylinder(model, drainX - 0.17, 0.337, drainZ, 0.018, 0.018, 0.012, aqua.clone())
-  for (let step = -2; step <= 2; step++) {
-    const angle = step * 0.95
-    const x = half - 0.47 - 0.132 * Math.sin(angle)
-    const z = front + 0.267 - 0.132 * Math.cos(angle)
-    box(model, x, 0.331, z, 0.007, 0.003, step === 0 ? 0.031 : 0.018, 0, trim).rotation.y = angle
-  }
   const print = deposits(model)
   return (shot, point) => {
     const clip = shot.timeline?.clips[shot.index]
@@ -690,8 +661,6 @@ export function gel({ model, bed, group, plaque, detail }) {
         bubble.position.y = level * fraction
         bubble.visible = Math.min(fraction, 1 - fraction) * level > bubble.scale.x
       }
-      drain.position.y = 0.349 + 0.016 * fill
-      lamp.material.color.setHex(fill > 0.5 ? 0x38c6ff : 0x879baa)
       lastFill = fill
     }
     if (bath.visible) wetNeedle(point, flow.h, level)

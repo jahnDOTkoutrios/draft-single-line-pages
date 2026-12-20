@@ -3,13 +3,16 @@ import { clamp } from '../animation/sequence.js?v=14'
 import { bed } from './work.js?v=8'
 
 export function controls(canvas, request, actions, reduced) {
-  const dial = document.querySelector('#speed')
+  const hardware = [...document.querySelectorAll('#stage .hardware')]
+  const handles = {
+    speed: 'Feed_dial', gelForm: 'Nozzle_dial', gelThickness: 'Amount_dial',
+    drainGel: 'Drain_key', cutDepth: 'Depth_dial',
+  }
   let machine,
     placing = false
   const guide = document.querySelector('#guide')
   const entry = document.querySelector('#entry')
   const dock = document.querySelector('#dock')
-  const gelControls = document.querySelector('#gelControls')
   const ray = new Raycaster()
   const plane = new Plane(new Vector3(0, 1, 0), -0.326)
   const fingers = new Map()
@@ -24,7 +27,7 @@ export function controls(canvas, request, actions, reduced) {
     zoom = 100,
     blend = 0
   const stage = canvas.parentElement
-  let drag, knob, targets, width, height, visibleHeight, viewport
+  let drag, stations, targets, width, height, visibleHeight, viewport
 
   function resize() {
     width = canvas.clientWidth
@@ -33,7 +36,7 @@ export function controls(canvas, request, actions, reduced) {
     // controls in canvas coordinates and gestures in the visible area.
     visibleHeight = stage.parentElement.clientHeight
     const top = entry.offsetTop + entry.offsetHeight - stage.offsetTop
-    const bottom = dock.offsetTop - stage.offsetTop + Math.min(0, gelControls.offsetTop)
+    const bottom = dock.offsetTop - stage.offsetTop
     viewport = {
       center: (bottom + top) / (2 * height),
       height: Math.max(100, bottom - top) / height,
@@ -42,18 +45,22 @@ export function controls(canvas, request, actions, reduced) {
     request()
   }
   const observer = new ResizeObserver(resize)
-  for (const el of [canvas, stage.parentElement, dock, entry, gelControls]) observer.observe(el)
+  for (const el of [canvas, stage.parentElement, dock, entry]) observer.observe(el)
   window.addEventListener('resize', resize)
   resize()
 
   function use(model) {
     setView(mode)
     machine = model
-    knob = model.getObjectByName('Feed_dial')
-    dial.hidden = !knob
-    const drain = model.getObjectByName('Drain_key')
-    bathView = !!drain
-    targets = drain ? [drain] : []
+    stations = []
+    for (const element of hardware) {
+      const handle = model.getObjectByName(handles[element.id])
+      element.hidden = true
+      element.classList.remove('show', 'turning')
+      if (handle) stations.push({ element, handle })
+    }
+    bathView = !!model.getObjectByName('Drain_key')
+    targets = []
     if (model.getObjectByName('Steel_nib')) {
       const tools = model.getObjectByName('Steel_nib').parent
       targets = [...tools.children, model.getObjectByName('Key'), model.getObjectByName('Key001')].filter(
@@ -67,12 +74,17 @@ export function controls(canvas, request, actions, reduced) {
   }
   function overlay(next, box, color) {
     camera = next
-    if (knob) {
-      const [x, y] = project(knob.getWorldPosition(new Vector3()))
-      dial.hidden = camera.isPerspectiveCamera || x < 0 || x > width || y < 0 || y > height
-      if (!dial.hidden) dial.style.setProperty('--hit', Math.max(36, (0.25 * width) / (camera.right - camera.left)) + 'px')
-      dial.style.left = x + 'px'
-      dial.style.top = y + 'px'
+    const unit = width / (camera.right - camera.left)
+    for (const { element, handle } of stations) {
+      const [x, y] = project(handle.getWorldPosition(new Vector3()))
+      element.hidden = camera.isPerspectiveCamera || handle.userData.enabled === false ||
+        x < 0 || x > width || y < 0 || y > height
+      if (element.hidden) continue
+      // Make small dials easy to hit without extending into adjacent controls.
+      const size = stations.length > 1 ? clamp(44, 0.39 * unit, 0.73 * unit) : Math.max(36, 0.25 * unit)
+      element.style.setProperty('--hit', size + 'px')
+      element.style.setProperty('--x', x + 'px')
+      element.style.top = y + 'px'
     }
     guide.toggleAttribute('hidden', !box)
     if (!box) return
@@ -131,7 +143,7 @@ export function controls(canvas, request, actions, reduced) {
     keys.clear()
     drag = null
     pinch = null
-    dial.inert = value
+    for (const element of hardware) element.inert = value
     if (value) {
       // Finish any view transition before mapping touches to the work surface.
       yaw = tilt = 0
@@ -148,6 +160,31 @@ export function controls(canvas, request, actions, reduced) {
   function toggleView() {
     if (!placing) setView(views[(views.indexOf(mode) + 1) % views.length])
   }
+  // If either finger lands on a control, transfer both touches to the
+  // canvas when the pinch starts, cancelling any pending turn or tap.
+  let panelTouch
+  stage.addEventListener('pointerdown', e => {
+    if (placing || e.pointerType !== 'touch') return
+    const onPanel = e.target.classList.contains('hardware')
+    if (e.isPrimary) {
+      panelTouch = onPanel ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null
+      return
+    }
+    if (!panelTouch && !(onPanel && fingers.size)) return
+    if (panelTouch) {
+      canvas.setPointerCapture(panelTouch.id)
+      fingers.set(panelTouch.id, panelTouch)
+      panelTouch = null
+    }
+    canvas.setPointerCapture(e.pointerId)
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    for (const f of fingers.values()) f.pinched = true
+    e.stopPropagation()
+  }, true)
+  for (const event of ['pointerup', 'pointercancel'])
+    stage.addEventListener(event, e => {
+      if (e.pointerId === panelTouch?.id) panelTouch = null
+    })
   canvas.onpointerdown = (e) => {
     if (e.button !== 0 || !camera) return
     // The document dismisses open controls as this event bubbles up.
@@ -219,7 +256,6 @@ export function controls(canvas, request, actions, reduced) {
       return
     if (mode === 'follow' || mode === 'attached') return toggleView()
     const hit = target(e)
-    if (hit?.name === 'Drain_key') return actions.toggleGel()
     if (hit)
       return hit.name === 'Key' ? actions.play() : hit.name === 'Key001' ? actions.clear() : actions.tools()
     // Only raycast the complete machine on a tap, never during an orbit.
@@ -233,9 +269,10 @@ export function controls(canvas, request, actions, reduced) {
   canvas.ondblclick = () => {
     if (!placing) reset()
   }
-  canvas.addEventListener(
+  stage.addEventListener(
     'wheel',
     (e) => {
+      if (e.defaultPrevented) return
       e.preventDefault()
       if (placing) return
       scale(Math.exp(-clamp(e.deltaY, -90, 90) * (e.ctrlKey ? 0.009 : 0.0016)))
@@ -244,7 +281,7 @@ export function controls(canvas, request, actions, reduced) {
   )
   let pinch
   for (const event of ['gesturestart', 'gestureend', 'gesturechange'])
-    canvas.addEventListener(
+    stage.addEventListener(
       event,
       (e) => {
         e.preventDefault()

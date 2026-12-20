@@ -2,7 +2,8 @@ import { machinePlate } from './mill.js?v=3'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=34'
 import { drill } from './drill.js'
 import { printer } from './printer.js?v=3'
-import { gel } from './gel.js?v=6'
+import { gel } from './gel.js?v=7'
+import { machinePanel } from './panel.js'
 import { gelKey } from './gel-light.js?v=2'
 import { mirror, armSize } from './mirror.js'
 import { sewing } from './sewing.js'
@@ -548,6 +549,7 @@ function machineParts(model, paper, bed, detail, machine) {
   model.add(group)
   const base = { model, bed, group, detail, plaque }
   const move = { drill, printer, sewing, mirror, gel }[machine](base)
+  const panel = machine === 'drill' || machine === 'gel' ? machinePanel(model, bed, machine) : null
   let dial = model.getObjectByName('Feed_dial')
   if (!dial) {
     const graphite = new THREE.MeshStandardMaterial({ color: 0x343632, roughness: 0.43 })
@@ -564,6 +566,7 @@ function machineParts(model, paper, bed, detail, machine) {
   }
   function update(shot, point) {
     dial.rotation[dial.userData.axis || 'y'] = -0.95 * Math.max(-2, Math.min(2, Math.log2(shot.speed || 1)))
+    panel?.(shot)
     move(shot, point)
   }
   if (machine === 'mirror' || machine === 'gel')

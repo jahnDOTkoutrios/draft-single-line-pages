@@ -105,27 +105,6 @@
     background: #0001;
   }
 }
-#depth {
-  width: 221px;
-  max-width: 100%;
-  min-width: 0;
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0 4px;
-  white-space: nowrap;
-}
-#cutDepth {
-  min-width: 0;
-  flex: 1;
-  height: 36px;
-  accent-color: #ed591c;
-  appearance: auto;
-}
-#cutDepth:focus-visible {
-  outline: 2px solid #0074da;
-}
 #pens {
   max-height: calc(100dvh - 155px);
   overflow: auto;
@@ -213,10 +192,6 @@
   #studio {
     right: 15px;
   }
-  #depth {
-    width: 100%;
-    padding: 0 6px;
-  }
   #dock #actions {
     grid-template-columns: 1.15fr 1fr 1.2fr;
     padding-right: calc(var(--size, 0px) + var(--gap, 0px));
@@ -249,11 +224,6 @@
   #actions #models {
     height: 44px;
   }
-  #depth {
-    font-size: 13px;
-    gap: 4px;
-    padding: 0 2px;
-  }
   #pens {
     max-height: calc(100dvh - 124px);
   }
@@ -264,12 +234,6 @@
   }
   #palette button::after {
     width: 18px;
-  }
-  #depth {
-    font-size: 0;
-  }
-  #depth output {
-    font-size: 12px;
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
@@ -322,7 +286,7 @@ main.editing #studio {
   padding: 6px 12px;
   border-radius: 20px;
 }
-#stage.placing #speed {
+#stage.placing .hardware {
   pointer-events: none;
 }
 @media (max-height: 520px) {
@@ -544,104 +508,65 @@ main.editing #lighting,
 #exportProgress label { display: grid; gap: 10px; }
 #exportProgress button { margin-top: 12px; }
 
-#gelControls {
+/* Only the touch targets and brief readouts are in the document. */
+#stage .hardware {
   position: absolute;
-  right: 0;
-  bottom: calc(100% + 10px);
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  max-width: 100%;
-  color: #233947;
-}
-#drainGel, #gelWeightRow, #gelFormRow {
-  background: white;
-  border-radius: 22px;
-  box-shadow: var(--shadow);
-  min-height: 44px;
-  padding: 0 15px;
-  font: inherit;
-  white-space: nowrap;
-}
-#drainGel, #gelFormRow { flex: none; }
-#drainGel { gap: 0; }
-#drainGel span:last-child { white-space: pre; }
-#gelFormRow, #gelWeightRow {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 10px;
-}
-#gelFormRow {
-  position: relative;
-  color: var(--ink);
-  padding-right: 19px;
-}
-#gelFormRow::after {
-  content: '';
-  border: solid currentColor;
-  border-width: 0 1.6px 1.6px 0;
-  width: 7px;
-  height: 7px;
-  transform: translateY(-2px) rotate(45deg);
-}
-#gelForm {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  font-size: 16px;
-  opacity: 0;
-  cursor: pointer;
-}
-#gelFormRow:has(:focus-visible) { outline: 2px solid #127ea9; }
-#drainGel::before {
-  content: '';
-  display: inline-block;
-  vertical-align: middle;
-  width: 7px;
-  height: 7px;
-  margin-right: 9px;
+  left: var(--x);
+  width: var(--hit);
+  height: var(--hit);
+  transform: translate(-50%, -50%);
   border-radius: 50%;
-  background: #2da4cc;
+  padding: 0;
+  background: transparent;
+  touch-action: none;
+  cursor: ew-resize;
 }
-#dock:has([aria-expanded='true']) #gelControls { visibility: hidden; }
-#gelWeightRow input {
-  --origin: 0%;
-  width: 125px;
-  min-width: 0;
-  margin: 0;
-  background: linear-gradient(to right,
-    #d5dfe5 min(var(--origin),var(--level)),
-    #127ea9 0 max(var(--origin),var(--level)), #d5dfe5 0) center / 100% 3px no-repeat;
-  accent-color: #127ea9;
-  cursor: pointer;
-  height: 36px;
-  touch-action: pan-y;
+#stage #drainGel { cursor: pointer; border-radius: 30%; }
+#stage .hardware:focus-visible { outline: 2px solid #007ad4; }
+main:has(#words:focus, #typesetting:not([inert]), #machineMenu:not([inert]), #pens:not([inert])) .hardware {
+  pointer-events: none;
 }
-#gelWeightRow.signed input {
-  --origin: 50%;
-  background-image: linear-gradient(#233947,#233947),
-    linear-gradient(to right, #d5dfe5 min(50%,var(--level)), #127ea9 0 max(50%,var(--level)), #d5dfe5 0);
-  background-size: 1px 11px, 100% 3px;
+#stage .hardware::after {
+  content: attr(data-readout);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  white-space: nowrap;
+  padding: 9px 14px;
+  border-radius: 32px;
+  font: 13px/1 Draft, monospace;
+  background: var(--ink);
+  color: var(--sky);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  opacity: 0;
+  --shift: clamp(8px - var(--x), -50%, 100vw - var(--x) - 100% - 8px);
+  transform: translate(var(--shift), 6px) scale(.8);
+  transform-origin: 50% 100%;
+  transition: transform .32s var(--bounce), opacity .16s;
 }
-#gelWeightRow output {
-  text-align: right;
-  flex: none;
-  width: 4ch;
+#stage .hardware:is(:focus-visible, .show, .turning)::after {
+  opacity: 1;
+  transform: translateX(var(--shift));
 }
-#gelWeightRow.signed output { width: 5ch; }
 
-@media (max-width: 760px) {
-  #gelControls { width: 100%; gap: 8px; font-size: 14px; }
-  #gelFormRow, #gelWeightRow, #drainGel { padding-inline: 12px; }
-  #gelFormRow { gap: 7px; padding-right: 14px; }
-  #gelWeightRow { flex: 1; gap: 6px; }
-  #gelWeightRow input { flex: 1; width: 0; }
-  #gelWeightRow span, #drainGel::before, #drainGel span:last-child { display: none; }
+/* The mill needs only the cutter and transport controls. Keep the final
+   slot free for the portfolio shortcut when embedded on a phone. */
+#dock:has(#palette[hidden]) {
+  grid-template-columns: 1fr 3fr;
+  column-gap: 10px;
+  padding-right: calc(var(--size, 0px) + var(--gap, 0px));
 }
-@media (max-width: 380px) {
-  #gelControls { gap: 5px; font-size: 13px; }
-  #gelFormRow, #gelWeightRow, #drainGel { padding-inline: 9px; }
-  #gelFormRow { padding-right: 11px; }
+#dock:has(#palette[hidden]) #stylus {
+  border-radius: 40px;
+  box-shadow: var(--shadow);
+}
+#dock:has(#palette[hidden]) #actions {
+  margin: 0;
+  padding: 0;
+  grid-column: 2;
+  grid-template-columns: 1.15fr 1fr 1.2fr;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #dock:has(#palette[hidden]) #actions :is(#draw, #clear) { width: 100%; }
 }
