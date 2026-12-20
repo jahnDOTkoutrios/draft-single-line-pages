@@ -1,6 +1,7 @@
-import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=33'
+import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=34'
 import { markSurface, prepareMarks, drawMark } from './process.js'
-import { gelBounds, gelMovement } from './gel-print.js?v=3'
+import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=4'
+import { gelValue } from './gel-profiles.js'
 import { font } from './draft.js'
 
 export const pens = {
@@ -50,12 +51,16 @@ function lettering(shot, bed) {
   let top = Infinity,
     bottom = -Infinity,
     width = 0
+  const gel = shot.machine === 'gel'
+  const amount = gel ? gelValue(shot) : 0
+  let lastBottom = -Infinity
   for (const [index, line] of lines.entries()) {
     let left = Infinity,
       right = -Infinity,
       cursor = 0
     const glyphs = []
-    const baseline = index * 950
+    let baseline = index * 950
+    let lineTop = Infinity, lineBottom = -Infinity
     for (const letter of line) {
       const char = aliases[letter] ?? letter
       if (char === ' ' || !Object.hasOwn(font.strokes, char)) {
@@ -65,15 +70,21 @@ function lettering(shot, bed) {
       }
       const key =
         shot.alternate && font.strokes[char + '.' + shot.alternate] ? char + '.' + shot.alternate : char
-      const [x0, y0, x1, y1] = shot.machine === 'gel' ? gelBounds(key, shot.gelForm, shot.gelThickness) : font.bounds[key]
+      const [x0, y0, x1, y1] = gel ? gelBounds(key, shot.gelForm, amount) : font.bounds[key]
+      if (gel) cursor = gelSpacing(shot.gelForm, x0, cursor, right)
       left = Math.min(left, cursor + x0)
       right = Math.max(right, cursor + x1)
-      top = Math.min(top, baseline + y0)
-      bottom = Math.max(bottom, baseline + y1)
+      lineTop = Math.min(lineTop, y0)
+      lineBottom = Math.max(lineBottom, y1)
       glyphs.push({ key, cursor })
       cursor += font.advance[char] ?? 630
     }
     if (!glyphs.length) continue
+    if (gel && ['twist', 'revolve'].includes(shot.gelForm))
+      baseline = Math.max(baseline, lastBottom + 40 - lineTop)
+    lastBottom = baseline + lineBottom
+    top = Math.min(top, baseline + lineTop)
+    bottom = Math.max(bottom, lastBottom)
     width = Math.max(width, right - left)
     rows.push({ glyphs, center: (left + right) / 2, baseline })
   }
@@ -136,10 +147,11 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
   let seconds = 0,
     layer = 0
   const head = () => points.at(-1)
-  function step(pos, h, dt, ink = false) {
+  function step(pos, h, dt, ink = false, roll = 0) {
     if (dt < 0.0000001) return
     seconds += dt
     points.push({ x: pos.x, z: pos.z, h, time: seconds, ink, layer })
+    if (roll) head().roll = roll
   }
   function travel(pos) {
     const dist = Math.hypot(pos.x - head().x, pos.z - head().z)
@@ -274,6 +286,7 @@ export function position(clip, time) {
     x: a.x + (b.x - a.x) * k,
     z: a.z + (b.z - a.z) * k,
     h: a.h + (b.h - a.h) * k,
+    roll: (a.roll || 0) * (1 - k) + (b.roll || 0) * k,
     index: lo,
     layer: b.layer,
     ink: b.ink,

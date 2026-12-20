@@ -2606,6 +2606,15 @@ dialog .heading {
 #processSetting #processLabel {
   width: 63px;
 }
+/* Twist and revolve turn in either direction from a level centre. */
+#processRange[min^='-'] {
+  background:
+    linear-gradient(var(--ink) 0 0) center / 1px 9px no-repeat,
+    linear-gradient(to right, #ddd min(50%, var(--p)), var(--ink) 0 max(50%, var(--p)), #ddd 0) center / 100% 3px no-repeat;
+}
+#processRange[min^='-'] + .value {
+  min-width: 76px;
+}
 @media (max-width: 1140px) {
   #machineLabel {
     display: none;

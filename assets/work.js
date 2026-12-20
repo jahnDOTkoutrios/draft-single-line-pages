@@ -1,5 +1,6 @@
-import { movement, position } from '../animation/sequence.js?v=13'
-import { machines, secondInk, gelParkHeight } from '../animation/machines.js?v=33'
+import { movement, position } from '../animation/sequence.js?v=14'
+import { machines, secondInk, gelParkHeight } from '../animation/machines.js?v=34'
+import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js'
 
 export const bed = { width: 2.97, depth: 2.1 }
 const park = { x: 1.425, z: -0.585, h: 0.048, bed }
@@ -18,17 +19,22 @@ export function work(machine, color) {
     color,
     tool: machines[machine].tools[0],
     color2: secondInk,
-    gelForm: 'round',
-    gelThickness: 100,
+    gelForm: defaultGelForm,
     cutDepth: 1.6,
     paused: false,
     running: false,
     time: 0,
     speed: 1,
   }
+  function nozzle() {
+    if (machine !== 'gel') return {}
+    const { gelForm } = state
+    const { setting } = gelProfiles[gelForm]
+    return setting ? { gelForm, [setting.key]: gelValue(state) } : { gelForm }
+  }
   function options() {
-    const { tool, color, color2, cutDepth, gelForm, gelThickness } = state
-    return { machine, tool, color, color2, cutDepth, gelForm, gelThickness, speed: 1, park: true, changes: [] }
+    const { tool, color, color2, cutDepth } = state
+    return { machine, tool, color, color2, cutDepth, ...nozzle(), speed: 1, park: true, changes: [] }
   }
   function current() {
     return state.timeline.clips.at(-1)
@@ -48,14 +54,14 @@ export function work(machine, color) {
       missing: [],
     }
   }
-  // Changing the bead profile edits only the latest pass. Keep earlier
+  // Changing the nozzle edits only the latest pass. Keep earlier
   // layers, colour changes and the playback fraction on the new path.
   function reshape(box) {
     const clip = current()
     if (!state.drawing || (!state.running && state.time < clip.base)) return
     const fraction = state.running ? state.time / clip.base : 1
     state.drawing = drawingFor(box)
-    const shot = { ...clip.shot, gelForm: state.gelForm, gelThickness: state.gelThickness }
+    const shot = { ...clip.shot, ...nozzle() }
     const next = pass(shot, state.drawing, clip.points[0])
     next.write = clip.write
     const clips = state.timeline.clips.slice(0, -1)

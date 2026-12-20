@@ -12,9 +12,9 @@
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
     <link rel="preload" href="./plotter.glb" as="fetch" crossorigin />
-    <script type="module" crossorigin src="./assets/plotter.js?v=23"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=24"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css">
-    <link rel="stylesheet" href="./assets/machines.css?v=17" />
+    <link rel="stylesheet" href="./assets/machines.css?v=18" />
   </head>
   <body>
     <main>
@@ -76,7 +76,6 @@
           </button>
         </div>
         <div id="typesetting" role="group" aria-label="Typesetting" inert>
-          <label id="gelFormRow" class="type-row" hidden>Gel form <select id="gelForm"><option value="round">Round</option><option value="strand">Sculpted strand</option><option value="solid">Solid Draft</option></select></label>
           <button type="button" id="positionText">Position and size ↗</button>
           <div class="type-row">
             <label id="line-label" for="lines">Lines</label>
@@ -112,11 +111,16 @@
       </div>
       <div id="dock" aria-label="Drawing controls" role="group">
         <div id="gelControls" hidden>
-          <label id="gelWeightRow">Width
-            <input id="gelThickness" aria-label="Round bead thickness" type="range" min="60" max="140" step="5" value="100">
-            <output for="gelThickness">100%</output>
+          <label id="gelFormRow">
+            <span aria-hidden="true"></span>
+            <select id="gelForm" aria-label="Gel nozzle"></select>
           </label>
-          <button id="drainGel" type="button">Drain gel</button>
+          <label id="gelWeightRow">
+            <span></span>
+            <input id="gelThickness" type="range">
+            <output for="gelThickness"></output>
+          </label>
+          <button id="drainGel" type="button"><span>Drain</span><span> gel</span></button>
         </div>
         <div id="stylus" class="unit">
           <button type="button" id="pen" aria-controls="pens" aria-expanded="false">

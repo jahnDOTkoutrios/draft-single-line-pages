@@ -1,7 +1,8 @@
 import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
-import { penAt } from './sequence.js?v=13'
+import { defaultGelForm } from './gel-profiles.js'
+import { penAt } from './sequence.js?v=14'
 
 const finishes = {
   'Satin silicone': [0.34, 0],
@@ -44,7 +45,10 @@ function deposits(root) {
         const geo = new T.BufferGeometry()
         geo.setAttribute('position', attributes.position)
         geo.setAttribute('normal', attributes.normal)
-        geo.setIndex(shape.indices.slice(offset, body.cuts[end - 1].end))
+        const limit = body.cuts[end - 1].end
+        geo.setIndex(
+          offset === 0 && limit === shape.indices.length ? shape.indices : shape.indices.slice(offset, limit),
+        )
         const [roughness, metalness] = finishes[tool] || finishes['Satin silicone']
         const mesh = new T.Mesh(
           geo,
@@ -56,6 +60,9 @@ function deposits(root) {
             clearcoatRoughness: 0.31,
           }),
         )
+        // The underside is printed first and remains visible from above
+        // until the nozzle finishes the upper face.
+        if (shape.courses) mesh.material.side = T.DoubleSide
         mesh.position.set(glyph.x, 0.326 + body.elevation, glyph.z)
         mesh.scale.set(scale, height, scale)
         mesh.name = 'GelPrint'
@@ -328,13 +335,77 @@ export function gel({ model, bed, group, plaque, detail }) {
     box(head, 0.018 - length / 2, 1.55 + mark * 0.025, 0.06, length, 0.004, 0.004, 0, shell)
   }
   const socketY = floor + tank + 0.06
-  cylinder(head, 0, 1.492, 0, 0.059, 0.035, 0.043, aqua)
-  cylinder(head, 0, socketY, 0, 0.034, 0.025, 0.021, trim)
   const guideTube = cylinder(head, 0, 0, 0, 0.016, 0.016, 1, steel)
   const needle = cylinder(group, 0, 0, 0, 0.009, 0.009, 1, steel)
   const bevel = 0.022
-  cylinder(group, 0, bevel / 2, 0, 0.009, 0.004, bevel, steel)
-  cylinder(group, 0, 0.001, 0, 0.0042, 0.0042, 0.002, barrel)
+
+  // The drive stays on the carriage. The matching die rides the end of the
+  // telescoping needle, with its outlet centred on the sampled print point.
+  function nozzle(name) {
+    const drive = new T.Group()
+    drive.name = name + ' drive'
+    drive.position.y = socketY
+    head.add(drive)
+    const die = new T.Group()
+    die.name = name + ' die'
+    group.add(die)
+    return { drive, die }
+  }
+  const fine = nozzle('Needle')
+  cylinder(fine.drive, 0, 0.031, 0, 0.059, 0.035, 0.043, aqua)
+  cylinder(fine.drive, 0, 0, 0, 0.034, 0.025, 0.021, trim)
+  cylinder(fine.die, 0, bevel / 2, 0, 0.009, 0.004, bevel, steel)
+  cylinder(fine.die, 0, 0.001, 0, 0.0042, 0.0042, 0.002, barrel)
+
+  const straight = nozzle('Straight')
+  box(straight.drive, 0, 0.033, 0, 0.131, 0.044, 0.106, 0.013, shell)
+  box(straight.drive, 0, 0.033, 0.053, 0.069, 0.009, 0.002, 0, switchBlue)
+  cylinder(straight.drive, 0, 0, 0, 0.044, 0.026, 0.024, steel)
+  box(straight.die, 0, 0.012, 0, 0.031, 0.022, 0.017, 0.005, steel)
+  box(straight.die, 0, 0.001, 0, 0.022, 0.002, 0.006, 0, barrel)
+
+  // The stripe on the rotary collet is aligned with the wide axis of the die.
+  const twist = nozzle('Twist')
+  cylinder(twist.drive, 0, 0.033, 0, 0.079, 0.079, 0.04, dark)
+  cylinder(twist.drive, 0, 0.009, 0, 0.076, 0.039, 0.01, steel)
+  cylinder(twist.drive, 0, -0.003, 0, 0.039, 0.024, 0.015, trim)
+  for (let i = 0; i < 12; i++) {
+    const a = (i * Math.PI) / 6
+    const mark = box(twist.drive, 0, 0.033, 0, i ? 0.006 : 0.023, 0.039, 0.004, 0, i ? trim : lightGuide)
+    mark.rotation.y = a
+    mark.translateZ(0.079)
+  }
+  cylinder(twist.die, 0, 0.014, 0, 0.012, 0.012, 0.017, steel)
+  cylinder(twist.die, 0, 0.0035, 0, 0.01, 0.008, 0.005, trim).scale.set(0.7, 1, 1.6)
+  cylinder(twist.die, 0, 0.001, 0, 0.006, 0.006, 0.002, barrel).scale.set(0.65, 1, 1.8)
+
+  // The arc drive has a transverse axle. The feed itself must stay vertical
+  // as the carriage follows the sweep, even at the edge of the glass.
+  const revolve = nozzle('Revolve')
+  box(revolve.drive, 0, 0.024, 0, 0.1, 0.062, 0.104, 0.018, shell)
+  cylinder(revolve.drive, 0, -0.009, 0, 0.038, 0.029, 0.01, steel)
+  const axle = new T.Group()
+  axle.position.y = 0.011
+  revolve.drive.add(axle)
+  for (const sign of [-1, 1]) {
+    cylinder(axle, sign * 0.058, 0, 0, 0.047, 0.047, 0.021, trim).rotation.z = Math.PI / 2
+    cylinder(axle, sign * 0.07, 0, 0, 0.038, 0.038, 0.006, aqua).rotation.z = Math.PI / 2
+    cylinder(axle, sign * 0.075, 0, 0, 0.013, 0.013, 0.005, steel).rotation.z = Math.PI / 2
+    box(axle, sign * 0.074, 0, 0.025, 0.003, 0.009, 0.022, 0, shell)
+  }
+  cylinder(revolve.die, 0, 0.014, 0, 0.012, 0.007, 0.019, steel)
+  cylinder(revolve.die, 0, 0.01, 0, 0.009, 0.009, 0.016, trim).rotation.z = Math.PI / 2
+  cylinder(revolve.die, 0, 0.001, 0, 0.005, 0.005, 0.002, barrel)
+
+  const nozzles = { extrude: straight, twist, revolve }
+  const assemblies = [fine, straight, twist, revolve]
+  function setNozzle(form, roll = 0) {
+    const selected = nozzles[form] ?? fine
+    for (const part of assemblies) part.drive.visible = part.die.visible = part === selected
+    // Sample roll directly so a scrub or reverse seek also restores the marks.
+    if (selected === twist) twist.drive.rotation.y = twist.die.rotation.y = roll
+    if (selected === revolve) axle.rotation.x = roll
+  }
   // The soft feed hose follows carriage travel without stretching its ferrules.
   const feed = new T.BufferGeometry(),
     segments = 28,
@@ -400,6 +471,7 @@ export function gel({ model, bed, group, plaque, detail }) {
   }
   const print = deposits(model)
   return (shot, point) => {
+    setNozzle(shot.gelForm ?? shot.timeline?.clips[shot.index]?.shot.gelForm ?? defaultGelForm, point.roll)
     const fill = shot.gelLevel ?? (shot.drained ? 0 : 1)
     const level = liquidDepth * fill
     if (fill !== lastFill) {

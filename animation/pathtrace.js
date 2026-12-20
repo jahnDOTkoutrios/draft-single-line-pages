@@ -63,12 +63,13 @@ export function traceSession() {
   function materialFor(part) {
     const source = part.material
     if (part.name === 'GelPrint') {
-      const key = [source.color.getHex(), source.roughness, source.metalness].join('/')
+      const key = [source.color.getHex(), source.roughness, source.metalness, source.side].join('/')
       if (!opticalMaterials.has(key))
         opticalMaterials.set(
           key,
           new MeshStandardMaterial({
             color: source.color,
+            side: source.side,
             roughness: source.roughness,
             metalness: source.metalness,
           }),

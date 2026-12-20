@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=18'
+import { makeRig, cameras } from './rig.js?v=19'
 import {
   detailRenderer,
   penAt,
@@ -16,9 +16,10 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js?v=13'
+} from './sequence.js?v=14'
 import { toolArt as penIcons, machineArt } from './tool-art.js?v=2'
-import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=33'
+import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=34'
+import { gelProfiles, defaultGelForm } from './gel-profiles.js'
 import { study, crossCuts } from './study.js'
 import { videoFormat, renderVideo } from './export.js?v=7'
 
@@ -361,6 +362,20 @@ function demo() {
   }
 }
 
+// Keep each nozzle's last adjustment, including when a shot temporarily
+// switches machines. Older gel projects predate the selector and used Solid.
+function nozzleOptions(item) {
+  const options = {}
+  if (typeof item.gelForm === 'string' && Object.hasOwn(gelProfiles, item.gelForm))
+    options.gelForm = item.gelForm
+  for (const { setting } of Object.values(gelProfiles)) {
+    if (!setting) continue
+    const { key, min, max } = setting
+    if (Number.isFinite(item[key])) options[key] = clamp(item[key], min, max)
+  }
+  return options
+}
+
 function normalizeProject(value) {
   if (
     typeof value?.ratio !== 'string' ||
@@ -410,11 +425,8 @@ function normalizeProject(value) {
     if (Number.isFinite(item.cutDepth)) result.cutDepth = clamp(item.cutDepth, 0.3, 2.5)
     if (Number.isFinite(item.spread)) result.spread = clamp(item.spread, 6, 32)
     if (Number.isFinite(item.stitchPitch)) result.stitchPitch = clamp(item.stitchPitch, 0.8, 9)
-    if (machine === 'gel') {
-      // The first gel projects predate the selector and used solid outlines.
-      result.gelForm = ['round', 'strand'].includes(item.gelForm) ? item.gelForm : 'solid'
-      if (Number.isFinite(item.gelThickness)) result.gelThickness = clamp(item.gelThickness, 60, 140)
-    }
+    Object.assign(result, nozzleOptions(item))
+    if (machine === 'gel') result.gelForm ??= 'solid'
     if (item.drained === true) result.drained = true
     result.fresh = item.fresh === true
     result.paper = item.paper === true
@@ -780,16 +792,6 @@ function slider(id, value) {
   input.style.setProperty('--p', (100 * (+input.value - input.min)) / (input.max - input.min) + '%')
 }
 const processSettings = {
-  gel: {
-    key: 'gelThickness',
-    name: 'Width',
-    label: 'Round bead thickness relative to the type size',
-    min: 60,
-    max: 140,
-    step: 5,
-    unit: '%',
-    value: 100,
-  },
   mirror: {
     key: 'spread',
     name: 'Spread',
@@ -831,6 +833,10 @@ const processSettings = {
     value: 3.2,
   },
 }
+function processSetting(shot) {
+  const id = machineOf(shot)
+  return id === 'gel' ? gelProfiles[shot.gelForm ?? defaultGelForm].setting : processSettings[id]
+}
 const machineIcon = (id) =>
   '<svg viewBox="0 0 32 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">' +
   machineArt[id] +
@@ -839,7 +845,7 @@ function syncMachine(preserve) {
   const shot = selected(),
     id = machineOf(shot),
     m = machines[id],
-    setting = processSettings[id]
+    setting = processSetting(shot)
   if (el('tool').dataset.machine !== id) {
     el('tool').dataset.machine = id
     el('tool').replaceChildren(...toolsFor(shot).map((name) => new Option(name, name)))
@@ -854,12 +860,24 @@ function syncMachine(preserve) {
     for (const n of document.querySelectorAll('.modelName')) n.textContent = m.label
     for (const n of document.querySelectorAll('.modelArt')) n.innerHTML = machineIcon(id)
     for (const o of el('camera').options) o.textContent = cameraName(o.value, id)
-    el('processSetting').hidden = !setting
     el('fresh').parentElement.lastChild.textContent = 'Start on fresh ' + m.surface
     el('park').parentElement.lastChild.textContent =
       id === 'plotter' ? 'Park pen after writing' : 'Park head after pass'
     el('paper').parentElement.lastChild.textContent = 'Frame ' + m.surface
-    if (setting) {
+  }
+  el('studioFormRow').hidden = el('studioForm').disabled = id !== 'gel'
+  if (id === 'gel') {
+    const nozzle = shot.gelForm ?? defaultGelForm
+    el('studioForm').value = nozzle
+    el('studioForm').parentElement.title = gelProfiles[nozzle].label
+  }
+  el('studioBath').hidden = id !== 'gel'
+  el('studioBath').textContent = shot.drained ? 'Refill gel' : 'Drain gel'
+  el('processSetting').hidden = !setting
+  if (setting) {
+    // The slider can change units even when two shots use the same machine.
+    if (el('processSetting').dataset.key !== setting.key) {
+      el('processSetting').dataset.key = setting.key
       el('processLabel').textContent = setting.name
       el('processLabel').title = setting.label
       el('processUnit').textContent = setting.unit
@@ -871,13 +889,6 @@ function syncMachine(preserve) {
         field.setAttribute('aria-label', setting.label)
       }
     }
-  }
-  el('studioFormRow').hidden = id !== 'gel'
-  el('studioForm').value = shot.gelForm || 'round'
-  if (id === 'gel') el('processSetting').hidden = el('studioForm').value !== 'round'
-  el('studioBath').hidden = id !== 'gel'
-  el('studioBath').textContent = shot.drained ? 'Refill gel' : 'Drain gel'
-  if (setting) {
     const value = shot[setting.key] ?? setting.value
     slider('processRange', value)
     if (preserve !== el('processValue')) el('processValue').value = value
@@ -977,7 +988,7 @@ function bindMachines() {
   el('tool').oninput = () => editInk('tool', el('tool').value)
   for (const input of [el('processRange'), el('processValue')]) {
     input.oninput = () => {
-      const s = processSettings[machineOf(selected())]
+      const s = processSetting(selected())
       if (!s || !input.value || !input.validity.valid) return
       changeShot(s.key, +input.value, input)
     }
@@ -1970,22 +1981,8 @@ function changeShot(key, value, preserve) {
   rebuild(preserve)
   let t = clip().write + clamp(fraction, 0, 1) * (clip().finish - clip().write)
   if (
-    [
-      'text',
-      'size',
-      'x',
-      'y',
-      'alternate',
-      'tool',
-      'color',
-      'park',
-      'cutDepth',
-      'spread',
-      'stitchPitch',
-      'gelForm',
-      'gelThickness',
-      'layers',
-    ].includes(key)
+    key === processSetting(item)?.key ||
+    ['text', 'size', 'x', 'y', 'alternate', 'tool', 'color', 'park', 'gelForm'].includes(key)
   )
     t = clip().finish
   if (key === 'start') t = clip().write
@@ -2017,8 +2014,7 @@ function add(duplicate) {
         stitchPitch: selected().stitchPitch,
         layers: selected().layers,
         drained: selected().drained,
-        gelForm: selected().gelForm,
-        gelThickness: selected().gelThickness,
+        ...nozzleOptions(selected()),
         tool: selected().tool,
         color: selected().color,
         color2: selected().color2,
@@ -2078,6 +2074,9 @@ function setup() {
   }
   el('bed').add(new Option('Match frame', 'Auto'))
   el('bed').add(new Option('Custom', 'Custom'))
+  for (const [id, nozzle] of Object.entries(gelProfiles)) {
+    el('studioForm').add(new Option(nozzle.name, id))
+  }
   for (const [name, title] of Object.entries(names)) {
     const button = document.createElement('button')
     button.dataset.ratio = name

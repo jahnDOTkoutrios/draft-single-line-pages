@@ -1,12 +1,12 @@
 import { font } from '../animation/draft.js'
-import { clamp, trace } from '../animation/sequence.js?v=13'
-import { gelBounds } from '../animation/gel-print.js?v=3'
+import { clamp, trace } from '../animation/sequence.js?v=14'
+import { gelBounds, gelSpacing } from '../animation/gel-print.js?v=4'
 
 let gelForm = null
-let gelThickness = 100
-export function setGelForm(value, thickness = 100) {
+let gelAmount
+export function setGelForm(value, amount) {
   gelForm = value
-  gelThickness = thickness
+  gelAmount = amount
 }
 
 const words = document.querySelector('#words')
@@ -38,7 +38,8 @@ function measure(text) {
           break
         }
       }
-      const [x0, y0, x1, y1] = gelForm ? gelBounds(key, gelForm, gelThickness) : font.bounds[key]
+      const [x0, y0, x1, y1] = gelForm ? gelBounds(key, gelForm, gelAmount) : font.bounds[key]
+      x = gelSpacing(gelForm, x0, x, right)
       cells.push({ key, x })
       left = Math.min(left, x + x0)
       right = Math.max(right, x + x1)

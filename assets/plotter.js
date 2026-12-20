@@ -1,11 +1,12 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=18'
-import { clamp, paperRenderer } from '../animation/sequence.js?v=13'
-import { machines, doublePen } from '../animation/machines.js?v=33'
+import { makeRig } from '../animation/rig.js?v=19'
+import { clamp, paperRenderer } from '../animation/sequence.js?v=14'
+import { machines, doublePen } from '../animation/machines.js?v=34'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
-import { layout, readText, typesetting, setGelForm } from './type.js?v=5'
-import { bed, work } from './work.js?v=7'
-import { controls } from './view.js?v=10'
+import { layout, readText, typesetting, setGelForm } from './type.js?v=6'
+import { bed, work } from './work.js?v=8'
+import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
+import { controls } from './view.js?v=11'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -72,6 +73,7 @@ function frame(now) {
   const shot = {
     ...view.pose(dt),
     gelLevel: active.gelLevel,
+    gelForm: active.gelForm,
     machine,
     tool,
     color2: active.color2,
@@ -465,7 +467,7 @@ function choose(id) {
   active = surfaces.get(id)
   syncGelForm()
   el('gelControls').hidden = id !== 'gel'
-  el('drainGel').textContent = active.drained ? 'Refill gel' : 'Drain gel'
+  syncDrain()
   const model = machines[id]
   last = null
   place(null)
@@ -510,29 +512,63 @@ function choose(id) {
   refresh()
   if (fresh && !draw.disabled) start()
 }
+const nozzle = el('gelForm')
+const amount = el('gelThickness')
+const adjustment = el('gelWeightRow')
+for (const [id, profile] of Object.entries(gelProfiles)) {
+  const option = new Option(profile.name, id)
+  option.title = profile.label
+  nozzle.add(option)
+}
 function syncGelForm() {
-  const { machine, gelForm, gelThickness } = active
-  setGelForm(machine === 'gel' ? gelForm : null, gelThickness)
-  el('gelFormRow').hidden = machine !== 'gel'
-  el('gelWeightRow').hidden = machine !== 'gel' || gelForm !== 'round'
-  el('gelForm').value = gelForm
-  el('gelThickness').value = gelThickness
-  el('gelWeightRow').querySelector('output').value = gelThickness + '%'
+  if (active.machine !== 'gel') return setGelForm(null)
+  const { gelForm } = active
+  const { name, label, setting } = gelProfiles[gelForm]
+  const value = gelValue(active)
+  setGelForm(gelForm, value)
+  nozzle.value = gelForm
+  nozzle.title = label
+  el('gelFormRow').querySelector('span').textContent = name
+  adjustment.hidden = !setting
+  if (!setting) return
+  const { min, max, step, unit } = setting
+  if (amount.dataset.key !== setting.key) {
+    Object.assign(amount, { min, max, step })
+    amount.dataset.key = setting.key
+    amount.setAttribute('aria-label', setting.label)
+    adjustment.querySelector('span').textContent = setting.name
+    adjustment.title = setting.label
+    adjustment.classList.toggle('signed', min < 0)
+  }
+  amount.value = value
+  amount.style.setProperty('--level', (100 * (value - min)) / (max - min) + '%')
+  const display = value + unit
+  amount.setAttribute('aria-valuetext', display)
+  adjustment.querySelector('output').value = display
 }
 function updateGelForm() {
-  active.gelForm = el('gelForm').value
-  active.gelThickness = +el('gelThickness').value
   syncGelForm()
   const { text } = readText()
   if (!draw.disabled && active.lastPrint === text) active.reshape(layout(text, anchor, size))
   refresh()
 }
-el('gelForm').onchange = updateGelForm
-el('gelThickness').oninput = updateGelForm
+nozzle.onchange = () => {
+  active.gelForm = nozzle.value
+  updateGelForm()
+}
+amount.oninput = () => {
+  active[gelProfiles[active.gelForm].setting.key] = +amount.value
+  updateGelForm()
+}
+function syncDrain() {
+  const action = active.drained ? 'Refill' : 'Drain'
+  el('drainGel').firstElementChild.textContent = action
+  el('drainGel').setAttribute('aria-label', action + ' gel')
+}
 function toggleGel() {
   if (active?.machine !== 'gel') return
   active.drained = !active.drained
-  el('drainGel').textContent = active.drained ? 'Refill gel' : 'Drain gel'
+  syncDrain()
   request()
 }
 el('drainGel').onclick = toggleGel

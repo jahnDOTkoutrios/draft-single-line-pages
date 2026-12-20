@@ -1,6 +1,6 @@
 import { Raycaster, Plane, Vector3 } from '../animation/vendor.js?v=6'
-import { clamp } from '../animation/sequence.js?v=13'
-import { bed } from './work.js?v=7'
+import { clamp } from '../animation/sequence.js?v=14'
+import { bed } from './work.js?v=8'
 
 export function controls(canvas, request, actions, reduced) {
   const dial = document.querySelector('#speed')
@@ -202,7 +202,7 @@ export function controls(canvas, request, actions, reduced) {
       if (mode !== 'angled') setView('angled')
       const k = 218 / Math.min(width, visibleHeight)
       yaw -= dx * k
-      tilt = clamp(tilt + dy * k, -34, 38)
+      tilt = clamp(tilt + dy * k, -34, bathView ? 35 : 38)
       request()
     }
   }
@@ -301,8 +301,8 @@ export function controls(canvas, request, actions, reduced) {
     if (blend !== Number(overhead)) request()
     const r = 1 - blend * blend * (3 - 2 * blend)
     return {
-      yaw: ((width < visibleHeight ? 15 : 20) + yaw) * r,
-      tilt: 90 + ((bathView ? 39 : width < visibleHeight ? 52 : 45) + tilt - 90) * r,
+      yaw: ((bathView ? 13 : width < visibleHeight ? 15 : 20) + yaw) * r,
+      tilt: 90 + ((bathView ? 55 : width < visibleHeight ? 52 : 45) + tilt - 90) * r,
       zoom,
       viewport,
     }

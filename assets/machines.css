@@ -518,11 +518,12 @@ main.editing #studio {
   right: 0;
   bottom: calc(100% + 10px);
   display: flex;
+  justify-content: flex-end;
   gap: 10px;
   max-width: 100%;
   color: #233947;
 }
-#drainGel, #gelWeightRow {
+#drainGel, #gelWeightRow, #gelFormRow {
   background: white;
   border-radius: 22px;
   box-shadow: var(--shadow);
@@ -531,13 +532,38 @@ main.editing #studio {
   font: inherit;
   white-space: nowrap;
 }
-#drainGel { flex: none; }
-#gelWeightRow {
+#drainGel, #gelFormRow { flex: none; }
+#drainGel { gap: 0; }
+#drainGel span:last-child { white-space: pre; }
+#gelFormRow, #gelWeightRow {
   display: flex;
   align-items: center;
   min-width: 0;
   gap: 10px;
 }
+#gelFormRow {
+  position: relative;
+  color: var(--ink);
+  padding-right: 19px;
+}
+#gelFormRow::after {
+  content: '';
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  width: 7px;
+  height: 7px;
+  transform: translateY(-2px) rotate(45deg);
+}
+#gelForm {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-size: 16px;
+  opacity: 0;
+  cursor: pointer;
+}
+#gelFormRow:has(:focus-visible) { outline: 2px solid #127ea9; }
 #drainGel::before {
   content: '';
   display: inline-block;
@@ -549,37 +575,42 @@ main.editing #studio {
   background: #2da4cc;
 }
 #dock:has([aria-expanded='true']) #gelControls { visibility: hidden; }
-#gelFormRow {
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
 #gelWeightRow input {
-  width: 110px;
-  margin: 0;
+  --origin: 0%;
+  width: 125px;
   min-width: 0;
-  background: linear-gradient(#d5dfe5, #d5dfe5) center / 100% 3px no-repeat;
+  margin: 0;
+  background: linear-gradient(to right,
+    #d5dfe5 min(var(--origin),var(--level)),
+    #127ea9 0 max(var(--origin),var(--level)), #d5dfe5 0) center / 100% 3px no-repeat;
   accent-color: #127ea9;
   cursor: pointer;
-  height: 32px;
+  height: 36px;
+  touch-action: pan-y;
+}
+#gelWeightRow.signed input {
+  --origin: 50%;
+  background-image: linear-gradient(#233947,#233947),
+    linear-gradient(to right, #d5dfe5 min(50%,var(--level)), #127ea9 0 max(50%,var(--level)), #d5dfe5 0);
+  background-size: 1px 11px, 100% 3px;
 }
 #gelWeightRow output {
   text-align: right;
+  flex: none;
   width: 4ch;
 }
-#gelFormRow select {
-  font: inherit;
-  color: inherit;
-  border: 0;
-  border-radius: 12px;
-  padding: 8px 12px;
-  background: #edf2f6;
-}
+#gelWeightRow.signed output { width: 5ch; }
 
-@media (max-width: 430px) {
-  #gelControls { font-size: 14px; }
-  #gelWeightRow, #drainGel { padding-inline: 12px; }
+@media (max-width: 760px) {
+  #gelControls { width: 100%; gap: 8px; font-size: 14px; }
+  #gelFormRow, #gelWeightRow, #drainGel { padding-inline: 12px; }
+  #gelFormRow { gap: 7px; padding-right: 14px; }
+  #gelWeightRow { flex: 1; gap: 6px; }
+  #gelWeightRow input { flex: 1; width: 0; }
+  #gelWeightRow span, #drainGel::before, #drainGel span:last-child { display: none; }
 }
-@media (max-width: 360px) {
-  #gelWeightRow { font-size: 0; gap: 5px; }
-  #gelWeightRow output { font-size: 14px; }
+@media (max-width: 380px) {
+  #gelControls { gap: 5px; font-size: 13px; }
+  #gelFormRow, #gelWeightRow, #drainGel { padding-inline: 9px; }
+  #gelFormRow { padding-right: 11px; }
 }

@@ -1,3 +1,5 @@
+import { defaultGelForm } from './gel-profiles.js'
+
 // The same five positions in each tool rack have analogous weights. A round
 // trip through all machines therefore preserves even mid-shot tool changes.
 export const doublePen = 'Double fineliner'
@@ -77,7 +79,7 @@ export function convert(shot, target) {
   for (const entry of [shot, ...shot.changes]) {
     entry.tool = after[Math.max(0, before.indexOf(entry.tool))] ?? after[0]
   }
-  if (target === 'gel') shot.gelForm ??= 'round'
+  if (target === 'gel') shot.gelForm ??= defaultGelForm
   shot.machine = target
 }
 export function cameraName(view, model) {
