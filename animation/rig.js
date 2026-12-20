@@ -369,6 +369,18 @@ function smoothHardware(part, detail) {
     const bevel = max.x - rim
     if (bevel > 0) {
       part.geometry = roundedCylinder(max.x, max.x, max.y - min.y, detail.sides, detail.bevel, bevel)
+      // The new cylinder replaces the GLB's UVs. Keep the dial legend on
+      // the flat cap and sample unprinted graphite on the bevel and sides.
+      if (part.userData.capUV) {
+        const [u, v, sx, sz] = part.userData.capUV
+        const { attributes: { position, uv }, index, groups } = part.geometry
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, u, v - rim * sz)
+        const cap = groups.find(group => group.materialIndex === 1)
+        for (let i = cap.start; i < cap.start + cap.count; i++) {
+          const vertex = index.getX(i)
+          uv.setXY(vertex, u + position.getX(vertex) * sx, v + position.getZ(vertex) * sz)
+        }
+      }
     }
   }
   if (part.geometry !== original && original.userData.resized) original.dispose()
@@ -774,7 +786,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
   const mount = new THREE.PerspectiveCamera(42, 1, 0.005, 60)
   const [gltf, shadowMap] = await Promise.all([
-    new THREE.GLTFLoader().loadAsync(new URL('../plotter.glb', import.meta.url).href),
+    new THREE.GLTFLoader().loadAsync(new URL('../plotter.glb?v=2', import.meta.url).href),
     new THREE.TextureLoader().loadAsync(new URL('../shadow.png', import.meta.url).href),
   ])
   const setLighting = context ? lighting(scene, renderer) : null
