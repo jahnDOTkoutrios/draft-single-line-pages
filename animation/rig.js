@@ -927,8 +927,10 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
         if (supportsStudio) frame = requestAnimationFrame(() => compileGel(incoming.model, true))
       })
     }
-    // Prefer the baked materials, but leave time for both passes even offline.
-    timer = setTimeout(prime, 100)
+    // Allow a network round trip for the lightmap. Starting the fallback too
+    // early compiles the unlit materials just before they get replaced.
+    // Reserve the end of the 300 ms slide for the two compilation frames.
+    timer = setTimeout(prime, 190)
     if (incoming.lighting) incoming.lighting.ready().then(prime)
     else prime()
     incoming.stopPreparing = () => {
