@@ -477,11 +477,62 @@ main.editing #lighting,
 #pairInk { justify-content: space-evenly; width: 100%; }
 #pairInk input { width: 32px; height: 32px; padding: 2px; cursor: pointer; }
 
-#exportPreview { max-width: 90vw; padding: 14px; border: 0; border-radius: 14px; }
-#exportPreview::backdrop { background: #0006; }
-#exportPreview img { display: block; max-width: 84vw; max-height: 72dvh; object-fit: contain; -webkit-touch-callout: default; }
-#exportPreview > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
-#exportPreview button { padding: 8px 14px; }
+#exportPreview {
+  width: min(94vw, 1000px, max(470px, 102dvh));
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: clamp(10px, 1.6vw, 16px);
+  border: 0;
+  border-radius: 22px;
+  color: var(--ink);
+  box-shadow: 0 12px 60px #0002;
+}
+#exportPreview::backdrop { background: #14141466; }
+.exportRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#exportCameras { display: flex; background: #eee; padding: 3px; border-radius: 30px; }
+#exportCameras button {
+  padding: 0 clamp(9px, 1.45vw, 19px);
+  min-width: 40px;
+  min-height: 38px;
+  font-size: clamp(13px, 2.8vw, 15px);
+}
+#exportCameras [aria-pressed=true] {
+  background: white;
+  box-shadow: 0 1px 5px #0002;
+}
+#closeExport { background: #eee; width: 44px; height: 44px; margin-left: auto; flex: none; }
+#exportFrame {
+  margin: 12px 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #e9e9e9;
+}
+#exportFrame[role=button] { cursor: pointer; touch-action: manipulation; }
+#exportFrame:focus-visible { outline: 2px solid #0074da; outline-offset: 2px; }
+#exportFrame :is(canvas, img) {
+  display: block;
+  width: 100%;
+  max-height: max(130px, 94dvh - 156px);
+  object-fit: contain;
+  -webkit-touch-callout: default;
+}
+#exportSize { font-size: clamp(12px, 3vw, 14px); margin-left: 4px; color: #595959; }
+#renderPNG, #downloadPNG {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 24px;
+  color: white;
+  background: var(--ink);
+  text-decoration: none;
+  font-size: clamp(14px, 3.2vw, 16px);
+}
+@media (max-width: 374px) {
+  #exportCameras button { padding: 0 7px; font-size: 12px; }
+  #closeExport { width: 38px; height: 38px; }
+  #renderPNG, #downloadPNG { padding: 0 12px; }
+}
 
 #pens { width: max-content; min-width: 100%; }
 #pairInk input {
@@ -500,7 +551,6 @@ main.editing #lighting,
   #stylus:has(+ #palette #pairInk:not([hidden])) #pen { width: max-content; }
 }
 
-#downloadPNG { padding: 9px 16px; border-radius: 24px; color: white; background: #171717; text-decoration: none; }
 #exportSaveHint { margin: 8px 0 0; }
 
 #exportProgress { border: 0; border-radius: 14px; padding: 18px; max-width: 90vw; }

@@ -2,6 +2,19 @@ import { Raycaster, Plane, Vector3 } from '../animation/vendor.js?v=6'
 import { clamp } from '../animation/sequence.js?v=15'
 import { bed } from './work.js?v=9'
 
+export const views = ['angled', 'top', 'follow', 'attached']
+export function nextView(mode, step = 1) {
+  return views[(views.indexOf(mode) + step + views.length) % views.length]
+}
+
+// The export picker and the interactive canvas use the same camera stops.
+export function cameraPose(mode, portrait, bath, zoom) {
+  if (mode === 'follow') return { camera: 'Follow pen', yaw: -20, tilt: 48, zoom }
+  if (mode === 'attached') return { camera: 'Pen mount', yaw: 18, tilt: 23, zoom }
+  if (mode === 'top') return { camera: 'Overhead', yaw: 0, tilt: 90, zoom }
+  return { yaw: bath ? 13 : portrait ? 15 : 20, tilt: bath ? 55 : portrait ? 52 : 45, zoom }
+}
+
 export function controls(canvas, request, actions, reduced) {
   const hardware = [...document.querySelectorAll('#stage .hardware')]
   const handles = {
@@ -17,7 +30,6 @@ export function controls(canvas, request, actions, reduced) {
   const plane = new Plane(new Vector3(0, 1, 0), -0.326)
   const fingers = new Map()
   const keys = new Set()
-  const views = ['angled', 'top', 'follow', 'attached']
   const labels = ['3D', 'flat', 'tool-follow', 'tool-mounted']
   let mode = 'angled'
   let bathView = false
@@ -158,7 +170,7 @@ export function controls(canvas, request, actions, reduced) {
     request()
   }
   function toggleView() {
-    if (!placing) setView(views[(views.indexOf(mode) + 1) % views.length])
+    if (!placing) setView(nextView(mode))
   }
   // If either finger lands on a control, transfer both touches to the
   // canvas when the pinch starts, cancelling any pending turn or tap.
@@ -327,22 +339,28 @@ export function controls(canvas, request, actions, reduced) {
       if (Math.abs(yaw) + Math.abs(tilt) < 0.05) yaw = tilt = 0
       else request()
     }
+    const portrait = width < visibleHeight
     if (mode === 'follow' || mode === 'attached') {
       blend = 0
-      return mode === 'follow'
-        ? { camera: 'Follow pen', yaw: -20, tilt: 48, zoom, viewport }
-        : { camera: 'Pen mount', yaw: 18, tilt: 23, zoom, viewport }
+      return { ...cameraPose(mode, portrait, bathView, zoom), viewport }
     }
     const overhead = mode === 'top'
     blend = reduced ? Number(overhead) : clamp(blend + ((overhead ? 1 : -1) * dt) / 0.42, 0, 1)
     if (blend !== Number(overhead)) request()
     const r = 1 - blend * blend * (3 - 2 * blend)
+    const base = cameraPose('angled', portrait, bathView, zoom)
     return {
-      yaw: ((bathView ? 13 : width < visibleHeight ? 15 : 20) + yaw) * r,
-      tilt: 90 + ((bathView ? 55 : width < visibleHeight ? 52 : 45) + tilt - 90) * r,
+      yaw: (base.yaw + yaw) * r,
+      tilt: 90 + (base.tilt + tilt - 90) * r,
       zoom,
       viewport,
     }
   }
-  return { use, pose, overlay, resize, setPlacing }
+  function exportViews(shot) {
+    const poses = Object.fromEntries(views.map(id => [id, cameraPose(id, width < visibleHeight, bathView, shot.zoom)]))
+    // Keep a hand-rotated view without capturing an unfinished transition.
+    if (mode === 'angled' && blend === 0) poses.angled = { yaw: shot.yaw, tilt: shot.tilt, zoom: shot.zoom }
+    return { mode, poses }
+  }
+  return { use, pose, overlay, resize, setPlacing, exportViews }
 }

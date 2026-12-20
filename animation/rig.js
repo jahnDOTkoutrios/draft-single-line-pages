@@ -778,7 +778,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   gltf.scene.traverse((part) => {
     if (part.isMesh) originalGeometry.add(part.geometry)
   })
-  let bed, model, rig, camera, aspect, studio
+  let bed, model, rig, camera, aspect, studio, renderedPoint
   const supportsStudio = !!context && renderer.extensions.has('EXT_color_buffer_float')
   async function beginStudio() {
     if (!supportsStudio) throw new Error('Studio needs WebGL 2 with floating-point colour buffers.')
@@ -890,18 +890,29 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     rig.update?.(shot, point, preview)
     if (context && moved) renderer.shadowMap.needsUpdate = true
     rig.ink(point, detail, preview, paint)
+    renderedPoint = point
+    camera = shot.camera === 'Pen mount' ? mount : ortho
+    positionCamera(camera, shot, point, focus, aspect)
+    if (studio) studio.render(model, camera)
+    else if (context) renderer.render(scene, camera)
+    else renderer.render(scene, camera, detail)
+    return camera
+  }
+  // Exports use the same lens, focus and tool height, without the space
+  // reserved for the live page's controls.
+  function positionCamera(camera, shot, point, focus, aspect) {
+    const machine = shot.machine || 'plotter'
     const yaw = (shot.yaw * Math.PI) / 180
     const tilt = (shot.tilt * Math.PI) / 180
     const scale = shot.zoom / 100
     const visible = shot.viewport?.visible ?? 1
     const follow = shot.camera === 'Follow pen'
     const attached = shot.camera === 'Pen mount'
-    camera = attached ? mount : ortho
     camera.rotation.set(-tilt, yaw, 0, 'YXZ')
     let distance = 12
     if (attached) {
-      mount.aspect = aspect
-      mount.fov =
+      camera.aspect = aspect
+      camera.fov =
         (2 * Math.atan(Math.tan((Math.PI * 42) / 360) / Math.min(visible, aspect) / scale) * 180) / Math.PI
       distance = 0.57
       camera.position.set(point.x, 0.361 + point.h, point.z)
@@ -958,10 +969,6 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     }
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
-    if (studio) studio.render(model, camera)
-    else if (context) renderer.render(scene, camera)
-    else renderer.render(scene, camera, detail)
-    return camera
   }
   async function beginTrace() {
     const { traceSession } = await import('./pathtrace.js?v=7')
@@ -970,71 +977,101 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   function traceFrame(session, width, height, signal) {
     return session.frame(scene, model, camera, width, height, 8, signal)
   }
-  async function overheadPNG(surfaceOnly, sheetImage, shot, point, signal, progress) {
-    await readyLighting()
-    signal?.throwIfAborted()
-    let tracing
+  function stillFrame(shot, angle) {
+    const surfaceOnly = !angle
+    const pose = angle ?? { yaw: 0, tilt: 90, zoom: 100 }
+    const tip = renderedPoint
+    const center = new THREE.Vector3()
+    let width = bed.width, depth = bed.depth
+    if (!surfaceOnly) {
+      // Preserve the original flat export's tight fit and use its aspect
+      // ratio for all angles so the format stays fixed while comparing.
+      model.updateMatrixWorld(true)
+      let left = Infinity, right = -Infinity, front = -Infinity, back = Infinity
+      model.traverseVisible(part => {
+        if (!part.isMesh || !part.geometry.drawRange.count) return
+        if (!part.geometry.boundingBox) part.geometry.computeBoundingBox()
+        const box = part.geometry.boundingBox.clone().applyMatrix4(part.matrixWorld)
+        left = Math.min(left, box.min.x)
+        right = Math.max(right, box.max.x)
+        back = Math.min(back, box.min.z)
+        front = Math.max(front, box.max.z)
+      })
+      center.set((left + right) / 2, 0, (front + back) / 2)
+      width = (right - left) * 1.08
+      depth = (front - back) * 1.08
+    }
+    const scale = 4096 / Math.max(width, depth)
+    const w = Math.round(width * scale), h = Math.round(depth * scale)
+    const lens = (pose.camera === 'Pen mount' ? mount : ortho).clone()
+    if (surfaceOnly || pose.camera === 'Overhead') {
+      lens.left = -width / 2
+      lens.right = width / 2
+      lens.top = depth / 2
+      lens.bottom = -depth / 2
+      lens.zoom = pose.zoom / 100
+      lens.position.set(center.x, 12, center.z)
+      lens.rotation.set(-Math.PI / 2, 0, 0, 'YXZ')
+      lens.updateProjectionMatrix()
+    } else {
+      positionCamera(lens, { ...pose, machine: shot.machine }, tip, tip, w / h)
+    }
+    lens.updateMatrixWorld()
+    return { lens, width: w, height: h, shot, tip, pose, surfaceOnly, lit: scene.userData.baked }
+  }
+
+  // A small raster preview and the full PNG share a frozen scene and lens.
+  // Never run the path tracer just to switch between camera choices.
+  async function renderStill(frame, { previewCanvas, sheetImage, signal, progress }) {
+    const { lens, width, height, shot, tip, pose, surfaceOnly } = frame
+    const trace = !previewCanvas && supportsStudio
     const hidden = []
     const sheet = model.getObjectByName('A4_2')
     const oldMap = sheet.material.map
     const map = sheetImage && printedSurface(sheetImage, 4)
     const w = canvas.width, h = canvas.height, quick = preview
-    const center = new THREE.Vector3()
-    let width = bed.width, depth = bed.depth
+    let tracing
     try {
-      if (map) {
-        map.flipY = false
-        sheet.material.map = map
-      }
-      if (shot.machine === 'mirror') rig.update({ ...shot, yaw: 0, tilt: 90 }, point)
-      model.updateMatrixWorld(true)
+      if (map) sheet.material.map = map
+      if (shot.machine === 'mirror') rig.update({ ...shot, ...pose }, tip)
       if (surfaceOnly) {
         scene.traverseVisible(part => {
           if (part.isMesh && !['A4_2', 'Filament', 'MachinedPlate', 'Mirrors', 'GelPrint', 'BathTray'].includes(part.name))
             hidden.push(part)
         })
         for (const part of hidden) part.visible = false
-      } else {
-        let left = Infinity, right = -Infinity, front = -Infinity, back = Infinity
-        model.traverseVisible(part => {
-          if (!part.isMesh || !part.geometry.drawRange.count) return
-          if (!part.geometry.boundingBox) part.geometry.computeBoundingBox()
-          const box = part.geometry.boundingBox.clone().applyMatrix4(part.matrixWorld)
-          left = Math.min(left, box.min.x)
-          right = Math.max(right, box.max.x)
-          back = Math.min(back, box.min.z)
-          front = Math.max(front, box.max.z)
-        })
-        center.set((left + right) / 2, 0, (front + back) / 2)
-        width = (right - left) * 1.08
-        depth = (front - back) * 1.08
       }
-      const top = new THREE.OrthographicCamera(-width / 2, width / 2, depth / 2, -depth / 2, .01, 60)
-      top.position.set(center.x, 12, center.z)
-      top.rotation.x = -Math.PI / 2
-      const scale = 4096 / Math.max(width, depth)
-      if (supportsStudio) {
+      if (trace) {
         tracing = await beginTrace()
-        const image = await tracing.frame(scene, model, top, Math.round(width * scale), Math.round(depth * scale), 32, signal, progress, surfaceOnly)
+        const image = await tracing.frame(scene, model, lens, width, height, 32, signal, progress, surfaceOnly)
         return new Promise(resolve => image.toBlob(resolve, 'image/png'))
       }
-      resize(Math.round(width * scale), Math.round(depth * scale), false)
+      const factor = previewCanvas ? (context ? 1280 : 800) / Math.max(width, height) : 1
+      resize(Math.round(width * factor), Math.round(height * factor), false)
       if (context) renderer.shadowMap.needsUpdate = true
-      if (context) renderer.render(scene, top)
-      else renderer.render(scene, top, null, surfaceOnly)
-      return new Promise((resolve, reject) => canvas.toBlob(blob =>
-        blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png'))
+      renderer.render(scene, lens, null, surfaceOnly)
+      if (previewCanvas) {
+        previewCanvas.width = canvas.width
+        previewCanvas.height = canvas.height
+        previewCanvas.getContext('2d').drawImage(canvas, 0, 0)
+        return
+      }
+      return new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
     } finally {
-      await tracing?.dispose()
+      if (tracing) await tracing.dispose()
       sheet.material.map = oldMap
       map?.dispose()
       for (const part of hidden) part.visible = true
-      resize(w, h, quick)
-      if (context) renderer.shadowMap.needsUpdate = true
+      if (shot.machine === 'mirror') rig.update(shot, tip)
+      if (!trace) {
+        resize(w, h, quick)
+        if (context) renderer.shadowMap.needsUpdate = true
+        renderer.render(scene, camera)
+      }
     }
   }
   return {
-    resize, setBed, render, beginTrace, traceFrame, overheadPNG, hardware: !!context,
+    resize, setBed, render, beginTrace, traceFrame, stillFrame, renderStill, hardware: !!context,
     supportsStudio, beginStudio, endStudio, readyLighting, enableLighting: baked?.enable,
   }
 }

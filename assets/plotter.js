@@ -1,5 +1,5 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=26'
+import { makeRig } from '../animation/rig.js?v=27'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=15'
 import { machines, doublePen } from '../animation/machines.js?v=34'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
@@ -7,7 +7,8 @@ import { layout, readText, typesetting, setGelForm } from './type.js?v=8'
 import { bed, work } from './work.js?v=9'
 import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
 import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
-import { controls } from './view.js?v=14'
+import { controls } from './view.js?v=15'
+import { exportDrawing } from './still.js?v=1'
 import { dial, notify } from './dials.js?v=2'
 
 const el = (id) => document.getElementById(id)
@@ -115,63 +116,14 @@ document.addEventListener('keydown', async event => {
   if (!['e', 's'].includes(key) || event.repeat || event.isComposing || event.defaultPrevented ||
       event.ctrlKey || event.metaKey || event.altKey || event.target.isContentEditable ||
       event.target.closest?.('input, textarea, select, [role="textbox"], dialog') ||
-      !lastFrame || exporting || active.timeline !== lastFrame.shot.timeline) return
+      !lastFrame || exporting || el('stage').inert || active.timeline !== lastFrame.shot.timeline) return
   event.preventDefault()
-  const { shot, point } = lastFrame
-  const surfaceOnly = key === 's'
   exporting = true
-  const controller = new AbortController()
-  const busy = el('exportProgress')
-  busy.querySelector('button').onclick = () => controller.abort()
-  busy.oncancel = event => { event.preventDefault(); controller.abort() }
-  const bar = busy.querySelector('progress')
-  bar.hidden = false
-  bar.value = 0
-  busy.querySelector('span').textContent = rig.supportsStudio ? 'Path tracing PNG' : 'Rendering PNG'
-  busy.querySelector('button').textContent = 'Cancel'
-  busy.showModal()
+  sound.motion(active.machine, lastFrame.point, false, 0)
   try {
-    let sheet
-    if (!['drill', 'mirror', 'gel'].includes(shot.machine)) {
-      sheet = document.createElement('canvas')
-      paperRenderer(sheet, 4096)(shot.timeline, shot.index, point)
-    }
-    const png = !rig.supportsStudio && surfaceOnly && ['plotter', 'sewing'].includes(shot.machine)
-      ? new Promise(resolve => sheet.toBlob(resolve, 'image/png'))
-      : rig.overheadPNG(surfaceOnly, sheet, shot, point, controller.signal, fraction => { bar.value = fraction })
-    request()
-    const blob = await png
-    busy.close()
-    controller.signal.throwIfAborted()
-    if (!blob) throw new Error('Empty image')
-    const url = URL.createObjectURL(blob)
-    const name = shot.machine + '-' + (surfaceOnly ? 'surface' : 'overhead') + '.png'
-    const dialog = el('exportPreview')
-    const img = dialog.querySelector('img')
-    const link = el('downloadPNG')
-    const restricted = embedded && window.origin === 'null' && !document.querySelector('meta[name="plotter-downloads"]')
-    link.hidden = restricted
-    el('exportSaveHint').hidden = !restricted
-    dialog.querySelector('button').onclick = () => dialog.close()
-    img.src = link.href = url
-    img.alt = link.download = name
-    dialog.onclose = () => {
-      img.removeAttribute('src')
-      link.removeAttribute('href')
-      URL.revokeObjectURL(url)
-    }
-    dialog.showModal()
-  } catch (error) {
-    if (!controller.signal.aborted) {
-      console.error(error)
-      bar.hidden = true
-      busy.querySelector('span').textContent = 'Could not export the drawing. ' + error.message
-      busy.querySelector('button').textContent = 'Close'
-      busy.querySelector('button').onclick = () => busy.close()
-      busy.oncancel = null
-    }
+    const cameras = key === 'e' ? view.exportViews(lastFrame.shot) : null
+    await exportDrawing(rig, lastFrame, cameras)
   } finally {
-    if (!bar.hidden) busy.close()
     last = null
     exporting = false
     request()
@@ -339,7 +291,7 @@ el('placement').onkeydown = (e) => {
   place(p)
 }
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && placing) place(null)
+  if (!exporting && e.key === 'Escape' && placing) place(null)
 })
 
 function picker(button, menu, closeOther) {
