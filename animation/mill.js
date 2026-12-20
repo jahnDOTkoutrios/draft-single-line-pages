@@ -326,7 +326,11 @@ function build(tile, n, bed, material, parent) {
       for (let k = 2; k < poly.length; k++) indices.push(base, base + k - 1, base + k)
     }
   }
-  if (!list.length) quad(0, 0, n, n)
+  // Align both sides of each tile boundary. A single tall quad against
+  // many short rows makes subpixel cracks at oblique camera angles.
+  if (!list.length) {
+    for (let j = 0; j < n; j++) quad(0, j, n, j + 1)
+  }
   else
     for (let j = 0; j < n; j++) {
       let start = 0
@@ -501,7 +505,7 @@ export function machinePlate({ model, bed, detail }) {
       }
   }
   let coarse = false
-  return function update({ timeline, index, layerStart }, point, quick = false) {
+  function update({ timeline, index, layerStart }, point, quick = false) {
     // Very shallow V engravings need a fine grid to capture the apex.
     if (timeline !== previous || sheet !== layerStart || coarse !== quick) {
       coarse = quick
@@ -574,4 +578,7 @@ export function machinePlate({ model, bed, detail }) {
     dirty.clear()
     time = point.time
   }
+  // All tiles share one material, including tiles built later during a cut.
+  update.material = material
+  return update
 }

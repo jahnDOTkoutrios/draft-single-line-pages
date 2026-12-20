@@ -2,7 +2,7 @@ import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
 import { gelKey, siliconeTint } from './gel-light.js?v=2'
-import { crest, outlet, wetFoot } from './gel-flow.js?v=2'
+import { crest, outlet, solidFront, strandEnds, wetFoot } from './gel-flow.js?v=4'
 import { defaultGelForm } from './gel-profiles.js'
 import { penAt } from './sequence.js?v=15'
 
@@ -110,6 +110,57 @@ function suspension(material, half) {
   }
 }
 
+function closure(parent, geometry) {
+  const mesh = new T.Mesh(geometry, parent.material)
+  mesh.name = 'GelPrint'
+  mesh.castShadow = mesh.receiveShadow = true
+  parent.add(mesh)
+  return mesh
+}
+
+// Keep one reusable buffer per printed colour. The exposed scan line
+// can cross several disconnected parts of a glyph, including its holes.
+function showFront(piece, edges) {
+  const { mesh, offset, limit, body } = piece
+  const { pos, normal: surface } = body.shape
+  const owns = edge => edge.offset >= offset && edge.offset < limit
+  let count = 0
+  for (const edge of edges.values()) if (owns(edge)) count += edge.faces.length
+  if (!count) return
+  const wall = piece.wall ??= closure(mesh, new T.BufferGeometry())
+  const geo = wall.geometry
+  if (!geo.attributes.position || geo.attributes.position.count < count) {
+    geo.dispose()
+    const capacity = T.MathUtils.ceilPowerOfTwo(count)
+    for (const attr of ['position', 'normal'])
+      geo.setAttribute(attr, new T.Float32BufferAttribute(capacity * 3, 3))
+    // Ultra export crops the spare part of indexed buffers to drawRange.
+    geo.setIndex(Array.from({ length: capacity }, (_, i) => i))
+    geo.deleteAttribute('color')
+  }
+  const { position, normal, color } = geo.attributes
+  const axis = new T.Vector3(), n = new T.Vector3()
+  let cursor = 0
+  for (const edge of edges.values()) {
+    if (!owns(edge)) continue
+    const { a, b } = edge
+    const dx = pos[3 * b] - pos[3 * a], dz = pos[3 * b + 2] - pos[3 * a + 2]
+    axis.set(-dz, 0, dx).normalize()
+    for (const v of edge.faces) {
+      position.setXYZ(cursor, pos[3 * v], pos[3 * v + 1], pos[3 * v + 2])
+      // Roll the shading into the adjoining silicone on both faces.
+      n.fromArray(surface, 3 * v)
+      n.addScaledVector(axis, Math.max(.25, .35 - n.dot(axis))).normalize()
+      normal.setXYZ(cursor++, n.x, n.y, n.z)
+    }
+  }
+  position.needsUpdate = normal.needsUpdate = true
+  geo.setAttribute('color', absorption(normal, body.scale / body.height, color))
+  geo.setDrawRange(0, cursor)
+  geo.computeBoundingSphere()
+  wall.visible = true
+}
+
 // A mesh's ordered triangles correspond to needle positions in the clip.
 // Draw ranges support reverse seeks, interrupted passes and layered colours.
 function deposits(root) {
@@ -117,6 +168,8 @@ function deposits(root) {
     clips = new Map(),
     rims = new WeakMap()
   const foot = wetFoot()
+  const dome = new T.SphereGeometry(1, 32, 8, 0, Math.PI * 2, 0, Math.PI / 2)
+  dome.setAttribute('color', absorption(dome.attributes.normal, 1))
   const stream = new T.Mesh(foot.geometry, silicone())
   stream.name = 'GelPrint'
   stream.visible = false
@@ -196,6 +249,7 @@ function deposits(root) {
     const pieces = []
     for (const body of clip.bodies || []) {
       const { shape, scale, height, glyph } = body
+      const front = clip.shot.gelForm === 'solid' ? solidFront(shape) : null
       if (!buffers.has(shape))
         buffers.set(shape, {
           position: new T.Float32BufferAttribute(shape.pos, 3),
@@ -237,7 +291,7 @@ function deposits(root) {
         mesh.name = 'GelPrint'
         mesh.castShadow = mesh.receiveShadow = true
         root.add(mesh)
-        pieces.push({ mesh, body, start, end, offset })
+        pieces.push({ mesh, body, start, end, offset, limit, front })
         start = end
       }
     }
@@ -268,7 +322,8 @@ function deposits(root) {
     const active = new Set(shot.timeline.clips.slice(shot.layerStart, shot.index + 1))
     for (const [clip, pieces] of clips) {
       if (active.has(clip)) continue
-      for (const { mesh, rim } of pieces) {
+      for (const { mesh, rim, wall } of pieces) {
+        wall?.geometry.dispose()
         if (rim) {
           root.remove(rim.mesh)
           rim.mesh.geometry.dispose()
@@ -295,6 +350,28 @@ function deposits(root) {
         const done = Math.min(end, lo)
         mesh.visible = done > start
         mesh.geometry.setDrawRange(0, mesh.visible ? cuts[done - 1].end - offset : 0)
+        if (piece.front || clip.shot.gelForm === 'strand') {
+          const progress = lo > start && lo < cuts.length ? cuts[lo - 1].end : 0
+          if (progress === piece.progress) continue
+          piece.progress = progress
+          if (piece.wall) piece.wall.visible = false
+          for (const cap of piece.caps ?? []) cap.visible = false
+          if (!progress) continue
+          if (piece.front) showFront(piece, piece.front(progress))
+          else {
+            const caps = piece.caps ??= []
+            let n = 0
+            for (const { offset: at, transform } of strandEnds(shape, progress)) {
+              if (at < offset || at >= piece.limit) continue
+              const cap = caps[n++] ??= closure(mesh, dome)
+              cap.matrixAutoUpdate = false
+              cap.matrix.copy(transform)
+              cap.matrixWorldNeedsUpdate = true
+              cap.visible = true
+            }
+          }
+          continue
+        }
         if (shape.courses && lo > start && lo < cuts.length) {
           // A bottom face revealed triangle by triangle has an exposed
           // sawtooth edge. Close it once the first contour pass is down.

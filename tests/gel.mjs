@@ -3,7 +3,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { compile, position } from '../animation/sequence.js'
 import { convert, gelParkHeight } from '../animation/machines.js'
-import { crest, outlet, wetFoot } from '../animation/gel-flow.js'
+import { crest, outlet, solidFront, strandEnds, wetFoot } from '../animation/gel-flow.js'
+import { strand } from '../animation/gel-strand.js'
+import { Vector3 } from '../animation/vendor.js'
 
 function print(text, settings) {
   const shot = {
@@ -92,6 +94,81 @@ test('the wet bead is reproducible on reverse seeks and reuses its buffers', () 
   assert.equal(draw(12), initial)
   assert.deepEqual(initial, snapshot)
   foot.geometry.dispose()
+})
+
+test('a partly printed solid B is closed on both faces, even after a reverse seek', () => {
+  const { shape, cuts } = print('B', { gelForm: 'solid' }).bodies[0]
+  const scan = solidFront(shape)
+  // The face and its underside have separate normals at their shared edge.
+  const ids = new Map()
+  const vertices = Array.from({ length: shape.pos.length / 3 }, (_, i) => {
+    const key = shape.pos.slice(3 * i, 3 * i + 3).join()
+    if (!ids.has(key)) ids.set(key, ids.size)
+    return ids.get(key)
+  })
+  for (const fraction of [.19, .48, .92, .48, 1]) {
+    const end = cuts[Math.floor((cuts.length - 1) * fraction)].end
+    const walls = scan(end)
+    assert.equal(walls.size === 0, fraction === 1)
+    const indices = shape.indices.slice(0, end)
+    for (const { faces } of walls.values()) indices.push(...faces)
+    const edges = new Set()
+    for (let i = 0; i < indices.length; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        const a = vertices[indices[i + k]], b = vertices[indices[i + (k + 1) % 3]]
+        if (!edges.delete(b * ids.size + a)) edges.add(a * ids.size + b)
+      }
+    }
+    assert.equal(edges.size, 0)
+  }
+})
+
+test('both ends of a growing loop match the strand, facing away from the print', () => {
+  const shape = strand('O', () => Array.from({ length: 81 }, (_, i) => {
+    const t = Math.PI * i / 40
+    return { x: 300 + 200 * Math.cos(t), y: 300 + 250 * Math.sin(t) }
+  }))
+  const strip = shape.strips[0], mid = Math.floor(strip.length / 2)
+  const ends = strandEnds(shape, strip[mid].end)
+  assert.equal(ends.length, 2)
+  for (const [j, { transform }] of ends.entries()) {
+    assert.ok(transform.determinant() > 0)
+    const i = j ? 0 : mid
+    const { x, y, z } = strip[i], neighbour = strip[i + (j ? 1 : -1)]
+    const outward = new Vector3(x - neighbour.x, y - neighbour.y, z - neighbour.z)
+    assert.ok(new Vector3(0, 1, 0).transformDirection(transform).dot(outward) > 0)
+    const base = j ? 0 : shape.indices[strip[mid].end - 1]
+    for (let k = 0; k < 32; k++) {
+      const t = (j ? -1 : 1) * Math.PI * k / 16
+      const rim = new Vector3(Math.cos(t), 0, Math.sin(t)).applyMatrix4(transform)
+      assert.ok(rim.distanceTo(new Vector3().fromArray(shape.pos, 3 * (base + k))) < 1e-6)
+    }
+  }
+  assert.deepEqual(strandEnds(shape, strip.at(-1).end), [])
+})
+
+test('the fresh gel rim stays outward-facing around sharp turns and counters', () => {
+  const origin = new Vector3(), u = new Vector3(), v = new Vector3()
+  const normal = new Vector3(), temp = new Vector3()
+  for (const settings of [
+    { gelForm: 'extrude' },
+    { gelForm: 'twist', gelTwist: 70 },
+    { gelForm: 'revolve', gelArc: -150 },
+    { gelForm: 'revolve', gelArc: 150 },
+  ]) {
+    for (const { shape } of print('RAWk', settings).bodies) {
+      const rim = crest(shape)
+      for (let i = 0; i < rim.indices.length; i += 3) {
+        const a = 3 * rim.indices[i], b = 3 * rim.indices[i + 1], c = 3 * rim.indices[i + 2]
+        origin.fromArray(rim.pos, a)
+        u.fromArray(rim.pos, b).sub(origin)
+        v.fromArray(rim.pos, c).sub(origin)
+        normal.fromArray(rim.normal, a)
+        normal.add(temp.fromArray(rim.normal, b)).add(temp.fromArray(rim.normal, c))
+        assert.ok(u.cross(v).dot(normal) > 0)
+      }
+    }
+  }
 })
 
 for (const settings of [

@@ -211,8 +211,10 @@ export function drill({ model, bed, group, detail, plaque }) {
   for (let i = 0; i < slots; i++) {
     const x = (i + 0.5) * pitch - table / 2
     box(bedParts, machined, x, 0.26, 0, pitch - 0.065, 0.017, bed.depth + 0.604)
-    box(bedParts, alloy, x, 0.269, 0, pitch - 0.025, 0.014, bed.depth + 0.604)
-    box(bedParts, steel, x - (pitch - 0.045) / 2, 0.2755, 0, 0.009, 0.001, bed.depth + 0.604)
+    // Keep the steel wear strip just proud of the alloy to avoid coincident faces.
+    box(bedParts, alloy, x, 0.26875, 0, pitch - 0.025, 0.0135, bed.depth + 0.604)
+    bedParts.add(new T.PlaneGeometry(0.009, bed.depth + 0.604).rotateX(-Math.PI / 2),
+      steel, x - (pitch - 0.045) / 2, 0.276, 0)
   }
   // The cut surface supplies the top face, all the way down into the
   // pockets. Cap only the underside and edges of the 5 mm aluminium blank.

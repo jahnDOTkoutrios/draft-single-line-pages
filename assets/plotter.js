@@ -1,5 +1,5 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=25'
+import { makeRig } from '../animation/rig.js?v=26'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=15'
 import { machines, doublePen } from '../animation/machines.js?v=34'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
@@ -31,7 +31,6 @@ const paint = paperRenderer(paper, matchMedia('(pointer:coarse)').matches ? 1400
 let lastFrame, exporting = false
 let active,
   rig,
-  lightingPreview,
   queued,
   last,
   placing = false,
@@ -477,7 +476,7 @@ function choose(id) {
   const model = machines[id]
   last = null
   place(null)
-  view.use(rig.setBed(bed, rig.hardware ? 'high' : 'draft', id, lightingPreview))
+  view.use(rig.setBed(bed, rig.hardware ? 'high' : 'draft', id))
   el('machineIcon').innerHTML = icon(id)
   el('machineName').textContent = model.label
   el('machineOpen').setAttribute('aria-label', 'Change machine, currently ' + model.label)
@@ -585,17 +584,26 @@ async function init() {
   el('machineOpen').disabled = el('pen').disabled = el('palette').inert = true
   refresh()
   try {
-    rig = await makeRig(canvas, paper)
-    if (rig.hardware && new URLSearchParams(location.search).get('lighting') === 'cycles') {
-      try {
-        const { preview } = await import('../animation/plotter-light.js')
-        lightingPreview = await preview(request)
-      } catch (error) {
-        console.warn('Using the original lighting.', error)
+    rig = await makeRig(canvas, paper, request)
+    if (rig.enableLighting && new URLSearchParams(location.search).get('lighting') === 'cycles') {
+      const group = document.createElement('div')
+      group.id = 'lighting'
+      group.setAttribute('role', 'group')
+      group.setAttribute('aria-label', 'Machine lighting')
+      for (const label of ['Original', 'Blender']) {
+        const button = document.createElement('button')
+        button.textContent = label
+        button.setAttribute('aria-pressed', String(label === 'Blender'))
+        button.onclick = () => {
+          for (const choice of group.children) choice.setAttribute('aria-pressed', String(choice === button))
+          rig.enableLighting(label === 'Blender')
+        }
+        group.append(button)
       }
+      el('entry').append(group)
     }
     canvas.addEventListener('webglcontextrestored', () => {
-      view.use(rig.setBed(bed, 'high', active.machine, lightingPreview))
+      view.use(rig.setBed(bed, 'high', active.machine))
       request()
     })
     choose('plotter')

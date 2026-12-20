@@ -418,7 +418,7 @@ export function printer({ model, bed, group, detail, plaque }) {
   disk(head, orange, 0, 0.628, 0.189, 0.034, 0.005, 32)
   for (const x of [-0.166, 0.166]) for (const h of [0.481, 0.775]) fastener(head, x, h, 0.145)
   // Heater cartridge, radiating fins and the break between steel and brass.
-  round(head, black, 0, 0.4, 0, 0.097, 0.063, 32)
+  round(head, black, 0, 0.4, 0, 0.097, 0.061, 32)
   round(head, blade, 0, 0.332, 0, 0.059, 0.172)
   for (let i = 0; i < 6; i++) round(head, steel, 0, 0.26 + i * 0.023, 0, 0.084, 0.013)
   round(head, copper, 0, 0.23, 0, 0.039, 0.041)

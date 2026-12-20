@@ -1,7 +1,7 @@
 // The motion samples follow the material. Sample the programmed path directly
 // so a seek, a pause and a slow-motion render produce the same liquid interface.
 import { gelParkHeight } from './machines.js?v=34'
-import { MathUtils, BufferGeometry, Float32BufferAttribute } from './vendor.js?v=6'
+import { MathUtils, BufferGeometry, Float32BufferAttribute, Vector3, Matrix4 } from './vendor.js?v=6'
 
 const { clamp, smoothstep } = MathUtils
 const lip = 19 // Draft font units, before scaling the glyph to the bed
@@ -19,6 +19,55 @@ function arc(loop) {
   const total = length.at(-1) || 1
   for (let i = 1; i < loop.length; i++) length[i] /= total
   return length
+}
+
+// The wet bead reaches a little beyond the contour to cover the wall.
+const inset = .96
+
+function rimSections(loop) {
+  const n = loop.length - 1
+  const rings = []
+  for (let i = 0; i < n; i++) {
+    const a = loop[(i + n - 1) % n], b = loop[i], c = loop[(i + 1) % n]
+    const dx = c.x - a.x, dz = c.z - a.z
+    const length = Math.hypot(dx, dz) || 1
+    rings.push({
+      x: b.x + .21 * (a.x + c.x - 2 * b.x),
+      y: b.y + .21 * (a.y + c.y - 2 * b.y),
+      z: b.z + .21 * (a.z + c.z - 2 * b.z),
+      nx: -dz / length, nz: dx / length, radius: lip,
+    })
+  }
+  // Round the turn across neighbouring sections without changing the path.
+  // Revolved layers tilt out of plane, compressing the projected turns.
+  const passes = loop.some(p => p.y !== loop[0].y) ? 9 : 4
+  for (let pass = 0; pass < passes; pass++) {
+    for (let i = 0; i < n; i++) {
+      const a = rings[(i + n - 1) % n], b = rings[i], c = rings[(i + 1) % n]
+      const x = a.nx + 2 * b.nx + c.nx, z = a.nz + 2 * b.nz + c.nz
+      const length = Math.hypot(x, z) || 1
+      b.nextX = x / length
+      b.nextZ = z / length
+    }
+    for (const ring of rings) {
+      ring.nx = ring.nextX
+      ring.nz = ring.nextZ
+    }
+  }
+  // At a tight corner two inward rays can intersect inside the bead.
+  // Limit each radius just before that crossing so its triangles stay
+  // front-facing. Keep the height, cut offsets and nozzle motion intact.
+  for (let i = 0; i < n; i++) {
+    const a = rings[i], b = rings[(i + 1) % n]
+    const turn = a.nz * b.nx - a.nx * b.nz
+    if (turn <= 0) continue
+    const dx = b.x - a.x, dz = b.z - a.z
+    const projected = Math.hypot(dx, dz) / (Math.hypot(dx, b.y - a.y, dz) || 1)
+    const factor = .8 * projected / ((1 + inset) * turn)
+    a.radius = clamp((dx * b.nz - dz * b.nx) * factor, .02 * lip, a.radius)
+    b.radius = clamp((dx * a.nz - dz * a.nx) * factor, .02 * lip, b.radius)
+  }
+  return rings
 }
 
 export function crest(shape) {
@@ -47,21 +96,17 @@ export function crest(shape) {
     const start = vertex
     const n = loop.length - 1
     starts.fill(start / sides, start / sides, start / sides + n)
+    const rings = rimSections(loop)
     for (let i = 0; i < n; i++) {
-      const a = loop[(i + n - 1) % n], b = loop[i], c = loop[(i + 1) % n]
-      const dx = c.x - a.x, dz = c.z - a.z
-      const length = Math.hypot(dx, dz) || 1
-      // Directed boundaries place the material to the same side for both
-      // outside contours and the counters of a letter.
-      const nx = -dz / length, nz = dx / length
+      const { x, y, z, nx, nz, radius } = rings[i]
       for (let j = 0; j < sides; j++) {
         const angle = j * Math.PI * 2 / sides
         const u = Math.cos(angle), v = Math.sin(angle)
-        const offset = lip * (u - 0.96)
+        const offset = radius * (u - inset)
         const k3 = 3 * vertex++
-        pos[k3] = b.x + .21 * (a.x + c.x - 2 * b.x) + nx * offset
-        pos[k3 + 1] = b.y + lip * v
-        pos[k3 + 2] = b.z + .21 * (a.z + c.z - 2 * b.z) + nz * offset
+        pos[k3] = x + nx * offset
+        pos[k3 + 1] = y + lip * v
+        pos[k3 + 2] = z + nz * offset
         normal[k3] = nx * u
         normal[k3 + 1] = v
         normal[k3 + 2] = nz * u
@@ -77,6 +122,55 @@ export function crest(shape) {
     }
   }
   return { pos, normal, indices, covered, limit, starts, lip, sides, foundation: offsets[count], stride: sides * 6 }
+}
+
+// A solid scan deposits paired upper and lower triangles in opposite
+// order. Only unpaired upper edges need a wall down to the lower face.
+// Retain the moving boundary between samples, rebuilding on a reverse seek.
+export function solidFront({ pos, indices }) {
+  const edges = new Map(), count = pos.length / 3
+  let cursor = 0
+  return end => {
+    if (end < cursor) {
+      cursor = 0
+      edges.clear()
+    }
+    for (; cursor < end; cursor += 6) {
+      for (let j = 0; j < 3; j++) {
+        const k = (j + 1) % 3
+        const a = indices[cursor + j], b = indices[cursor + k]
+        if (edges.delete(b * count + a)) continue
+        const lowerA = indices[cursor + 5 - j], lowerB = indices[cursor + 5 - k]
+        const faces = []
+        if (pos[3 * a + 1]) faces.push(a, lowerA, b)
+        if (pos[3 * b + 1]) faces.push(b, lowerA, lowerB)
+        if (faces.length) edges.set(a * count + b, { a, b, offset: cursor, faces })
+      }
+    }
+    return edges
+  }
+}
+
+// Match the actual elliptical cross section, including its roll. A closed
+// stroke also needs a backwards cap until it meets its starting ring.
+export function strandEnds({ pos, indices, strips }, end) {
+  const strip = strips.find(s => s[0].end < end && end < s.at(-1).end)
+  if (!strip) return []
+  const start = strip[0].end
+  const sides = (strip[1].end - start) / 6
+  const caps = []
+  function cap(base, sign, offset) {
+    const point = j => new Vector3().fromArray(pos, (base + j) * 3)
+    const center = point(0).lerp(point(sides / 2), .5)
+    const x = point(0).sub(center), z = point(sides / 4).sub(center).multiplyScalar(sign)
+    // Open strokes are already rounded down to one point at their start.
+    if (z.lengthSq() < 1e-8) return
+    const y = new Vector3().crossVectors(z, x).setLength(z.length() * .72)
+    caps.push({ offset, transform: new Matrix4().makeBasis(x, y, z).setPosition(center) })
+  }
+  cap(indices[end - 1], 1, end - 1)
+  cap(indices[start], -1, start)
+  return caps
 }
 
 export function outlet(clip, tip) {

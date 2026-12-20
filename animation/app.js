@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=25'
+import { makeRig, cameras } from './rig.js?v=26'
 import {
   detailRenderer,
   penAt,
@@ -22,7 +22,7 @@ import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraNam
 import { siliconeTint } from './gel-light.js?v=2'
 import { gelProfiles, defaultGelForm } from './gel-profiles.js'
 import { study, crossCuts } from './study.js'
-import { videoFormat, renderVideo } from './export.js?v=7'
+import { videoFormat, renderVideo } from './export.js?v=8'
 
 const el = (id) => document.getElementById(id)
 const canvas = el('canvas'),
@@ -2560,8 +2560,13 @@ function exportsUI() {
         duration,
         fps: rate,
         signal: running.signal,
-        draw(seconds) {
-          draw(Math.min(upper, offset + seconds))
+        async draw(seconds) {
+          // On a cut, wait for the next machine's lighting before encoding
+          // its first frame so it doesn't change partway into a shot.
+          const at = Math.min(upper, offset + seconds)
+          await rig.readyLighting(timeline.clips[currentClip(timeline, at)].machine)
+          running.signal.throwIfAborted()
+          draw(at)
           if (tracing) return rig.traceFrame(tracing, width, height, running.signal).then(image => ctx.drawImage(image, 0, 0))
           if (ctx) ctx.drawImage(canvas, 0, 0, width, height)
         },
@@ -2644,7 +2649,10 @@ async function init() {
   }
   el('fpsLabel').textContent = el('fps').value + ' fps'
   const assets = await Promise.all([
-    makeRig(canvas, paper),
+    makeRig(canvas, paper, () => {
+      rendered = null
+      if (initialized && !running && !playing) draw(time)
+    }),
     document.fonts?.load('35px Draft').catch(() => undefined),
   ])
   rig = assets[0]

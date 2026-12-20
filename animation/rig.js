@@ -1,8 +1,9 @@
-import { machinePlate } from './mill.js?v=4'
+import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=34'
-import { drill } from './drill.js'
-import { printer } from './printer.js?v=3'
-import { gel } from './gel.js?v=8'
+import { drill } from './drill.js?v=2'
+import { printer } from './printer.js?v=4'
+import { gel } from './gel.js?v=10'
+import { cyclesLighting } from './cycles.js?v=1'
 import { machinePanel } from './panel.js'
 import { gelKey } from './gel-light.js?v=2'
 import { mirror, armSize } from './mirror.js'
@@ -80,6 +81,7 @@ function lighting(scene, renderer) {
   const sky = new THREE.HemisphereLight()
   scene.add(key, rim, fill, sky)
   return function setLighting(width, depth, quality, quick) {
+    if (scene.userData.machine === 'mirror') depth += 1.55
     const icy = scene.userData.machine === 'gel'
     if (icy) {
       key.position.set(...gelKey)
@@ -108,7 +110,12 @@ function lighting(scene, renderer) {
       sky.color.setHex(hdr ? 5395544 : 9606295)
       sky.groundColor.setHex(hdr ? 10328725 : 14144980)
       sky.intensity = Math.PI
-      scene.environmentIntensity = 0.36
+      scene.environmentIntensity = scene.userData.baked ? 0.47 : 0.36
+      if (scene.userData.baked && hdr) {
+        key.intensity *= 0.95
+        rim.color.setHex(0xf1f8ff)
+        sky.intensity *= 0.87
+      }
     }
     const mapWidth = Math.min(quality.environment, mobile ? 512 : 1024)
     if (hdr && scene.environment?.image.width !== mapWidth) {
@@ -125,8 +132,12 @@ function lighting(scene, renderer) {
     }
     const radius = Math.hypot(width / 2, depth / 2, 1.9)
     const texel = (2 * radius) / resolution
-    shadow.radius = icy ? THREE.MathUtils.clamp(0.032 / texel, 2, 12) : THREE.MathUtils.clamp(0.008 / texel, 1.5, 4)
-    shadow.intensity = icy ? 0.34 : 0.77
+    // Keep moving contact in the live PCF pass. Broaden the key when
+    // Cycles supplies the short-range shadow inside each assembly.
+    const baked = scene.userData.baked
+    const softness = icy ? 0.032 : baked ? 0.021 : 0.008
+    shadow.radius = THREE.MathUtils.clamp(softness / texel, icy ? 2 : 1.5, icy ? 12 : baked ? 8 : 4)
+    shadow.intensity = icy ? 0.34 : baked ? 0.64 : 0.77
     shadow.normalBias = 0.78 * texel
     shadow.bias = (-0.4 * texel) / (shadow.camera.far - shadow.camera.near)
     Object.assign(shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius })
@@ -332,7 +343,7 @@ const nibProfile = [
 ]
 
 function smoothHardware(part, detail) {
-  if (!detail.bevel) return
+  if (!detail.bevel && part.name !== 'Steel_nib') return
   const original = part.geometry
   if (part.name === 'Steel_nib') {
     part.geometry = turnedPart(nibProfile, detail.sides)
@@ -585,7 +596,9 @@ function machineParts(model, paper, bed, detail, machine) {
   if (milling) model.getObjectByName('A4').visible = false
   const updateSheet = canvasSurface(sheet.material, detail.anisotropy)
   const updateDetail = detail.full && !milling ? makePaperDetail(model, sheet, bed, detail) : null
+  let dialSpeed, cutDepth, clock, ink
   return {
+    stock: milling?.material,
     update(shot, point, quick) {
       update(shot, point)
       milling?.(shot, point, quick)
@@ -598,11 +611,18 @@ function machineParts(model, paper, bed, detail, machine) {
       updateDetail?.(point, patch, quick)
     },
     pose(shot, point) {
+      // The spindle, fan and stitch mechanism can move with stationary XYZ.
+      const t = machine === 'sewing' ? point.time ?? shot.seconds : shot.seconds ?? point.time
       const changed =
+        dialSpeed !== shot.speed || cutDepth !== shot.cutDepth || clock !== t || ink !== point.ink ||
         group.userData.tool !== shot.tool ||
         group.position.x !== point.x ||
         group.position.z !== point.z ||
         group.position.y !== 0.326 + point.h
+      dialSpeed = shot.speed
+      cutDepth = shot.cutDepth
+      clock = t
+      ink = point.ink
       group.userData.tool = shot.tool
       group.position.set(point.x, 0.326 + point.h, point.z)
       return changed
@@ -724,7 +744,7 @@ export const cameras = {
   'Low angle': [-24, 22, 100],
 }
 
-export async function makeRig(canvas, paper) {
+export async function makeRig(canvas, paper, redraw = () => {}) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
   const renderer = context
     ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
@@ -771,7 +791,17 @@ export async function makeRig(canvas, paper) {
   }
   let currentQuality = 'high'
   let preview = false
-  function setBed(next, quality = 'high', machine = 'plotter', lightingPreview = null) {
+  const mode = new URLSearchParams(location.search).get('lighting')
+  const baked = context && mode !== 'original' && typeof DecompressionStream !== 'undefined'
+    ? cyclesLighting(() => {
+        scene.userData.baked = baked.active()
+        if (bed) setLighting(bed.width + 1.23, bed.depth + 0.9, qualityLevels[currentQuality], preview)
+        redraw()
+      })
+    : null
+  function setBed(next, quality = 'high', machine = 'plotter') {
+    baked?.clear()
+    scene.userData.baked = false
     scene.userData.machine = machine
     if (model) {
       scene.remove(model)
@@ -818,14 +848,14 @@ export async function makeRig(canvas, paper) {
     shadow.material = floorMaterial
     floorMaterial.map = floorMaps[machine] ??= chassisShadow(machine)
     fitShadow(shadow, width, depth, machine)
-    setLighting?.(width, machine === 'mirror' ? depth + 1.55 : depth, detail, preview)
+    setLighting?.(width, depth, detail, preview)
     rig =
       machine === 'plotter'
         ? parts(model, paper, scene.environment, bed, detail)
         : machineParts(model, paper, bed, detail, machine)
     if (preview) rig.setPreview(true)
     scene.add(model)
-    lightingPreview?.attach(model, shadow)
+    if (!studio) baked?.attach(model, machine, bed, rig.stock)
     return model
   }
   function resize(w, h, quick = false) {
@@ -844,10 +874,18 @@ export async function makeRig(canvas, paper) {
       renderer.setSize(w, h, quick, currentQuality)
     }
   }
+  function useMachine(machine) {
+    if (machine !== scene.userData.machine) setBed(bed, currentQuality, machine)
+  }
+  function readyLighting(machine) {
+    if (machine) useMachine(machine)
+    return baked?.ready() ?? Promise.resolve(0)
+  }
   function render(shot, point, focus, paint = true, detail = null) {
     const machine = shot.machine || 'plotter'
-    if (machine !== scene.userData.machine) setBed(bed, currentQuality, machine)
+    useMachine(machine)
     if (rig.extrude) point = { ...point, h: point.h + rig.extrude(shot, point) }
+    baked?.position.set(point.x, point.h, point.z)
     const moved = rig.pose(shot, point)
     rig.update?.(shot, point, preview)
     if (context && moved) renderer.shadowMap.needsUpdate = true
@@ -933,6 +971,8 @@ export async function makeRig(canvas, paper) {
     return session.frame(scene, model, camera, width, height, 8, signal)
   }
   async function overheadPNG(surfaceOnly, sheetImage, shot, point, signal, progress) {
+    await readyLighting()
+    signal?.throwIfAborted()
     let tracing
     const hidden = []
     const sheet = model.getObjectByName('A4_2')
@@ -993,5 +1033,8 @@ export async function makeRig(canvas, paper) {
       if (context) renderer.shadowMap.needsUpdate = true
     }
   }
-  return { resize, setBed, render, beginTrace, traceFrame, overheadPNG, hardware: !!context, supportsStudio, beginStudio, endStudio }
+  return {
+    resize, setBed, render, beginTrace, traceFrame, overheadPNG, hardware: !!context,
+    supportsStudio, beginStudio, endStudio, readyLighting, enableLighting: baked?.enable,
+  }
 }

@@ -178,7 +178,7 @@ async function encodeFrames(settings, {format, config, track}) {
 // Older browsers can capture the WebGL canvas in real time.
 async function recordCanvas(settings, {mimeType, bitrate}) {
   const {canvas, draw, fps, duration, signal, progress} = settings
-  draw(0)
+  await draw(0)
   const stream = canvas.captureStream(fps)
   let recorder, failure
   const chunks = []
@@ -204,7 +204,7 @@ async function recordCanvas(settings, {mimeType, bitrate}) {
       if (failure) throw failure
       if (recorder.state === 'inactive') throw new Error('Recording ended early.')
       if (track.readyState === 'ended') throw new Error('Recording was interrupted.')
-      draw(elapsed)
+      await draw(elapsed)
       track.requestFrame?.()
       if (elapsed === duration) break
       progress?.(elapsed / duration)
