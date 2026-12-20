@@ -3,11 +3,13 @@
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
+import { balanceLights, tileWindow, createResolve, exportGeometry } from './trace-resolve.js?v=1'
+
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-function copyPixels(gl, output, x, y, width, height) {
+function copyPixels(gl, output, x, y, width, height, left, bottom) {
   const rgba = new Uint8Array(width * height * 4)
-  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
+  gl.readPixels(left, bottom, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
   // The export scene has an opaque background even when the bath is empty.
   if (gl.isContextLost() || (rgba[3] === 0 && !rgba.some((v, i) => i % 4 === 3 && v)))
     throw new Error('The graphics device could not read the rendered image.')
@@ -45,8 +47,11 @@ export function traceSession() {
     renderer.forceContextLoss()
     throw error
   }
+  const filter = createResolve()
+  const origin = balanceLights(tracer._pathTracer.material)
   tracer.stableNoise = true
   tracer.bounces = 3
+  tracer.filterGlossyFactor = 0.35
   tracer.renderDelay = tracer.fadeDuration = tracer.minSamples = 0
   tracer.rasterizeScene = tracer.dynamicLowRes = false
   tracer.textureSize.set(2048, 2048)
@@ -59,6 +64,13 @@ export function traceSession() {
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.003
   const copies = new WeakMap()
+  // The guide uploads cropped geometry to the GPU. Release those temporary
+  // buffers between video frames without disposing the live model.
+  const cropped = []
+  function releaseCrops() {
+    for (const geometry of cropped) geometry.dispose()
+    cropped.length = 0
+  }
   const opticalMaterials = new Map()
   function materialFor(part, bath) {
     const source = part.material
@@ -82,8 +94,8 @@ export function traceSession() {
       finish.map.needsUpdate = true
       return finish
     }
-    // Use the tracer's standard surface for silicone. Reusing the live
-    // renderer’s physical sheen here turns the deposits black.
+    // The live sheen shader is raster-only. A dielectric skin catches the
+    // studio panels, with a little pigment fill in the recessed surfaces.
     if (part.name === 'GelPrint') {
       const key = [source.color.getHex(), source.roughness, source.metalness, source.side].join('/')
       if (!opticalMaterials.has(key))
@@ -93,12 +105,21 @@ export function traceSession() {
             color: source.color,
             side: source.side,
             vertexColors: true,
-            emissive: source.emissive,
-            roughness: source.roughness,
+            emissive: source.emissive.clone().multiplyScalar(1.38),
+            roughness: Math.max(0.19, source.roughness * 0.62),
             metalness: source.metalness,
           }),
         )
       return opticalMaterials.get(key)
+    }
+    if (part.name === 'BathTray') {
+      if (!opticalMaterials.has(source)) {
+        const tray = source.clone()
+        tray.emissive.setHex(0x485d70)
+        tray.roughness = 0.62
+        opticalMaterials.set(source, tray)
+      }
+      return opticalMaterials.get(source)
     }
     const medium = source.userData.opticalMedium
     if (!medium) return source
@@ -124,6 +145,7 @@ export function traceSession() {
     async frame(source, model, camera, width, height, samples, signal, progress, surfaceOnly = false) {
       signal?.throwIfAborted()
       model.updateWorldMatrix(true, true)
+      releaseCrops()
       scene.clear()
       const bath = source.userData.machine === 'gel'
       if (!surfaceOnly) scene.add(ground)
@@ -145,6 +167,13 @@ export function traceSession() {
         copy.lookAt(light.target.position)
         scene.add(copy)
       }
+      if (bath) {
+        // A strip box reflects along the curved lip of the extrusions.
+        const strip = new RectAreaLight(0xfffaf3, 8, 7.5, 1.05)
+        strip.position.set(1.6, 8, 4)
+        strip.lookAt(0, 0, 0)
+        scene.add(strip)
+      }
       model.traverseVisible((part) => {
         if (!part.isMesh || part.name === 'PaperDetail' || !part.geometry.drawRange.count) return
         let copy = copies.get(part)
@@ -153,20 +182,8 @@ export function traceSession() {
           copy.matrixAutoUpdate = false
           copies.set(part, copy)
         }
-        const geom = part.geometry
-        copy.geometry = geom
-        // Dynamic deposits and cuts reserve spare triangles beyond drawRange.
-        if (geom.index && geom.drawRange.count < geom.index.count) {
-          copy.geometry = geom.clone()
-          copy.geometry.setIndex(
-            Array.from(
-              geom.index.array.subarray(geom.drawRange.start, geom.drawRange.start + geom.drawRange.count),
-            ),
-          )
-          // The advancing silicone edge can start mid-buffer. Its visible
-          // triangles now start at zero in the cropped export geometry.
-          copy.geometry.setDrawRange(0, copy.geometry.index.count)
-        }
+        copy.geometry = exportGeometry(part.geometry)
+        if (copy.geometry !== part.geometry) cropped.push(copy.geometry)
         copy.material = materialFor(part, bath)
         copy.matrix.copy(part.matrixWorld)
         scene.add(copy)
@@ -182,9 +199,8 @@ export function traceSession() {
       // and the projection at every join. Build the BVH once per frame.
       const cols = Math.ceil(width / 1280),
         rows = Math.ceil(height / 1280)
-      // In the pinned tracer, RANDOM_TYPE 0 selects independent pixel paths.
-      // Shared stratified samples can bias the lighting of entire view crops.
-      tracer._pathTracer.material.setDefine('RANDOM_TYPE', cols*rows > 1 ? 0 : 2)
+      tracer.renderToCanvasCallback = (target, renderer, quad) =>
+        filter.resolve(target, renderer, quad, scene, view, samples)
       tracer.setScene(scene, view)
       const gl = renderer.getContext()
       for (let row = 0; row < rows; row++)
@@ -193,10 +209,13 @@ export function traceSession() {
             y = Math.floor((row * height) / rows)
           const w = Math.floor(((col + 1) * width) / cols) - x,
             h = Math.floor(((row + 1) * height) / rows) - y
-          renderer.setSize(w, h, false)
-          view.setViewOffset(width, height, x, y, w, h)
+          // Sample across tile boundaries, then read back only the interior.
+          const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height)
+          origin?.set(x - left, height - y - h - bottom)
+          renderer.setSize(tw, th, false)
+          view.setViewOffset(width, height, x - left, y - top, tw, th)
           tracer.setCamera(view)
-          tracer.tiles.set(Math.ceil(w / 512), Math.ceil(h / 512))
+          tracer.tiles.set(Math.ceil(tw / 512), Math.ceil(th / 512))
           tracer.renderToCanvas = false
           while (tracer.samples < samples) {
             signal?.throwIfAborted()
@@ -215,7 +234,7 @@ export function traceSession() {
           } finally {
             tracer.pausePathTracing = false
           }
-          copyPixels(gl, output, x, y, w, h)
+          copyPixels(gl, output, x, y, w, h, left, bottom)
         }
       return image
     },
@@ -227,6 +246,8 @@ export function traceSession() {
       }
       ground.geometry.dispose()
       ground.material.dispose()
+      releaseCrops()
+      filter.dispose()
       tracer.dispose()
       renderer.dispose()
       renderer.forceContextLoss()

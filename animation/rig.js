@@ -1103,7 +1103,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     camera.updateProjectionMatrix()
   }
   async function beginTrace() {
-    const { traceSession } = await import('./pathtrace.js?v=8')
+    const { traceSession } = await import('./pathtrace.js?v=9')
     return traceSession()
   }
   function traceFrame(session, width, height, signal) {
@@ -1176,7 +1176,9 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       }
       if (trace) {
         tracing = await beginTrace()
-        const image = await tracing.frame(scene, model, lens, width, height, 32, signal, progress, surfaceOnly)
+        // Twenty paths complete both the four-source studio cycle and
+        // the five-source gel cycle before the edge-aware resolve.
+        const image = await tracing.frame(scene, model, lens, width, height, 20, signal, progress, surfaceOnly)
         return new Promise(resolve => image.toBlob(resolve, 'image/png'))
       }
       const factor = previewCanvas ? (context ? 1280 : 800) / Math.max(width, height) : 1
