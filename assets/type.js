@@ -236,7 +236,7 @@ export function typesetting(edit, size) {
     const end = list.children.length - 1
     focus(key === 'Home' ? 0 : key === 'End' ? end : clamp(index + (key === 'ArrowDown' ? 1 : -1), 0, end))
   }
-  for (const [id, label, title] of [
+  for (const [id, label, name] of [
     ['ss04', 'a', 'Single-storey a'],
     ['ss02', 'CDGOQ0€', 'Rounded capitals, zero and euro'],
     ['ss06', 'g', 'Single-storey g'],
@@ -246,8 +246,7 @@ export function typesetting(edit, size) {
   ]) {
     const option = document.createElement('button')
     option.textContent = label
-    option.title = title
-    option.setAttribute('aria-label', title)
+    option.setAttribute('aria-label', name)
     option.setAttribute('aria-pressed', 'false')
     option.style.fontFeatureSettings = '"' + id + '"'
     option.onclick = () => {

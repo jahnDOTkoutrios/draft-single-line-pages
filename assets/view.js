@@ -142,7 +142,7 @@ export function controls(canvas, request, actions, reduced) {
   function setView(next) {
     mode = next
     canvas.dataset.view = mode
-    canvas.title = 'Tap for ' + labels[(views.indexOf(mode) + 1) % views.length] + ' view'
+    canvas.setAttribute('aria-description', labels[views.indexOf(mode)] + ' view')
     request()
   }
   function toggleView() {

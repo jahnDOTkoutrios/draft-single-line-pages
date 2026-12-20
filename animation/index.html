@@ -9,12 +9,12 @@
     <link rel="icon" href="../mark.svg" />
     <link rel="preload" href="../plotter.glb" as="fetch" crossorigin />
     <link rel="stylesheet" href="style.css?v=7" />
-    <script type="module" src="app.js?v=17"></script>
+    <script type="module" src="app.js?v=18"></script>
   </head>
   <body>
     <header>
       <div class="tools">
-        <button id="projectOpen" aria-label="Project options" title="New, save or open a sequence">
+        <button id="projectOpen" aria-label="Project options" aria-description="New, save or open a sequence">
           <img alt="" src="../mark.svg" />
           <h1>Draft Single Line</h1>
           <!-- @license lucide-static v1.93.0 - ISC -->
@@ -34,13 +34,13 @@
 </svg>
 
         </button>
-        <button id="newQuick" aria-label="New blank sequence" title="New blank sequence">
+        <button id="newQuick" aria-label="New blank sequence">
           <svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
             <path d="M12 4v16M4 12h16" />
           </svg>
         </button>
         <div class="history">
-          <button id="undo" class="" aria-label="Undo" title="Undo"><!-- @license lucide-static v1.93.0 - ISC -->
+          <button id="undo" class="" aria-label="Undo"><!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-undo-2"
   class="lucide lucide-undo-2"
   xmlns="http://www.w3.org/2000/svg"
@@ -57,7 +57,7 @@
   <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11" />
 </svg>
 </button
-          ><button id="redo" class="" aria-label="Redo" title="Redo"><!-- @license lucide-static v1.93.0 - ISC -->
+          ><button id="redo" class="" aria-label="Redo"><!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-redo-2"
   class="lucide lucide-redo-2"
   xmlns="http://www.w3.org/2000/svg"
@@ -78,7 +78,7 @@
       </div>
       <div class="device">
         <div class="wordField">
-          <button id="type" title="Typesetting" aria-label="Typesetting">Aa</button
+          <button id="type" aria-label="Typesetting">Aa</button
           ><textarea
             id="text"
             rows="1"
@@ -90,7 +90,7 @@
             placeholder="Camera only"
           ></textarea
           ><span aria-hidden="true" id="textSample"></span
-          ><button id="empty" aria-label="Clear text" title="Clear text"><!-- @license lucide-static v1.93.0 - ISC -->
+          ><button id="empty" aria-label="Clear text"><!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-circle-x"
   class="lucide lucide-circle-x"
   xmlns="http://www.w3.org/2000/svg"
@@ -111,7 +111,7 @@
         </div>
       </div>
       <div class="tools right">
-        <div class="select quality" title="Preview render quality">
+        <div class="select quality">
           <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-aperture"
   class="lucide lucide-aperture"
@@ -139,7 +139,7 @@
             <option value="ultra">Ultra</option>
           </select>
         </div>
-        <button id="hide" class="" aria-label="Hide UI" title="Hide UI">
+        <button id="hide" class="" aria-label="Hide UI">
           <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-scan"
   class="lucide lucide-scan"
@@ -160,7 +160,7 @@
 </svg>
 <span>Hide UI</span>
         </button>
-        <button id="exportOpen" class="primary" aria-label="Export" title="Export">
+        <button id="exportOpen" class="primary" aria-label="Export">
           <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-download"
   class="lucide lucide-download"
@@ -185,7 +185,7 @@
     <main>
       <div id="view">
         <div id="previewControls" role="group" aria-label="Preview controls">
-        <button id="formatOpen" aria-label="Frame and machine size" title="Edit frame and machine dimensions">
+        <button id="formatOpen" aria-label="Frame and machine size" aria-description="Edit frame and machine dimensions">
           <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-proportions"
   class="lucide lucide-proportions"
@@ -221,7 +221,7 @@
 </svg>
 
         </button>
-        <button id="machineOpen" aria-label="Change machine" title="Change machine" aria-haspopup="menu" aria-expanded="false">
+        <button id="machineOpen" aria-label="Change machine" aria-haspopup="menu" aria-expanded="false">
           <span class="modelArt"></span><span class="modelName">Pen plotter</span
           ><!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-chevron-down"
@@ -240,7 +240,7 @@
 </svg>
 
         </button>
-        <button id="saveStatus" aria-label="Save or open project" title="Save or open project">
+        <button id="saveStatus" aria-label="Save or open project">
           <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-save"
   class="lucide lucide-save"
@@ -331,7 +331,7 @@ Machine</button>
         <div class="heading" id="shotHeader">
           <h2 id="shotTitle">Shot 01</h2>
           <div class="actions">
-            <button id="earlier" class="" aria-label="Move shot earlier" title="Move shot earlier">
+            <button id="earlier" class="" aria-label="Move shot earlier">
               <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-chevron-left"
   class="lucide lucide-chevron-left"
@@ -348,7 +348,7 @@ Machine</button>
   <path d="m15 18-6-6 6-6" />
 </svg>
 </button
-            ><button id="later" class="" aria-label="Move shot later" title="Move shot later">
+            ><button id="later" class="" aria-label="Move shot later">
               <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-chevron-right"
   class="lucide lucide-chevron-right"
@@ -366,7 +366,7 @@ Machine</button>
 </svg>
 
             </button>
-            <button id="copy" class="" aria-label="Duplicate shot" title="Duplicate shot">
+            <button id="copy" class="" aria-label="Duplicate shot">
               <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-copy"
   class="lucide lucide-copy"
@@ -384,7 +384,7 @@ Machine</button>
   <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
 </svg>
 </button
-            ><button id="remove" class="" aria-label="Delete shot" title="Delete shot">
+            ><button id="remove" class="" aria-label="Delete shot">
               <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-trash-2"
   class="lucide lucide-trash-2"
@@ -471,7 +471,7 @@ Machine</button>
               <div id="palette" class="swatches" role="group" aria-label="Ink colour"></div>
               <div class="inkControls">
                 <div id="inkStops" role="group" aria-label="Tools in this shot"></div>
-                <button id="insertInk" title="Add a tool change at the playhead" aria-label="Add tool change">
+                <button id="insertInk" aria-description="Add a tool change at the playhead" aria-label="Add tool change">
                   <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-plus"
   class="lucide lucide-plus"
@@ -490,7 +490,7 @@ Machine</button>
 </svg>
 
                 </button>
-                <button id="deleteInk" title="Remove current tool change" aria-label="Remove tool change">
+                <button id="deleteInk" aria-description="Remove current tool change" aria-label="Remove tool change">
                   <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-minus"
   class="lucide lucide-minus"
@@ -636,7 +636,7 @@ Machine</button>
               <div class="line">
                 <h3>Keyframes</h3>
                 <div class="actions">
-                  <button id="prevKey" class="" aria-label="Previous keyframe" title="Previous keyframe">
+                  <button id="prevKey" class="" aria-label="Previous keyframe">
                     <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-chevron-left"
   class="lucide lucide-chevron-left"
@@ -653,7 +653,7 @@ Machine</button>
   <path d="m15 18-6-6 6-6" />
 </svg>
 </button
-                  ><button id="toggleKey" class="" aria-label="Add keyframe" title="Add keyframe">
+                  ><button id="toggleKey" class="" aria-label="Add keyframe">
                     <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-diamond-plus"
   class="lucide lucide-diamond-plus"
@@ -672,7 +672,7 @@ Machine</button>
   <path d="M8 12h8" />
 </svg>
 </button
-                  ><button id="nextKey" class="" aria-label="Next keyframe" title="Next keyframe">
+                  ><button id="nextKey" class="" aria-label="Next keyframe">
                     <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-chevron-right"
   class="lucide lucide-chevron-right"
@@ -807,7 +807,6 @@ Machine</button>
                   id="swapDimensions"
                   class=""
                   aria-label="Swap width and depth"
-                  title="Swap width and depth"
                 >
                   <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-arrow-left-right"
@@ -838,7 +837,7 @@ Machine</button>
                 <div id="schema">
                   <div id="sheet"><span id="paperLabel"></span></div>
                   <div class="rail"></div>
-                  <button id="handle" aria-label="Drag to resize machine" title="Drag to resize machine">
+                  <button id="handle" aria-label="Drag to resize machine">
                     <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-move-diagonal-2"
   class="lucide lucide-move-diagonal-2"
@@ -920,7 +919,7 @@ Fit machine in view</button>
     <footer>
       <div class="transport">
         <div class="tools">
-          <button id="add" class="" aria-label="Add shot" title="Add shot">
+          <button id="add" class="" aria-label="Add shot">
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-plus"
   class="lucide lucide-plus"
@@ -939,7 +938,7 @@ Fit machine in view</button>
 </svg>
 <span>Add shot</span>
           </button>
-          <button id="addKey" class="" aria-label="Add camera keyframe" title="Add camera keyframe">
+          <button id="addKey" class="" aria-label="Add camera keyframe">
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-diamond-plus"
   class="lucide lucide-diamond-plus"
@@ -961,7 +960,7 @@ Fit machine in view</button>
           </button>
         </div>
         <div class="playback">
-          <button id="restart" class="" aria-label="Go to start" title="Go to start">
+          <button id="restart" class="" aria-label="Go to start">
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-skip-back"
   class="lucide lucide-skip-back"
@@ -980,7 +979,7 @@ Fit machine in view</button>
 </svg>
 
           </button>
-          <button id="play" title="Play or pause (Space)" aria-label="Play">
+          <button id="play" aria-keyshortcuts="Space" aria-label="Play">
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-play"
   class="lucide lucide-play"
@@ -1014,7 +1013,7 @@ Fit machine in view</button>
 </svg>
 
           </button>
-          <button id="forward" class="" aria-label="Next shot" title="Next shot">
+          <button id="forward" class="" aria-label="Next shot">
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-skip-forward"
   class="lucide lucide-skip-forward"
@@ -1033,7 +1032,7 @@ Fit machine in view</button>
 </svg>
 
           </button>
-          <button id="loop" aria-pressed="false" title="Loop sequence" aria-label="Loop sequence">
+          <button id="loop" aria-pressed="false" aria-label="Loop sequence">
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-repeat-2"
   class="lucide lucide-repeat-2"
@@ -1075,7 +1074,7 @@ Fit machine in view</button>
           </button>
           <div class="time">
             <span id="time">00:00.00</span><span class="division">/</span>
-            <button type="button" id="total" aria-label="Set timeline duration" title="Set timeline duration" aria-haspopup="dialog">00:00.00</button>
+            <button type="button" id="total" aria-label="Set timeline duration" aria-haspopup="dialog">00:00.00</button>
           </div>
         </div>
         <div class="tools zoom">
@@ -1083,7 +1082,6 @@ Fit machine in view</button>
             id="snap"
             class=""
             aria-label="Snap to shot boundaries and keyframes"
-            title="Snap to shot boundaries and keyframes"
           >
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-magnet"
@@ -1104,7 +1102,7 @@ Fit machine in view</button>
 </svg>
 
           </button>
-          <button id="less" class="" aria-label="Zoom out of timeline" title="Zoom out of timeline">
+          <button id="less" class="" aria-label="Zoom out of timeline">
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-minus"
   class="lucide lucide-minus"
@@ -1123,7 +1121,7 @@ Fit machine in view</button>
 
           </button>
           <input id="trackZoom" type="range" min="-3" max="6" step="any" value="0" aria-label="Timeline zoom" />
-          <button id="more" class="" aria-label="Zoom into timeline" title="Zoom into timeline">
+          <button id="more" class="" aria-label="Zoom into timeline">
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-plus"
   class="lucide lucide-plus"
@@ -1142,7 +1140,7 @@ Fit machine in view</button>
 </svg>
 
           </button>
-          <button id="fit" class="" aria-label="Fit sequence" title="Fit sequence">
+          <button id="fit" class="" aria-label="Fit sequence">
             <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-fold-horizontal"
   class="lucide lucide-fold-horizontal"
@@ -1213,7 +1211,7 @@ Fit machine in view</button>
             <div id="clips"></div>
             <div id="cameraTrack"></div>
             <div id="outsideDuration"></div>
-            <button id="endHandle" type="button" aria-label="Set timeline end" title="Drag to set the end or click to enter a duration"></button>
+            <button id="endHandle" type="button" aria-label="Set timeline end" aria-description="Drag to set the end or click to enter a duration"></button>
             <div id="cursor"><span></span></div>
             <div id="guide" hidden><span></span></div>
           </div>
@@ -1600,7 +1598,7 @@ Last export</button>
         <div id="exportResult" hidden>
           <div class="resultHeading">
             <h3 id="resultTitle">Last export</h3>
-            <button id="forgetVideo" aria-label="Remove last export" title="Remove from this browser">
+            <button id="forgetVideo" aria-label="Remove last export" aria-description="Remove from this browser">
               <!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-trash-2"
   class="lucide lucide-trash-2"

@@ -3,10 +3,10 @@ import { makeRig } from '../animation/rig.js?v=19'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=14'
 import { machines, doublePen } from '../animation/machines.js?v=34'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
-import { layout, readText, typesetting, setGelForm } from './type.js?v=6'
+import { layout, readText, typesetting, setGelForm } from './type.js?v=7'
 import { bed, work } from './work.js?v=8'
 import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
-import { controls } from './view.js?v=11'
+import { controls } from './view.js?v=12'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -191,13 +191,13 @@ function refresh() {
   words.setAttribute('aria-invalid', String(!!missing.length))
   el('hint').textContent = missing.length ? 'Missing glyphs  ' + missing.join(' ') : ''
   draw.classList.toggle('running', !!active?.running && !active.paused)
-  draw.querySelector('span').textContent = active?.running
+  const action = active?.running
     ? active.paused
       ? 'Resume'
       : 'Pause'
     : machines[active?.machine ?? 'plotter'].action
-  draw.title = draw.querySelector('span').textContent
-  draw.setAttribute('aria-label', draw.title)
+  draw.querySelector('span').textContent = action
+  draw.setAttribute('aria-label', action)
   el('positionText').disabled = draw.disabled || !!active?.running
   textControls.refresh()
   request()
@@ -381,7 +381,7 @@ for (const [id, model] of Object.entries(machines)) {
   row.dataset.model = id
   row.style.setProperty('--n', el('machineMenu').childElementCount)
   row.setAttribute('role', 'menuitemradio')
-  row.title = model.description
+  row.setAttribute('aria-description', model.description)
   row.innerHTML = icon(id) + model.label
   row.onclick = () => {
     models.close()
@@ -391,7 +391,6 @@ for (const [id, model] of Object.entries(machines)) {
 }
 for (const [name, color] of Object.entries(palette)) {
   const item = document.createElement('button')
-  item.title = name
   item.value = color
   item.setAttribute('aria-label', name)
   item.style.setProperty('--colour', color)
@@ -487,10 +486,10 @@ function choose(id) {
   el('palette').setAttribute('aria-label', id === 'drill' ? 'Cut depth' : model.color + ' colour')
   el('depth').hidden = id !== 'drill'
   for (const item of el('palette').querySelectorAll('button')) item.hidden = id === 'drill'
-  el('clear').title = 'Clear ' + model.surface
-  el('clear').setAttribute('aria-label', el('clear').title)
-  el('pen').title = 'Choose ' + model.noun.toLowerCase()
-  el('pens').setAttribute('aria-label', el('pen').title)
+  el('clear').setAttribute('aria-label', 'Clear ' + model.surface)
+  const prompt = 'Choose ' + model.noun.toLowerCase()
+  el('pen').setAttribute('aria-description', prompt)
+  el('pens').setAttribute('aria-label', prompt)
   el('pens').replaceChildren()
   model.tools.forEach((tool, i) => {
     const row = document.createElement('button')
@@ -517,7 +516,7 @@ const amount = el('gelThickness')
 const adjustment = el('gelWeightRow')
 for (const [id, profile] of Object.entries(gelProfiles)) {
   const option = new Option(profile.name, id)
-  option.title = profile.label
+  option.setAttribute('aria-description', profile.label)
   nozzle.add(option)
 }
 function syncGelForm() {
@@ -527,7 +526,7 @@ function syncGelForm() {
   const value = gelValue(active)
   setGelForm(gelForm, value)
   nozzle.value = gelForm
-  nozzle.title = label
+  nozzle.setAttribute('aria-description', label)
   el('gelFormRow').querySelector('span').textContent = name
   adjustment.hidden = !setting
   if (!setting) return
@@ -537,7 +536,6 @@ function syncGelForm() {
     amount.dataset.key = setting.key
     amount.setAttribute('aria-label', setting.label)
     adjustment.querySelector('span').textContent = setting.name
-    adjustment.title = setting.label
     adjustment.classList.toggle('signed', min < 0)
   }
   amount.value = value

@@ -473,7 +473,7 @@ function showSaveState(mode, stamp, recovered, invalid) {
   el('saved').textContent = desc
   el('saved').hidden = !mode && !invalid && !recovered
   el('saveStatus').dataset.mode = invalid || recovered ? 'warning' : mode || 'new'
-  el('saveStatus').title = desc + ' Open project options.'
+  el('saveStatus').setAttribute('aria-description', desc + ' Open project options.')
   if (mode === 'failed' || recovered || (invalid && !mode)) toast(desc)
 }
 function flushView() {
@@ -646,8 +646,8 @@ function inkList() {
     ...[selected(), ...selected().changes].map((pen, index) => {
       const stop = document.createElement('button')
       const at = c.write + (pen.at || 0) * (c.finish - c.write)
-      stop.title = pen.tool + ' · ' + clock(at)
-      stop.setAttribute('aria-label', machines[c.machine].noun + ' ' + (index + 1) + ' · ' + stop.title)
+      const detail = pen.tool + ' · ' + clock(at)
+      stop.setAttribute('aria-label', machines[c.machine].noun + ' ' + (index + 1) + ' · ' + detail)
       stop.style.setProperty('--paint', pen.color)
       stop.innerHTML = '<svg viewBox="0 0 24 32" aria-hidden="true">' + penIcons[pen.tool] + '</svg>'
       stop.onclick = () => {
@@ -854,7 +854,6 @@ function syncMachine(preserve) {
     el('drawTime').setAttribute('aria-label', m.action)
     el('palette').hidden = id === 'drill'
     el('palette').setAttribute('aria-label', m.color + ' colour')
-    el('palette').title = m.color + ' colour'
     el('modelNumber').textContent = m.model
     el('machineOpen').setAttribute('aria-label', 'Change machine, currently ' + m.label)
     for (const n of document.querySelectorAll('.modelName')) n.textContent = m.label
@@ -869,7 +868,7 @@ function syncMachine(preserve) {
   if (id === 'gel') {
     const nozzle = shot.gelForm ?? defaultGelForm
     el('studioForm').value = nozzle
-    el('studioForm').parentElement.title = gelProfiles[nozzle].label
+    el('studioForm').setAttribute('aria-description', gelProfiles[nozzle].label)
   }
   el('studioBath').hidden = id !== 'gel'
   el('studioBath').textContent = shot.drained ? 'Refill gel' : 'Drain gel'
@@ -879,13 +878,11 @@ function syncMachine(preserve) {
     if (el('processSetting').dataset.key !== setting.key) {
       el('processSetting').dataset.key = setting.key
       el('processLabel').textContent = setting.name
-      el('processLabel').title = setting.label
       el('processUnit').textContent = setting.unit
       for (const field of [el('processValue'), el('processRange')]) {
         field.min = setting.min
         field.max = setting.max
         field.step = setting.step
-        field.title = setting.label
         field.setAttribute('aria-label', setting.label)
       }
     }
@@ -939,7 +936,7 @@ function openMachines(anchor) {
     row.className = 'pickerRow'
     row.dataset.model = id
     row.innerHTML = machineIcon(id) + model.label
-    row.title = [model.model, model.description, model.tools.join(', ')].join(' · ')
+    row.setAttribute('aria-description', [model.model, model.description, model.tools.join(', ')].join(' · '))
     row.onclick = () => {
       menu.close(true)
       changeMachine(id, all)
@@ -1152,8 +1149,9 @@ function keyList() {
     const button = document.createElement('button')
     const seconds = (atTime(clip(), key.at ?? 0) - atTime(clip(), scene.at)).toFixed(2)
     button.textContent = i ? seconds + 's' : 'Start'
-    button.title = (i ? 'Keyframe ' + i : 'Start keyframe') + ' · ' + clock(atTime(clip(), key.at ?? 0))
-    if (i) button.title += ' · ' + el('ease').querySelector('[value="' + key.ease + '"]').textContent
+    let detail = (i ? 'Keyframe ' + i : 'Start keyframe') + ' · ' + clock(atTime(clip(), key.at ?? 0))
+    if (i) detail += ' · ' + el('ease').querySelector('[value="' + key.ease + '"]').textContent
+    button.setAttribute('aria-description', detail)
     button.dataset.key = scene.first + i
     button.onclick = () => gotoKey(active, scene.first + i)
     return button
@@ -1166,8 +1164,7 @@ function updateCameraPanel(preserve) {
   const scene = sceneAt(scenes, localFraction(clip(), time))
   const start = index === scene.first
   el('addKey').setAttribute('aria-pressed', index >= 0)
-  el('addKey').title = index >= 0 ? 'Edit keyframe' : 'Add camera keyframe'
-  el('addKey').setAttribute('aria-label', el('addKey').title)
+  el('addKey').setAttribute('aria-label', index >= 0 ? 'Edit keyframe' : 'Add camera keyframe')
   const caption = index >= 0 ? 'Edit keyframe' : 'Add keyframe'
   const labelNode = el('addKey').querySelector('span')
   if (labelNode.textContent !== caption) labelNode.textContent = caption
@@ -1189,7 +1186,10 @@ function updateCameraPanel(preserve) {
   const split = el('splitScene')
   split.disabled = index === 0 || time >= clip().end - 0.00001
   split.textContent = start && index > 0 ? 'Join previous' : '+ Scene'
-  split.title = start && index > 0 ? 'Use the previous scene’s view' : 'Start a new scene at the playhead'
+  split.setAttribute(
+    'aria-description',
+    start && index > 0 ? 'Use the previous scene’s view' : 'Start a new scene at the playhead',
+  )
   el('yaw').min = mounted ? -70 : -180
   el('yaw').max = mounted ? 70 : 180
   el('tilt').max = mounted ? 40 : 90
@@ -1206,7 +1206,6 @@ function updateCameraPanel(preserve) {
   el('toggleKey').disabled = start
   el('toggleKey').setAttribute('aria-pressed', index >= 0)
   const label = start ? 'Fixed start keyframe' : index >= 0 ? 'Remove keyframe' : 'Add keyframe'
-  el('toggleKey').title = label
   el('toggleKey').setAttribute('aria-label', label)
   el('keyName').textContent = start ? 'Start keyframe' : index < 0 ? 'Playhead' : 'Keyframe ' + (index - scene.first)
   el('keyTime').value = Math.max(0, time - atTime(clip(), scene.at)).toFixed(2) + 's'
@@ -1428,7 +1427,8 @@ function buildTrack() {
       return button
     }
     const node = block('clip')
-    if (item.fresh || (index > 0 && c.layerStart === index)) node.classList.add('newSheet')
+    const fresh = item.fresh || (index > 0 && c.layerStart === index)
+    if (fresh) node.classList.add('newSheet')
     const tone = (pen) =>
       c.machine === 'drill'
         ? ['#505969', '#99a0aa', '#465268', '#788591', '#343c46'][machines.drill.tools.indexOf(pen.tool)]
@@ -1447,8 +1447,12 @@ function buildTrack() {
     node.style.setProperty('--color', tint)
     node.style.setProperty('--outline', 'color-mix(in srgb,' + swatch + ' 32%,white)')
     node.style.setProperty('--paint', tone(item))
-    node.title =
-      'Shot ' + two(index + 1) + ' · ' + clock(c.start) + ' to ' + clock(c.end) + ' · Drag to reorder'
+    node.setAttribute(
+      'aria-description',
+      clock(c.start) + ' to ' + clock(c.end) +
+        (fresh ? ' · Fresh ' + machines[c.machine].surface : '') +
+        ' · Drag to reorder. Drag the left edge to delay writing or the right edge to retime. Shift-drag to adjust hold.',
+    )
     const tool = mixed
       ? '<span class="clipModel">' + machineIcon(c.machine) + '</span>'
       : item.text.trim()
@@ -1457,7 +1461,7 @@ function buildTrack() {
     node.innerHTML =
       '<span class="lead"></span><span class="tail"></span>' +
       tool +
-      '<b></b><small></small><span class="seconds"></span><span class="trim left" title="Drag to delay writing" data-trim="lead"></span><span class="trim right" title="Drag to retime. Shift-drag to adjust hold" data-trim="retime"></span>'
+      '<b></b><small></small><span class="seconds"></span><span class="trim left" data-trim="lead"></span><span class="trim right" data-trim="retime"></span>'
     node.querySelector('.lead').style.width = (item.delay / duration) * 100 + '%'
     node.querySelector('.tail').style.width = item.text.trim() ? (item.hold / duration) * 100 + '%' : '0%'
     node.querySelector('b').dataset.short = item.text.trim().slice(0, 1)
@@ -1469,9 +1473,6 @@ function buildTrack() {
           ? item.changes.length + 1 + ' tools'
           : item.tool
         : ''
-    node.title += ' · ' + machines[c.machine].label
-    if (item.fresh || (index > 0 && c.layerStart === index))
-      node.title += ' · Fresh ' + machines[c.machine].surface
     node.setAttribute(
       'aria-label',
       'Shot ' +
@@ -1492,7 +1493,7 @@ function buildTrack() {
       cam.dataset.end = scene.end
       cam.dataset.mode = scene.start.camera
       const mode = cameraName(scene.start.camera, c.machine)
-      cam.title = mode + ' · Double-click to add a keyframe'
+      cam.setAttribute('aria-description', 'Double-click to add a keyframe')
       const caption = document.createElement('b')
       cam.append(caption)
       views.push(cam)
@@ -1504,7 +1505,7 @@ function buildTrack() {
         marker.dataset.key = scene.first + k
         marker.style.left = pct(atTime(c, key.at ?? 0))
         const name = k ? 'Keyframe ' + k : 'Start keyframe'
-        marker.title = name + ' · ' + clock(atTime(c, key.at ?? 0)) + (k ? ' · Drag to move' : '')
+        marker.setAttribute('aria-description', clock(atTime(c, key.at ?? 0)) + (k ? ' · Drag to move' : ''))
         marker.setAttribute('aria-label', 'Shot ' + two(index + 1) + ' · ' + mode + ' · ' + name)
         views.push(marker)
       }
@@ -2080,7 +2081,7 @@ function setup() {
   for (const [name, title] of Object.entries(names)) {
     const button = document.createElement('button')
     button.dataset.ratio = name
-    button.title = title
+    button.setAttribute('aria-label', title)
     const [w, h] = ratios[name]
     const rect = document.createElement('span')
     rect.style.width = (w / Math.max(w, h)) * 16 + 'px'
@@ -2093,14 +2094,12 @@ function setup() {
     const swatch = document.createElement('button')
     swatch.style.setProperty('--swatch', color)
     swatch.dataset.color = color
-    swatch.title = name
     swatch.setAttribute('aria-label', name)
     swatch.onclick = () => editInk('color', color)
     el('palette').append(swatch)
   }
   const label = document.createElement('label')
   label.className = 'custom'
-  label.title = 'Custom colour'
   const custom = document.createElement('input')
   el('secondInk').oninput = () => editInk('color2', el('secondInk').value)
   custom.type = 'color'
@@ -2118,7 +2117,7 @@ function bind() {
     looping = (looping + 1) % 3
     el('loop').classList.toggle('shotLoop', looping === 2)
     el('loop').setAttribute('aria-pressed', looping !== 0)
-    el('loop').title = ['Loop sequence', 'Loop selected shot', 'Turn looping off'][looping]
+    el('loop').setAttribute('aria-label', ['Loop sequence', 'Loop selected shot', 'Turn looping off'][looping])
     toast(['Loop off', 'Loop sequence', 'Loop selected shot'][looping])
   }
   el('restart').onclick = () => {
@@ -2647,8 +2646,10 @@ async function init() {
   ])
   rig = assets[0]
   detail = detailRenderer(!rig.hardware)
-  el('fpsLabel').title =
-    'Measured during playback · Export rate while paused · ' + (rig.hardware ? 'WebGL' : 'Software rendering')
+  el('fpsLabel').setAttribute(
+    'aria-description',
+    'Measured during playback · Export rate while paused · ' + (rig.hardware ? 'WebGL' : 'Software rendering'),
+  )
   time = 0
   rebuild()
   historyButtons()
