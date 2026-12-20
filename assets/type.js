@@ -1,6 +1,6 @@
 import { font } from '../animation/draft.js'
-import { clamp, trace } from '../animation/sequence.js?v=15'
-import { gelBounds, gelSpacing } from '../animation/gel-print.js?v=5'
+import { clamp, trace } from '../animation/sequence.js?v=17'
+import { gelBounds, gelSpacing } from '../animation/gel-print.js?v=6'
 
 let gelForm = null
 let gelAmount
@@ -22,7 +22,7 @@ export function readText() {
   return { text, missing }
 }
 
-function measure(text) {
+function measure(text, form, amount) {
   let left = Infinity,
     top = Infinity,
     right = -Infinity,
@@ -38,8 +38,8 @@ function measure(text) {
           break
         }
       }
-      const [x0, y0, x1, y1] = gelForm ? gelBounds(key, gelForm, gelAmount) : font.bounds[key]
-      x = gelSpacing(gelForm, x0, x, right)
+      const [x0, y0, x1, y1] = form ? gelBounds(key, form, amount) : font.bounds[key]
+      x = gelSpacing(form, x0, x, right)
       cells.push({ key, x })
       left = Math.min(left, x + x0)
       right = Math.max(right, x + x1)
@@ -52,7 +52,7 @@ function measure(text) {
 }
 
 // For a specified line count, minimise the sum of squared line widths.
-function balanced(text, count) {
+function balanced(text, count, measure) {
   const tokens = [...text.matchAll(/\S+/gu)]
   const rows = new Map()
   let prev = [{ cost: 0, lines: [] }]
@@ -82,7 +82,7 @@ function fit(rows) {
   return { rows, width, height, scale: Math.min(0.0033, 2.76 / width, 1.42 / height) }
 }
 
-function auto(text) {
+function auto(text, measure) {
   const tokens = text.split(' ').map((word) => [...word])
   let best
   const seen = new Set()
@@ -119,9 +119,10 @@ function auto(text) {
   return best
 }
 
-export function layout(text, anchor, size) {
+export function layout(text, anchor, size, form = gelForm, amount = gelAmount) {
   const count = Math.min(lines, text.match(/\S+/gu).length)
-  const box = count ? fit(balanced(text, count)[0]) : auto(text)
+  const row = line => measure(line, form, amount)
+  const box = count ? fit(balanced(text, count, row)[0]) : auto(text, row)
   const scale = (box.scale * size) / 100
   const width = box.width * scale,
     height = box.height * scale
@@ -196,7 +197,8 @@ export function typesetting(edit, size) {
   button.onclick = () => {
     if (!list.hidden) return closeList()
     const { text } = readText()
-    const options = [auto(text), ...balanced(text).map(fit)]
+    const row = line => measure(line, gelForm, gelAmount)
+    const options = [auto(text, row), ...balanced(text, 0, row).map(fit)]
     const selected = Math.min(lines, options.length - 1)
     list.replaceChildren()
     options.forEach((box, i) => {

@@ -36,7 +36,9 @@ function softEdge(shader) {
 }
 
 function silicone() {
-  const material = new MeshPhysicalMaterial({ vertexColors: true })
+  // All finishes use both lobes. Include them when compiling the empty tank,
+  // before the first drop gets its exact material and colour.
+  const material = new MeshPhysicalMaterial({ vertexColors: true, sheen: 0.26, clearcoat: 0.1 })
   material.onBeforeCompile = softEdge
   material.sheenColor.setHex(0xc1e8fb)
   material.sheenRoughness = 0.58
@@ -171,6 +173,7 @@ function deposits(root) {
   const dome = new T.SphereGeometry(1, 32, 8, 0, Math.PI * 2, 0, Math.PI / 2)
   dome.setAttribute('color', absorption(dome.attributes.normal, 1))
   const stream = new T.Mesh(foot.geometry, silicone())
+  stream.geometry.setAttribute('color', new T.Float32BufferAttribute(foot.geometry.attributes.position.count * 4, 4))
   stream.name = 'GelPrint'
   stream.visible = false
   stream.receiveShadow = true

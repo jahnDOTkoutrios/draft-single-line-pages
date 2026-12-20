@@ -2,14 +2,15 @@ import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=35'
 import { drill } from './drill.js?v=2'
 import { printer } from './printer.js?v=4'
-import { gel } from './gel.js?v=10'
-import { cyclesLighting } from './cycles.js?v=2'
+import { gel } from './gel.js?v=11'
+import { cyclesLighting } from './cycles.js?v=3'
 import { machinePanel } from './panel.js'
 import { gelKey } from './gel-light.js?v=2'
 import { mirror, armSize } from './mirror.js'
 import { sewing } from './sewing.js'
 import { filament } from './filament.js'
 import * as THREE from './vendor.js?v=6'
+import { X as WebGLRenderTarget } from './engine-chunk.js'
 import { resizeBed, fasciaImage, rulerImage } from './resize.js?v=6'
 
 const qualityLevels = {
@@ -831,37 +832,30 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   let currentQuality = 'high'
   let preview = false
   const mode = new URLSearchParams(location.search).get('lighting')
-  const baked = context && mode !== 'original' && typeof DecompressionStream !== 'undefined'
-    ? cyclesLighting(() => {
-        scene.userData.baked = baked.active()
-        if (bed) {
-          const width = bed.width + 1.23, depth = bed.depth + .9
-          bakedFloor.map = baked.floorMap()
-          shadow.material = scene.userData.baked ? bakedFloor : floorMaterial
-          fitShadow(shadow, width, depth, scene.userData.machine, scene.userData.baked)
-          setLighting(width, depth, qualityLevels[currentQuality], preview)
-        }
-        redraw()
-      }, contacts)
-    : null
-  function setBed(next, quality = 'high', machine = 'plotter') {
-    baked?.clear()
-    bakedFloor.map = null
-    scene.userData.baked = false
-    scene.userData.machine = machine
-    if (model) {
-      scene.remove(model)
-      model.traverse((part) => {
-        if (!part.isMesh) return
-        if (!originalGeometry.has(part.geometry)) {
-          part.geometry.dispose()
-        }
-        if (part.material.map?.isCanvasTexture) part.material.map.dispose()
-        part.material.dispose()
-      })
-    }
-    bed = next
-    currentQuality = quality
+  const strength = { value: 1 }
+  function makeLighting() {
+    if (!context || mode === 'original' || typeof DecompressionStream === 'undefined') return null
+    const lighting = cyclesLighting(() => {
+      // Loading an incoming tank must not change the outgoing bed.
+      if (lighting !== baked) return
+      if (bed) applyLighting()
+      redraw()
+    }, contacts, strength)
+    return lighting
+  }
+  let baked = makeLighting()
+  function applyLighting() {
+    const machine = scene.userData.machine
+    const width = bed.width + 1.23, depth = bed.depth + .9
+    scene.userData.baked = !!baked?.active()
+    bakedFloor.map = baked?.floorMap() ?? null
+    if (!scene.userData.baked) floorMaterial.map = floorMaps[machine] ??= chassisShadow(machine)
+    shadow.material = scene.userData.baked ? bakedFloor : floorMaterial
+    fitShadow(shadow, width, depth, machine, scene.userData.baked)
+    setLighting?.(width, depth, qualityLevels[currentQuality], preview)
+  }
+  function buildBed(bed, quality, machine) {
+    let model
     const detail = { ...qualityLevels[quality], full: !!context, refract: supportsStudio, contacts }
     if (!context) {
       // Spend the software renderer's triangle budget on the nib, where it
@@ -882,8 +876,6 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       if (part.isMesh) part.material = part.material.clone()
     })
     resizeBed(model, bed.width, bed.depth)
-    const width = bed.width + 1.23
-    const depth = bed.depth + 0.9
     if (machine === 'plotter') {
       const fascia = model.getObjectByName('Folded_aluminium_2').material
       if (fascia.map && bed.width !== 2.97) {
@@ -891,17 +883,88 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       }
       model.getObjectByName('Rule_2').material.map = printedSurface(rulerImage(bed.width), detail.anisotropy)
     }
-    shadow.material = floorMaterial
-    floorMaterial.map = floorMaps[machine] ??= chassisShadow(machine)
-    fitShadow(shadow, width, depth, machine)
-    setLighting?.(width, depth, detail, preview)
-    rig =
+    const rig =
       machine === 'plotter'
         ? parts(model, paper, scene.environment, bed, detail)
         : machineParts(model, paper, bed, detail, machine)
+    return { model, rig }
+  }
+  function compileGel(model, throughBath) {
+    // The empty tank contains the outlet and its bead. Compile the outlet
+    // normally and use the bead for the two-sided walls of a growing print.
+    const [, bead] = model.getObjectsByProperty('name', 'GelPrint')
+    const { material } = bead
+    const side = material.side
+    material.side = THREE.DoubleSide
+    const target = renderer.getRenderTarget()
+    const linear = throughBath ? new WebGLRenderTarget(1, 1) : null
+    try {
+      // Three also draws opaque objects through the bath into a linear
+      // texture. Compile that pass without drawing or allocating a full bed.
+      if (linear) renderer.setRenderTarget(linear)
+      renderer.compile(model, ortho, scene)
+    } finally {
+      if (linear) renderer.setRenderTarget(target)
+      linear?.dispose()
+      material.side = side
+      material.needsUpdate = true
+    }
+  }
+  // Use the exit animation to build the tank, then compile its materials
+  // over separate frames. Slow lighting downloads never delay the switch.
+  function prepareGel(next) {
+    const incoming = buildBed(next, context ? 'high' : 'draft', 'gel')
+    incoming.lighting = makeLighting()
+    incoming.lighting?.attach(incoming.model, 'gel', next)
+    if (!context) return incoming
+    let frame, timer, pending = true
+    function prime() {
+      if (!pending) return
+      pending = false
+      clearTimeout(timer)
+      frame = requestAnimationFrame(() => {
+        compileGel(incoming.model, false)
+        if (supportsStudio) frame = requestAnimationFrame(() => compileGel(incoming.model, true))
+      })
+    }
+    // Prefer the baked materials, but leave time for both passes even offline.
+    timer = setTimeout(prime, 100)
+    if (incoming.lighting) incoming.lighting.ready().then(prime)
+    else prime()
+    incoming.stopPreparing = () => {
+      pending = false
+      clearTimeout(timer)
+      cancelAnimationFrame(frame)
+    }
+    return incoming
+  }
+  function setBed(next, quality = 'high', machine = 'plotter', incoming) {
+    baked?.clear()
+    if (incoming) {
+      incoming.stopPreparing?.()
+      baked = incoming.lighting
+    }
+    scene.userData.machine = machine
+    if (model) {
+      scene.remove(model)
+      model.traverse((part) => {
+        if (!part.isMesh) return
+        if (!originalGeometry.has(part.geometry)) {
+          part.geometry.dispose()
+        }
+        if (part.material.map?.isCanvasTexture) part.material.map.dispose()
+        part.material.dispose()
+      })
+    }
+    bed = next
+    currentQuality = quality
+    applyLighting()
+    const built = incoming ?? buildBed(bed, quality, machine)
+    model = built.model
+    rig = built.rig
     if (preview) rig.setPreview(true)
     scene.add(model)
-    if (!studio) baked?.attach(model, machine, bed, rig.stock)
+    if (!incoming && !studio) baked?.attach(model, machine, bed, rig.stock)
     return model
   }
   function resize(w, h, quick = false) {
@@ -1121,7 +1184,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     }
   }
   return {
-    resize, setBed, render, beginTrace, traceFrame, stillFrame, renderStill, hardware: !!context,
-    supportsStudio, beginStudio, endStudio, readyLighting, enableLighting: baked?.enable,
+    resize, setBed, prepareGel, render, beginTrace, traceFrame, stillFrame, renderStill, hardware: !!context,
+    supportsStudio, beginStudio, endStudio, readyLighting, enableLighting: baked && (value => baked.enable(value)),
   }
 }

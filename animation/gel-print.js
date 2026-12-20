@@ -12,6 +12,7 @@ const bounds = new Map()
 // The round nozzle deposits a circular bead along the original centreline.
 // Thickness is relative to type size, so resizing text also scales the nozzle.
 const beadRadius = (thickness) => (56 * thickness) / 100
+const gridPitch = scale => (scale > 0.001 ? 7 : 12)
 export function gelBounds(key, mode = defaultGelForm, amount = gelProfiles[mode].setting?.value) {
   if (swept(mode)) {
     const id = key + '/' + mode + '/' + amount
@@ -307,7 +308,7 @@ export function changeBead(body, time, thickness, trace) {
     const t = Math.min(1, Math.max(0, i - start - 3) / 18)
     radii[i] = initial + (target - initial) * t * t * (3 - 2 * t)
   }
-  const pitch = scale > 0.001 ? 7 : 12
+  const pitch = gridPitch(scale)
   const shape = form(glyph.key, pitch, 'round', thickness, trace, radii)
   const next = []
   for (const strip of shape.strips)
@@ -316,15 +317,25 @@ export function changeBead(body, time, thickness, trace) {
 }
 
 const sweeps = new Map()
+export const sweepCacheSize = 24
 function sweptForm(key, pitch, mode, value) {
   const id = [key, pitch, mode, value].join('/')
   if (!sweeps.has(id)) {
     const cap = form(key, pitch, 'solid')
     const shape = sweep(cap, gelBounds(key, 'solid'), mode, value)
-    if (sweeps.size >= 24) sweeps.delete(sweeps.keys().next().value)
+    if (sweeps.size >= sweepCacheSize) sweeps.delete(sweeps.keys().next().value)
     sweeps.set(id, shape)
   }
   return sweeps.get(id)
+}
+
+// A shape is independent of bed position, ink and playback. It can be
+// prepared before Play without committing any part of the needle path.
+export function gelShape(key, scale, shot, trace) {
+  const mode = shot.gelForm ?? defaultGelForm
+  const amount = gelValue(shot)
+  const pitch = gridPitch(scale)
+  return swept(mode) ? sweptForm(key, pitch, mode, amount) : form(key, pitch, mode, amount, trace)
 }
 
 export function gelMovement(drawing, step, points, shot, trace) {
@@ -332,12 +343,10 @@ export function gelMovement(drawing, step, points, shot, trace) {
   const amount = gelValue(shot)
   const bodies = []
   const scale = drawing.scale
-  const pitch = scale > 0.001 ? 7 : 12
+  const pitch = gridPitch(scale)
   const bead = mode === 'round' ? beadRadius(amount) * scale : 0
   const glyphs = drawing.glyphs || []
-  const shapes = glyphs.map(({ key }) =>
-    swept(mode) ? sweptForm(key, pitch, mode, amount) : form(key, pitch, mode, amount, trace),
-  )
+  const shapes = glyphs.map(({ key }) => gelShape(key, scale, shot, trace))
   // Use one vertical scale across a whole line, even in a shallow bath.
   const extent = shapes.reduce((max, shape) => Math.max(max, shape.extent || 0), 0)
   for (const [g, glyph] of glyphs.entries()) {

@@ -177,10 +177,9 @@ function receiver(material, map, amount, position, bed, machine, contacts) {
   material.needsUpdate = true
 }
 
-export function cyclesLighting(refresh, contacts) {
+export function cyclesLighting(refresh, contacts, amount = { value: 1 }) {
   let controller, texture, projection, cached, pending = Promise.resolve(0)
   const position = new Vector3()
-  const amount = { value: 1 }
   function clear() {
     controller?.abort()
     texture?.dispose()

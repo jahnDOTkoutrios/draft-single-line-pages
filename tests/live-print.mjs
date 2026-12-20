@@ -2,12 +2,25 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { work } from '../assets/work.js'
 import { penAt, position } from '../animation/sequence.js'
-import { changeBead, gelMovement } from '../animation/gel-print.js'
+import { changeBead, gelMovement, gelShape } from '../animation/gel-print.js?v=6'
 
 const letters = {
   scale: 0.0014,
   solidGlyphs: () => Array.from('ABC', (key, i) => ({ key, x: -1.32 + i * 0.89, z: -0.3 })),
 }
+
+test('preparing letters shares the live print cache without locking in size or nozzle', () => {
+  const job = work('gel', '#009ccc')
+  const warm = gelShape('A', letters.scale, job)
+  assert.equal(job.running, false)
+  job.start(letters)
+  assert.equal(job.timeline.clips[0].bodies[0].shape, warm)
+  assert.notEqual(gelShape('A', 0.0007, job), warm)
+  assert.notEqual(gelShape('A', letters.scale, { ...job, gelDepth: 160 }), warm)
+  assert.notEqual(gelShape('A', letters.scale, { gelForm: 'twist' }), warm)
+  assert.equal(gelShape('A', letters.scale, { ...job, color: '#ff8000' }), warm)
+})
+
 function printingB() {
   const job = work('gel', '#009ccc')
   job.start(letters)

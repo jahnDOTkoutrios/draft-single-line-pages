@@ -1,12 +1,13 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=31'
-import { clamp, paperRenderer } from '../animation/sequence.js?v=16'
+import { makeRig } from '../animation/rig.js?v=32'
+import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=17'
 import { machines, doublePen } from '../animation/machines.js?v=35'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=3'
-import { layout, readText, typesetting, setGelForm } from './type.js?v=8'
-import { bed, work } from './work.js?v=9'
+import { layout, readText, typesetting, setGelForm } from './type.js?v=9'
+import { bed, work } from './work.js?v=10'
 import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
-import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
+import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js'
+import { gelShape, sweepCacheSize } from '../animation/gel-print.js?v=6'
 import { controls } from './view.js?v=16'
 import { mobileDock } from './dock.js?v=2'
 import { exportDrawing } from './still.js?v=5'
@@ -169,8 +170,33 @@ el('positionText').onclick = () => {
   place(layout(readText().text, anchor, size).origin)
   el('size').focus({ preventScroll: true })
 }
+// Use the slide and pauses in typing to prepare just the letters on the bed.
+// Each slice warms the regular shape cache. Play never waits for a timer.
+let gelTimer
+function prepareLetters(shot, delay = 0) {
+  clearTimeout(gelTimer)
+  if (draw.disabled) return
+  gelTimer = setTimeout(() => {
+    const { text, missing } = readText()
+    if (!text || missing.length) return
+    const box = layout(text, anchor, size, shot.gelForm, gelValue(shot))
+    // Keep the first letters cached even when a long line exceeds the cache.
+    const keys = [...new Set(box.solidGlyphs().map(g => g.key))].slice(0, sweepCacheSize)
+    let i = 0
+    function slice() {
+      const until = performance.now() + 5
+      while (i < keys.length) {
+        gelShape(keys[i++], box.scale, shot, trace)
+        if (performance.now() >= until) break
+      }
+      if (i < keys.length) gelTimer = setTimeout(slice, 0)
+    }
+    slice()
+  }, delay)
+}
 function start() {
   if (draw.disabled) return
+  clearTimeout(gelTimer)
   textControls.close()
   place(null)
   const { text } = readText()
@@ -197,6 +223,7 @@ function clear() {
 function edit() {
   if (active?.running) active.stop()
   refresh()
+  if (active?.machine === 'gel') prepareLetters(active, 75)
 }
 draw.onclick = () => {
   words.blur()
@@ -382,21 +409,29 @@ async function switchMachine(id) {
     easing: 'cubic-bezier(.5,0,.8,.55)',
     fill: 'forwards',
   })
+  let incoming, prepare
   try {
+    if (id === 'gel') {
+      if (!surfaces.has(id)) prepareLetters({ gelForm: defaultGelForm })
+      prepare = requestAnimationFrame(() => { incoming = rig.prepareGel(bed) })
+    }
     await exit.finished
-    choose(id)
+    cancelAnimationFrame(prepare)
+    choose(id, incoming)
     // Render the incoming bed before revealing the canvas again.
     await new Promise(requestAnimationFrame)
     exit.cancel()
     await stage.animate([away(1), center], { duration: 400, easing: 'cubic-bezier(.2,.6,.35,1)' }).finished
   } finally {
+    cancelAnimationFrame(prepare)
     exit.cancel()
     stage.inert = false
     el('machineOpen').disabled = false
   }
 }
-function choose(id) {
+function choose(id, incoming) {
   if (!rig || active?.machine === id) return
+  clearTimeout(gelTimer)
   const fresh = !surfaces.has(id)
   const blue = id === 'gel' ? bathBlue : palette.Blue
   const inherited = active?.color
@@ -412,7 +447,7 @@ function choose(id) {
   const model = machines[id]
   last = null
   place(null)
-  view.use(rig.setBed(bed, rig.hardware ? 'high' : 'draft', id))
+  view.use(rig.setBed(bed, rig.hardware ? 'high' : 'draft', id, incoming))
   el('machineIcon').innerHTML = icon(id)
   el('machineName').textContent = model.label
   el('machineOpen').setAttribute('aria-label', 'Change machine, currently ' + model.label)
@@ -502,6 +537,7 @@ function syncGelForm() {
 function reshape(control) {
   const when = active.reshape()
   if (when) control.dataset.readout += ' · ' + when
+  if (!active.running) prepareLetters(active, 75)
   refresh()
 }
 function syncDrain() {

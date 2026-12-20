@@ -1,6 +1,6 @@
 import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=35'
 import { markSurface, prepareMarks, drawMark } from './process.js'
-import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=5'
+import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=6'
 import { gelValue } from './gel-profiles.js'
 import { font } from './draft.js'
 
