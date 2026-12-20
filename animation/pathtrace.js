@@ -1,7 +1,7 @@
 // Export-only dependency bundle: three-gpu-pathtracer 0.0.24, three-mesh-bvh
 // 0.9.8 and Three.js r185. Keep the interactive canvas free while accumulating.
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
-import { Scene, Color, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry } from './vendor.js?v=6'
+import { Scene, Color, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -60,8 +60,28 @@ export function traceSession() {
   ground.position.y = -0.003
   const copies = new WeakMap()
   const opticalMaterials = new Map()
-  function materialFor(part) {
+  function materialFor(part, bath) {
     const source = part.material
+    // A transparent sheet consumes a ray bounce even outside the ink.
+    // Print onto the matching housing finish for traced frames only.
+    if (source.userData.panelInk) {
+      if (!opticalMaterials.has(source)) {
+        const map = new CanvasTexture(source.map.image.cloneNode())
+        map.colorSpace = source.map.colorSpace
+        const finish = new MeshStandardMaterial(bath
+          ? { roughness: 0.24, metalness: 0.18, emissive: 0x474e53 }
+          : { roughness: 0.52 })
+        finish.map = map
+        opticalMaterials.set(source, finish)
+      }
+      const finish = opticalMaterials.get(source)
+      const ctx = finish.map.image.getContext('2d')
+      ctx.fillStyle = bath ? '#f5f9ff' : '#303234'
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+      ctx.drawImage(source.map.image, 0, 0)
+      finish.map.needsUpdate = true
+      return finish
+    }
     // Use the tracer's standard surface for silicone. Reusing the live
     // renderer’s physical sheen here turns the deposits black.
     if (part.name === 'GelPrint') {
@@ -147,7 +167,7 @@ export function traceSession() {
           // triangles now start at zero in the cropped export geometry.
           copy.geometry.setDrawRange(0, copy.geometry.index.count)
         }
-        copy.material = materialFor(part)
+        copy.material = materialFor(part, bath)
         copy.matrix.copy(part.matrixWorld)
         scene.add(copy)
       })
@@ -201,7 +221,10 @@ export function traceSession() {
     },
     async dispose() {
       await Promise.allSettled(compiling)
-      for (const material of opticalMaterials.values()) material.dispose()
+      for (const material of opticalMaterials.values()) {
+        material.map?.dispose()
+        material.dispose()
+      }
       ground.geometry.dispose()
       ground.material.dispose()
       tracer.dispose()

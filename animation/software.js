@@ -309,6 +309,7 @@ export function softwareRenderer(canvas, paper) {
           const band = 1 / (1 + offset * offset)
           spec += mat.gloss * (81 * band * band + 15 * band)
         }
+        let alpha = 1
         if (mat.tex) {
           let tex = mat.tex
           let u = p * a.u + q * b.u + r * c.u,
@@ -333,7 +334,7 @@ export function softwareRenderer(canvas, paper) {
           const left = Math.floor(tx),
             top = Math.floor(ty)
           const i = 4 * (top * tex.width + left)
-          if (filtered || mat.shadow) {
+          if (filtered || mat.shadow || mat.decal) {
             const next = left === tex.width - 1 ? i : i + 4
             const row = top === tex.height - 1 ? 0 : tex.width * 4
             const fx = tx - left,
@@ -342,10 +343,14 @@ export function softwareRenderer(canvas, paper) {
               tr = fx * (1 - fy)
             const bl = (1 - fx) * fy,
               br = fx * fy
-            if (mat.shadow) {
-              const alpha =
+            if (mat.shadow || mat.decal) {
+              alpha =
                 tl * data[i + 3] + tr * data[next + 3] + bl * data[i + row + 3] + br * data[next + row + 3]
-              const luma = Math.round(backgroundLuma - ((backgroundLuma - 30) / 255) * alpha)
+              if (!alpha) continue
+              alpha /= 255
+            }
+            if (mat.shadow) {
+              const luma = Math.round(backgroundLuma - (backgroundLuma - 30) * alpha)
               bytes[index] = 0xff000000 | (luma * 65793)
               continue
             }
@@ -379,9 +384,9 @@ export function softwareRenderer(canvas, paper) {
           green *= a.green * p + b.green * q + c.green * r
           blue *= a.blue * p + b.blue * q + c.blue * r
         }
-        if (mat.diffuser) {
+        if (mat.diffuser || mat.decal) {
           const edge = a.u * p + b.u * q + c.u * r
-          const alpha = mat.diffuser + (0.92 - mat.diffuser) * edge
+          if (mat.diffuser) alpha = mat.diffuser + (0.92 - mat.diffuser) * edge
           const under = bytes[index]
           const mix = (color, base) => Math.min(255, base * (1 - alpha) + alpha * (color * shade + spec)) | 0
           bytes[index] =
@@ -482,6 +487,7 @@ export function softwareRenderer(canvas, paper) {
         b: rgb & 255,
         tex: material.map ? texture(material.map.image, material.map.image === paper) : null,
         shadow: material.transparent && material.depthWrite === false,
+        decal: material.userData.panelInk,
         sheet: mesh.name === 'A4_2',
         diffuser: material.name === 'Diffuser' ? material.opacity : 0,
         chrome: material.name === 'Loom chrome',

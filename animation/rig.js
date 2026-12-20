@@ -3,8 +3,8 @@ import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { drill } from './drill.js?v=2'
 import { printer } from './printer.js?v=4'
 import { gel } from './gel.js?v=14'
-import { cyclesLighting } from './cycles.js?v=3'
-import { machinePanel } from './panel.js?v=3'
+import { cyclesLighting } from './cycles.js?v=4'
+import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=2'
 import { mirror, armSize } from './mirror.js'
 import { sewing } from './sewing.js'
@@ -781,7 +781,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
   const renderer = context
     ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
-    : (await import('./software.js?v=14')).softwareRenderer(canvas, paper)
+    : (await import('./software.js?v=15')).softwareRenderer(canvas, paper)
   if (context) renderer.setClearColor(0xe9e9e9, 1)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
@@ -1103,7 +1103,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     camera.updateProjectionMatrix()
   }
   async function beginTrace() {
-    const { traceSession } = await import('./pathtrace.js?v=7')
+    const { traceSession } = await import('./pathtrace.js?v=8')
     return traceSession()
   }
   function traceFrame(session, width, height, signal) {

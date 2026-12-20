@@ -92,14 +92,29 @@ export function controls(canvas, request, actions, reduced) {
   function overlay(next, box, color) {
     camera = next
     const unit = width / (camera.right - camera.left)
-    for (const { element, handle } of stations) {
+    for (const station of stations) {
+      const { element, handle } = station
       const [x, y] = project(handle.getWorldPosition(new Vector3()))
+      station.x = x
+      station.y = y
       element.hidden = camera.isPerspectiveCamera || handle.userData.enabled === false ||
         x < 0 || x > width || y < 0 || y > height
+    }
+    for (const station of stations) {
+      const { element, x, y } = station
       if (element.hidden) continue
-      // Make small dials easy to hit without extending into adjacent controls.
-      const size = stations.length > 1 ? clamp(44, 0.39 * unit, 0.73 * unit) : Math.max(36, 0.25 * unit)
-      element.style.setProperty('--hit', size + 'px')
+      // Split the space between neighbouring controls along the projected
+      // row. Keep the full touch height on phones, even with tight spacing.
+      let w = stations.length > 1 ? Math.max(44, 0.36 * unit) : Math.max(36, 0.25 * unit)
+      let h = w
+      for (const other of stations) {
+        if (other === station || other.element.hidden) continue
+        const dx = Math.abs(other.x - x), dy = Math.abs(other.y - y)
+        if (dx >= dy) w = Math.min(w, dx)
+        else h = Math.min(h, dy)
+      }
+      element.style.width = w + 'px'
+      element.style.height = h + 'px'
       element.style.setProperty('--x', x + 'px')
       element.style.top = y + 'px'
     }

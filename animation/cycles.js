@@ -5,7 +5,7 @@ import { da as BufferAttribute } from './engine-chunk.js'
 // the meshes, so it only downloads the matching UV seams and lightmap.
 const redFormat = 1028, linearMipLinear = 1008 // Three.js constants in engine-chunk.js
 async function packet(machine, signal) {
-  const url = new URL('../assets/cycles/' + machine + '.bin?v=2', import.meta.url)
+  const url = new URL('../assets/cycles/' + machine + '.bin?v=3', import.meta.url)
   const response = await fetch(url, { signal })
   if (!response.ok) throw Error('Lightmap HTTP ' + response.status)
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'))
