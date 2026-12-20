@@ -63,12 +63,23 @@ async function init() {
     const res = await fetch(`https://api.github.com/repos/${repo}/releases/tags/${renders}`)
     if (!res.ok) return
     const release = await res.json()
-    for (const asset of release.assets) {
+    // Six films plus 96 stills can exceed the first page of assets.
+    const assets = []
+    for (let page = 1; ; page++) {
+      const response = await fetch(`https://api.github.com/repos/${repo}/releases/${release.id}/assets?per_page=100&page=${page}`)
+      if (!response.ok) break
+      const batch = await response.json()
+      assets.push(...batch)
+      if (batch.length < 100) break
+    }
+    for (const asset of assets.length ? assets : release.assets) {
       if (asset.state !== 'uploaded') continue
       if (!finished.has(asset.name)) finished.set(asset.name, asset.browser_download_url)
-      if (asset.name === '01-Pen-Plotter.mp4') {
-        addRow('films', {name:'Pen Plotter · Full Cycles film', file:asset.name,
-          size:'1920 × 1080', seconds:'40.71', bytes:asset.size,
+      const scene = catalog.scenes.find(item => item.file.replace('.zip', '.mp4') === asset.name)
+      if (scene) {
+        const frames = {'04-Embroidery.mp4': 978, '06-Gel-Printer.mp4': 982}[asset.name] ?? 977
+        addRow('films', {name:scene.name + ' · Full Cycles film', file:asset.name,
+          size:'1920 × 1080', seconds:(frames / 24).toFixed(2), bytes:asset.size,
           url:`https://github.com/${repo}/releases/download/${renders}/${asset.name}`}, true)
       }
     }

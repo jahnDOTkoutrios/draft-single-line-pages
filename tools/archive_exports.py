@@ -38,7 +38,8 @@ def queue_files(root):
         for shot in range(1, 17):
             yield root / '4K stills' / machine / f'{machine}-Shot-{shot:02}.png'
     # The renderer decodes and counts every frame before this atomic rename.
-    yield root / 'Videos' / '01-Pen-Plotter.mp4'
+    for machine in MACHINES:
+        yield root / 'Videos' / f'{machine}.mp4'
 
 
 def prepare(src, queued):
@@ -53,7 +54,10 @@ def prepare(src, queued):
     if src.suffix == '.mp4':
         import imageio_ffmpeg
         frames, _ = imageio_ffmpeg.count_frames_and_secs(str(src))
-        if frames < 1 or (queued and frames != 977):
+        if queued:
+            timing = src.parents[1] / 'Shot previews' / (src.stem + '.json')
+            expected = json.loads(timing.read_text())['16'][1]
+        if frames < 1 or (queued and frames != expected):
             raise ValueError(f'Unexpected frame count: {frames}')
     return public_copy(src)
 
@@ -87,7 +91,7 @@ def main():
     parser.add_argument('tag', help='Existing GitHub release tag')
     parser.add_argument('files', nargs='*', type=Path)
     parser.add_argument('--queue', type=Path, help='Overprints output folder')
-    parser.add_argument('--watch', action='store_true', help='Wait for all 97 queue outputs')
+    parser.add_argument('--watch', action='store_true', help='Wait for all 102 queue outputs')
     args = parser.parse_args()
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', args.tag):
         parser.error('Use a simple versioned release tag')

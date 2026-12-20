@@ -19,7 +19,7 @@ Each ZIP includes the editable Blender 5 scene, animated GLB, importer, Studio s
 | Mirror Loom | [16 shots](archive/previews/05-Mirror-Loom.jpg) | [ZIP · 228 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/05-Mirror-Loom.zip) |
 | Gel Printer | [16 shots](archive/previews/06-Gel-Printer.jpg) | [ZIP · 165 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/06-Gel-Printer.zip) |
 
-[**4K stills and Pen Plotter film**](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-renders-v1) · Finished frames appear by machine and shot number. The gallery links each available 3840 × 2160 PNG. The full Pen Plotter MP4 appears after the final 977-frame check.
+[**4K stills and all six machine films**](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-renders-v1) · Finished frames appear by machine and shot number. The gallery links each available 3840 × 2160 PNG. Each Full HD MP4 appears after its frame count has been verified.
 
 ### Pen Plotter · revised strokes
 

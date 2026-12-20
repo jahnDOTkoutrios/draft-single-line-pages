@@ -34,4 +34,4 @@ On the render Mac, **Resume.command** restarts the renderer and archive watcher.
 python3 -B tools/archive_exports.py overprints-renders-v1 --queue Overprints-All-Machines --watch
 ```
 
-It reads only the 96 named 4K PNGs and the finished Pen Plotter film. The renderer moves outputs into place only after completing them. The watcher checks the PNG dimensions, verifies the film length, checks GitHub’s copies and exits after 97 verified assets. The other five films remain paused. Omit `--watch` to sync just the completed files once.
+It reads only the 96 named 4K PNGs and the six finished machine films. The renderer moves outputs into place only after completing them. The watcher checks the PNG dimensions, verifies each film against its 16-shot timeline, checks GitHub’s copies and exits after 102 verified assets. Omit `--watch` to sync just the completed files once.

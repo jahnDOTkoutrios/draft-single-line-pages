@@ -16,9 +16,24 @@ from archive_media import clean_png
 class ArchiveTests(unittest.TestCase):
     def test_queue_is_finite_and_skips_intermediate_frames(self):
         files = list(archive.queue_files(Path('source')))
-        self.assertEqual(len(set(files)), 97)
-        self.assertEqual(files[-1], Path('source/Videos/01-Pen-Plotter.mp4'))
-        self.assertTrue(all('4K stills' in p.parts and p.suffix == '.png' for p in files[:-1]))
+        self.assertEqual(len(set(files)), 102)
+        self.assertEqual(files[96:], [Path('source/Videos') / (name+'.mp4') for name in archive.MACHINES])
+        self.assertTrue(all('4K stills' in p.parts and p.suffix == '.png' for p in files[:96]))
+
+    def test_film_length_matches_each_sequence(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            (root/'Videos').mkdir()
+            (root/'Shot previews').mkdir()
+            for name, end in zip(archive.MACHINES, [977, 977, 977, 978, 977, 982]):
+                (root/'Shot previews'/(name+'.json')).write_text(json.dumps({'16': [888, end, end]}))
+                film = root/'Videos'/(name+'.mp4')
+                film.write_bytes(b'film')
+                with patch('imageio_ffmpeg.count_frames_and_secs', return_value=(end, end/24)) as count:
+                    self.assertEqual(archive.prepare(film, True), b'film')
+                    count.return_value = (end-1, (end-1)/24)
+                    with self.assertRaises(ValueError):
+                        archive.prepare(film, True)
 
     def test_no_local_paths_in_public_png(self):
         from PIL import Image, PngImagePlugin
