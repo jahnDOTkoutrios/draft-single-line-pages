@@ -3,7 +3,7 @@ import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=8'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=44'
+import { makeRig, cameras } from './rig.js?v=45'
 import {
   detailRenderer,
   penAt,
@@ -2605,7 +2605,7 @@ function exportsUI() {
       if (blender) {
         message.textContent = 'Preparing scene…'
         info.textContent = ''
-        const { renderGLB } = await import('./blender.js?v=2')
+        const { renderGLB } = await import('./blender.js?v=3')
         running.signal.throwIfAborted()
         const capture = rig.captureFrames()
         const blob = await renderGLB({
@@ -2622,7 +2622,7 @@ function exportsUI() {
         const stem = 'Draft-' + project.ratio.replace(':', 'x') + (range.value === 'shot' ? '-shot-' + two(active + 1) : '')
         attachFile('glb', el('downloadGLB'), blob, stem + '.glb')
         const setup = el('downloadSetup')
-        setup.href = './draft_blender.py'
+        setup.href = './draft_blender.py?v=2'
         setup.download = stem + '.py'
         try {
           const response = await fetch(setup.href, { signal: running.signal })

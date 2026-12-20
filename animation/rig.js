@@ -2,7 +2,7 @@ import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { drill } from './drill.js?v=2'
 import { printer } from './printer.js?v=4'
-import { gel } from './gel.js?v=16'
+import { gel } from './gel.js?v=17'
 import { cyclesLighting } from './cycles.js?v=4'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
@@ -1011,7 +1011,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
         assembly = buildBed(bed, 'ultra', machine)
       }
       const lens = shot.camera === 'Pen mount' ? attached : fixed
-      poseFrame(assembly.rig, shot, point, focus, lens, ratio, false)
+      poseFrame(assembly.rig, { ...shot, blender: true }, point, focus, lens, ratio, false)
       return { model: assembly.model, camera: lens }
     }
   }

@@ -3,6 +3,7 @@ import * as T from './vendor.js?v=6'
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
 import { gelKey } from './gel-light.js?v=3'
 import { crest, outlet, solidFront, strandEnds, wetFoot } from './gel-flow.js?v=5'
+import { gelPigment, pigmentAttributes } from './gel-pigment.js?v=1'
 import { roundTip } from './gel-round.js?v=2'
 import { defaultGelForm } from './gel-profiles.js?v=3'
 import { penAt } from './sequence.js?v=20'
@@ -49,16 +50,26 @@ function silicone() {
   return material
 }
 
-function finish(material, tool, color) {
-  const [roughness, metalness, sheen, coating] = finishes[tool] || finishes['Satin silicone']
+function finishValues(tool, target = new T.Vector3()) {
+  const [roughness, metalness, , coating] = finishes[tool] || finishes['Satin silicone']
+  return target.set(roughness, metalness, coating + (1 - coating) * (1 - roughness))
+}
+
+function applyFinish(material, color, values) {
   material.color.set(color)
   material.emissive.copy(material.color).multiplyScalar(0.065)
-  material.roughness = roughness
-  material.metalness = metalness
-  material.sheen = sheen
-  material.clearcoat = coating + (1 - coating) * (1 - roughness)
-  material.clearcoatRoughness = roughness * 0.36
+  material.roughness = values.x
+  material.metalness = values.y
+  material.clearcoat = values.z
+  material.clearcoatRoughness = values.x * 0.36
   return material
+}
+
+const values = new T.Vector3()
+function finish(material, tool, color, sample) {
+  material.sheen = (finishes[tool] || finishes['Satin silicone'])[2]
+  if (sample) return applyFinish(material, sample.color, sample.finish)
+  return applyFinish(material, color, finishValues(tool, values))
 }
 
 // Simulate the longer path through pigmented silicone on the side facing
@@ -123,6 +134,14 @@ function closure(parent, geometry) {
   return mesh
 }
 
+// Caps normally inherit their parent's finish. A multicolour body has
+// neutral material, so its temporary tip needs the last ring's pigment.
+function tintCap(cap, sample) {
+  if (cap.material === cap.parent.material) cap.material = cap.material.clone()
+  cap.material.name = 'Finish'
+  applyFinish(cap.material, sample.color, sample.finish)
+}
+
 function showRoundTip(piece, ring) {
   const { pos, normal, indices } = roundTip(ring)
   let wall = piece.wall
@@ -163,6 +182,10 @@ function showFront(piece, edges) {
     // Ultra export crops the spare part of indexed buffers to drawRange.
     geo.setIndex(Array.from({ length: capacity }, (_, i) => i))
     geo.deleteAttribute('color')
+    if (mesh.geometry.attributes.gelFinish) {
+      geo.setAttribute('color', new T.Float32BufferAttribute(capacity * 4, 4))
+      geo.setAttribute('gelFinish', new T.Float32BufferAttribute(capacity * 3, 3))
+    }
   }
   const { position, normal, color } = geo.attributes
   const axis = new T.Vector3(), n = new T.Vector3()
@@ -177,11 +200,15 @@ function showFront(piece, edges) {
       // Roll the shading into the adjoining silicone on both faces.
       n.fromArray(surface, 3 * v)
       n.addScaledVector(axis, Math.max(.25, .35 - n.dot(axis))).normalize()
+      if (geo.attributes.gelFinish) {
+        color.copyAt(cursor, mesh.geometry.attributes.color, v)
+        geo.attributes.gelFinish.copyAt(cursor, mesh.geometry.attributes.gelFinish, v)
+      }
       normal.setXYZ(cursor++, n.x, n.y, n.z)
     }
   }
   position.needsUpdate = normal.needsUpdate = true
-  geo.setAttribute('color', absorption(normal, body.scale / body.height, color))
+  if (!geo.attributes.gelFinish) geo.setAttribute('color', absorption(normal, body.scale / body.height, color))
   geo.setDrawRange(0, cursor)
   geo.computeBoundingSphere()
   wall.visible = true
@@ -193,6 +220,7 @@ function deposits(root) {
   const buffers = new WeakMap(),
     clips = new Map(),
     rims = new WeakMap()
+  const pigments = new WeakMap()
   const foot = wetFoot()
   const dome = new T.SphereGeometry(1, 32, 8, 0, Math.PI * 2, 0, Math.PI / 2)
   dome.setAttribute('color', absorption(dome.attributes.normal, 1))
@@ -208,7 +236,8 @@ function deposits(root) {
   bead.castShadow = bead.receiveShadow = true
   bead.visible = false
   root.add(bead)
-  function makeRim(shape, ratio, source) {
+  function makeRim(body, source, pigment) {
+    const { shape } = body, ratio = body.scale / body.height
     // Ink changes and repeated letters share the same buffers. Each
     // coloured section only needs a separate index range and transform.
     let data = rims.get(shape)
@@ -229,7 +258,9 @@ function deposits(root) {
     }
     geo.setAttribute('position', template.attributes.position)
     geo.setAttribute('normal', template.attributes.normal)
-    geo.setAttribute('color', data.tint)
+    const mixed = pigment && pigmentAttributes(data.tint, body, pigment, data.sides)
+    geo.setAttribute('color', mixed?.color ?? data.tint)
+    if (mixed) geo.setAttribute('gelFinish', mixed.finish)
     geo.setIndex(template.index)
     const mesh = new T.Mesh(geo, source.material)
     mesh.name = 'GelPrint'
@@ -237,7 +268,7 @@ function deposits(root) {
     mesh.scale.copy(source.scale)
     mesh.castShadow = mesh.receiveShadow = true
     root.add(mesh)
-    return { mesh, data, ends: [] }
+    return { mesh, data, ends: [], body, pigment }
   }
   // Close the two exposed sections of the rolled edge. The colour of each
   // end belongs to the material actually deposited there, even during a swap.
@@ -258,6 +289,7 @@ function deposits(root) {
         ends.push(cap)
       }
       const cap = ends[count++]
+      if (rim.pigment) tintCap(cap, rim.pigment.at(rim.body.cuts[at].time))
       const { position, normal } = mesh.geometry.attributes
       const v = at * data.sides
       cap.position.fromBufferAttribute(position, v)
@@ -272,7 +304,7 @@ function deposits(root) {
     }
     for (let i = count; i < ends.length; i++) ends[i].visible = false
   }
-  function build(clip) {
+  function build(clip, pigment) {
     const pieces = []
     for (const body of clip.bodies || []) {
       const { shape, scale, height, glyph } = body
@@ -290,6 +322,7 @@ function deposits(root) {
         attributes.ratio = ratio
         attributes.color = absorption(attributes.normal, ratio)
       }
+      const mixed = pigment && pigmentAttributes(attributes.color, body, pigment)
       let start = 0
       while (start < body.cuts.length) {
         const { color, tool } = penAt(clip, body.cuts[start].time)
@@ -303,12 +336,18 @@ function deposits(root) {
         const geo = new T.BufferGeometry()
         geo.setAttribute('position', attributes.position)
         geo.setAttribute('normal', attributes.normal)
-        geo.setAttribute('color', attributes.color)
+        geo.setAttribute('color', mixed?.color ?? attributes.color)
+        if (mixed) geo.setAttribute('gelFinish', mixed.finish)
         const limit = body.cuts[end - 1].end
         geo.setIndex(
           offset === 0 && limit === shape.indices.length ? shape.indices : shape.indices.slice(offset, limit),
         )
         const material = finish(silicone(), tool, color)
+        if (pigment) {
+          material.name = 'Mixed silicone'
+          material.color.set(0xffffff)
+          material.emissive.set(0)
+        }
         const mesh = new T.Mesh(geo, material)
         // The underside is printed first and remains visible from above
         // until the nozzle finishes the upper face.
@@ -329,17 +368,23 @@ function deposits(root) {
     if (!shot.timeline) return
     // Close the growing strand at the needle, including between two samples.
     const live = shot.timeline.clips[shot.index]
+    function mix(clip) {
+      if (!shot.blender) return null
+      if (!pigments.has(clip)) pigments.set(clip, gelPigment(clip, finishValues))
+      return pigments.get(clip)
+    }
     if (flow.radius) {
-      const { color, tool } = penAt(live, tip.time)
+      const { tool, color } = penAt(live, tip.time)
+      const sample = mix(live)?.tip(tip)
       foot.update(flow, form, tip.roll)
       const { normal, color: tint } = foot.geometry.attributes
       foot.geometry.setAttribute('color', absorption(normal, 1, tint))
-      finish(stream.material, tool, color)
+      finish(stream.material, tool, color, sample)
       stream.position.set(tip.x, 0.326 + flow.h, tip.z)
       stream.visible = true
       if (flow.bead || flow.rim) {
         const radius = flow.bead || flow.radius * .97
-        finish(bead.material, tool, color)
+        finish(bead.material, tool, color, sample)
         if (flow.bead) bead.position.set(tip.x, 0.326 + flow.h - flow.depth - radius, tip.z)
         else bead.position.set(tip.x + flow.x, 0.326 + flow.h - flow.depth, tip.z + flow.z)
         bead.scale.setScalar(radius * (1 - flow.release))
@@ -362,7 +407,8 @@ function deposits(root) {
       clips.delete(clip)
     }
     for (const clip of active) {
-      if (!clips.has(clip)) clips.set(clip, build(clip))
+      const pigment = mix(clip)
+      if (!clips.has(clip)) clips.set(clip, build(clip, pigment))
       const time = clip === shot.timeline.clips[shot.index] ? tip.time : clip.points.at(-1).time
       for (const piece of clips.get(clip)) {
         const { mesh, body, start, end, offset } = piece
@@ -383,8 +429,10 @@ function deposits(root) {
           const ring = lo > start && lo <= end ? shape.tips[lo - 1] : null
           if (piece.tip === ring) continue
           piece.tip = ring
-          if (ring) showRoundTip(piece, ring)
-          else if (piece.wall) piece.wall.visible = false
+          if (ring) {
+            showRoundTip(piece, ring)
+            if (pigment) tintCap(piece.wall, pigment.at(cuts[lo - 1].time))
+          } else if (piece.wall) piece.wall.visible = false
           continue
         }
         if (piece.front || clip.shot.gelForm === 'strand') {
@@ -404,6 +452,10 @@ function deposits(root) {
               cap.matrixAutoUpdate = false
               cap.matrix.copy(transform)
               cap.matrixWorldNeedsUpdate = true
+              if (pigment) {
+                const cut = cuts.find(c => c.end > at)
+                tintCap(cap, pigment.at(cut.time))
+              }
               cap.visible = true
             }
           }
@@ -412,7 +464,7 @@ function deposits(root) {
         if (shape.courses && lo > start && lo < cuts.length) {
           // A bottom face revealed triangle by triangle has an exposed
           // sawtooth edge. Close it once the first contour pass is down.
-          piece.rim ??= makeRim(shape, body.scale / body.height, mesh)
+          piece.rim ??= makeRim(body, mesh, pigment)
           showRim(piece.rim, start, end, lo)
           if (lo < piece.rim.data.foundation) mesh.visible = false
         } else if (piece.rim) piece.rim.mesh.visible = false
@@ -581,6 +633,7 @@ export function gel({ model, bed, group, plaque, detail }) {
     const z = (fract(i * 0.56984029) - 0.5) * (d - 0.06)
     const r = 0.002 + 0.007 * fract(i * 0.417) ** 2
     const bubble = piece(bath, bubbleGeometry, bubbleMat, x, 0, z)
+    bubble.name = 'Gel bubble'
     bubble.scale.setScalar(r)
     bubble.renderOrder = 3
     bubbles.push({ bubble, fraction: 0.08 + 0.84 * fract(i * 0.41421356) })

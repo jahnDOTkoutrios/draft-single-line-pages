@@ -146,3 +146,22 @@ test('mirror colours use normalized bytes and a fresh sheet retires the moving t
   assert.ok(doc.accessors[id].normalized)
   assert.deepEqual(get(id).slice(0,4), [128,255,0,255])
 })
+
+test('Blender receives pigment and physical finish in the same compact vertex order', async () => {
+  const { model, part, camera, settings } = scene()
+  part.material.name = 'Mixed silicone'
+  part.material.vertexColors = true
+  part.geometry.setIndex([2,0,1])
+  part.geometry.setAttribute('color', new Float32BufferAttribute([
+    0,0,1,1, .5,0,.5,1, 1,0,0,1, 0,0,0,1,
+  ], 4))
+  part.geometry.setAttribute('gelFinish', new Float32BufferAttribute([
+    .5,0,.5, .625,0,.25, .75,0,.125, 0,0,0,
+  ], 3))
+  const { doc, get } = await inspect(await renderGLB({
+    ...settings, sample: () => ({ model, camera, index: 0, scene: 0 }),
+  }))
+  const { attributes } = doc.meshes[0].primitives[0]
+  assert.deepEqual(get(attributes.COLOR_0), [1,0,0, 0,0,1, .5,0,.5])
+  assert.deepEqual(get(attributes._DRAFT_FINISH), [.75,0,.125, .5,0,.5, .625,0,.25])
+})

@@ -1,4 +1,4 @@
-import { glbFile } from './glb.js?v=2'
+import { glbFile } from './glb.js?v=3'
 import { inkMeshes, inkSheet } from './ink-mesh.js?v=2'
 import { paperRenderer } from './sequence.js?v=19'
 import { machines } from './machines.js?v=35'
@@ -6,7 +6,7 @@ import { machines } from './machines.js?v=35'
 // Use only referenced vertices. Cutters and growing prints reserve capacity
 // past drawRange, and a single live edge may address a large source buffer.
 function geometryData(geometry, material, start, count, selection) {
-  const { position, normal, color, uv } = geometry.attributes
+  const { position, normal, color, uv, gelFinish } = geometry.attributes
   const source = selection ?? geometry.index?.array
   const vertices = [], indices = source && new Uint32Array(count)
   if (source) {
@@ -39,6 +39,7 @@ function geometryData(geometry, material, start, count, selection) {
   if (colors) for (let i = 0; i < colors.length; i++) colors[i] = Math.max(0, Math.min(1, colors[i]))
   return {
     positions: copy(position, 3), indices, colors,
+    gelFinish: gelFinish && copy(gelFinish, 3),
     normals: normal && copy(normal, 3, true), uv: uv && copy(uv, 2),
   }
 }

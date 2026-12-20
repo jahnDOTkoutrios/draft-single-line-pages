@@ -201,11 +201,12 @@ export function glbFile(draft) {
     if (!materials.has(key)) materials.set(key, add(doc.materials, entry))
     return materials.get(key)
   }
-  function mesh(name, material, { positions, indices, normals, colors, uv }) {
+  function mesh(name, material, { positions, indices, normals, colors, uv, gelFinish }) {
     const points = Float32Array.from(positions, v => v * unit)
     const attributes = { POSITION: accessor(points, 3, 34962, true) }
     if (normals) attributes.NORMAL = accessor(normals, 3, 34962)
     if (colors) attributes.COLOR_0 = accessor(colors, colors instanceof Uint8Array ? 4 : 3, 34962)
+    if (gelFinish) attributes._DRAFT_FINISH = accessor(gelFinish, 3, 34962)
     if (uv) attributes.TEXCOORD_0 = accessor(uv, 2, 34962)
     const primitive = { attributes, material }
     if (indices) {

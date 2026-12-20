@@ -21,6 +21,14 @@ Each ZIP includes the editable Blender 5 scene, animated GLB, importer, Studio s
 
 [**4K stills and Pen Plotter film**](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-renders-v1) · Finished frames appear by machine and shot number. The gallery links each available 3840 × 2160 PNG. The full Pen Plotter MP4 appears after the final 977-frame check.
 
+### Gel Printer · colour blend
+
+[Download the updated 16-shot Blender scene and comparison](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-gel-blend-v2). Edition 01 remains available above.
+
+In Animation Studio, change colour within a Gel Printer shot and export to Blender. The new pigment blends over about 2½ strand widths of fresh gel. Travel moves pause the blend. Round strokes also soften where they meet their own letter. Each shot starts with its selected colour.
+
+Open the prepared `.blend` or run the matching setup script beside the `.glb` in Blender 5. The GLB stores the colour gradient. The script also blends roughness, metallic response and clear coat when the finish changes. Studio playback and video exports retain the original colour cuts.
+
 ## Earlier films and studies
 
 [Original Blender set](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Draft-Blender.zip) · [Both Cycles model packs and original artwork](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/studio-studies-v1)

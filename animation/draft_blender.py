@@ -116,6 +116,31 @@ def overprint(material):
     tree.links.new(ink.outputs[0], output.inputs["Surface"])
 
 
+def mixed_silicone(material):
+    # glTF carries the pigment in COLOR_0. Blend the physical finish too,
+    # otherwise a simultaneous tool change cuts a line through the highlight.
+    tree = material.node_tree
+    surface = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+    values = tree.nodes.new("ShaderNodeAttribute")
+    values.attribute_name = "_DRAFT_FINISH"
+    values.location = surface.location + Vector((-680, -380))
+    separate = tree.nodes.new("ShaderNodeSeparateXYZ")
+    separate.location = surface.location + Vector((-440, -380))
+    tree.links.new(values.outputs["Vector"], separate.inputs[0])
+    for channel, socket in zip(separate.outputs, ("Roughness", "Metallic", "Coat Weight")):
+        tree.links.new(channel, surface.inputs[socket])
+    coat = tree.nodes.new("ShaderNodeMath")
+    coat.operation = "MULTIPLY"
+    coat.location = surface.location + Vector((-210, -570))
+    coat.inputs[1].default_value = .36
+    tree.links.new(separate.outputs[0], coat.inputs[0])
+    tree.links.new(coat.outputs[0], surface.inputs["Coat Roughness"])
+    color = surface.inputs["Base Color"]
+    if color.is_linked:
+        tree.links.new(color.links[0].from_socket, surface.inputs["Emission Color"])
+        surface.inputs["Emission Strength"].default_value = .065
+
+
 def studio(scene):
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 96
@@ -189,6 +214,8 @@ def import_draft(path):
     for material in set(bpy.data.materials) - materials:
         if material.name.split(".")[0] == "Draft ink":
             overprint(material)
+        elif material.name.split(".")[0] == "Mixed silicone":
+            mixed_silicone(material)
     visible_frames(scene)
     camera_cuts(scene, settings["cameras"])
     studio(scene)
