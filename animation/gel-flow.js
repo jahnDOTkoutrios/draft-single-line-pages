@@ -246,7 +246,7 @@ export function wetFoot() {
   geometry.setIndex(indices)
   function update(flow, form, roll = 0) {
     const { x, z, depth, radius, release } = flow
-    const straight = form === 'extrude', twist = form === 'twist'
+    const straight = form === 'extrude', twist = form === 'twist' || form === 'twistAll'
     const ca = Math.cos(roll), sa = Math.sin(roll)
     let i = 0
     for (const [t, neck, swell, bottom] of profile) {

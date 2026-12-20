@@ -1,6 +1,6 @@
-import { changeBead, gelBounds } from '../animation/gel-print.js?v=5'
-import { gelValue } from '../animation/gel-profiles.js'
-import { clamp, trace } from '../animation/sequence.js?v=15'
+import { changeBead, gelBounds } from '../animation/gel-print.js?v=7'
+import { gelValue } from '../animation/gel-profiles.js?v=2'
+import { clamp, trace } from '../animation/sequence.js?v=18'
 
 // Keep the line breaks and letter positions from the start of the print.
 // Share the space between neighbouring letters so a wider replacement nozzle

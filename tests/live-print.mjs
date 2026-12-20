@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { work } from '../assets/work.js'
 import { penAt, position } from '../animation/sequence.js'
-import { changeBead, gelMovement, gelShape } from '../animation/gel-print.js?v=6'
+import { changeBead, gelMovement, gelShape } from '../animation/gel-print.js?v=7'
 
 const letters = {
   scale: 0.0014,
@@ -29,6 +29,42 @@ function printingB() {
   job.time = b.cuts[Math.floor(b.cuts.length * 0.48)].time
   return { job, clip, a, b }
 }
+
+test('shared axes stay fixed after the first mark, while ink can still change mid-layer', () => {
+  const job = work('gel', '#009ccc')
+  job.gelForm = 'twistAll'
+  job.start(letters)
+  const clip = job.timeline.clips[0]
+  job.time = clip.bodies[1].cuts[2].time
+  job.gelTwistAll = -60
+  assert.equal(job.reshape(() => letters), 'next print')
+  assert.equal(job.timeline.clips[0], clip)
+  job.change({ color: '#ff8000' })
+  const live = job.timeline.clips[0]
+  assert.equal(live.bodies, clip.bodies)
+  assert.equal(penAt(live, clip.bodies[0].cuts[0].time).color, '#009ccc')
+  assert.equal(penAt(live, clip.bodies[2].cuts[0].time).color, '#ff8000')
+  job.advance(0, true)
+  job.start(letters)
+  assert.equal(job.timeline.clips.at(-1).shot.gelTwistAll, -60)
+})
+
+test('switching a new overprint to a common pivot during travel keeps the head and previous pass in place', () => {
+  const job = work('gel', '#009ccc')
+  job.start(letters)
+  job.advance(0, true)
+  const previous = job.timeline.clips[0]
+  job.start(letters)
+  const head = job.advance(0.03)
+  job.gelForm = 'revolveAll'
+  job.reshape(() => letters)
+  assert.equal(job.timeline.clips[0], previous)
+  const next = job.timeline.clips[1]
+  assert.equal(next.shot.gelForm, 'revolveAll')
+  assert.equal(next.write, previous.base)
+  const tip = job.advance(0)
+  for (const axis of ['x', 'z', 'h']) assert.equal(tip[axis], head[axis])
+})
 
 test('a different nozzle waits for C and preserves the colour change partway through B', () => {
   const { job, clip, a, b } = printingB()

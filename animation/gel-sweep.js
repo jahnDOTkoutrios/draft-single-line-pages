@@ -1,10 +1,29 @@
 // Sweep a filled Draft Regular face through the bath. The outline at each
 // end is shared with the side walls, including counters and detached accents.
+import { gelProfiles, wholeText } from './gel-profiles.js?v=2'
+
 const radians = Math.PI / 180
 const rims = new WeakMap()
 
 export function swept(mode) {
-  return mode === 'extrude' || mode === 'twist' || mode === 'revolve'
+  return mode === 'extrude' || mode === 'twist' || mode === 'revolve' || wholeText(mode)
+}
+
+// Fit the full rotation into the placement rectangle. The widest section of
+// a turning rectangle can occur between its two faces, at its diagonal.
+export function textFootprint(width, height, mode, amount = gelProfiles[mode]?.setting?.value) {
+  if (!wholeText(mode)) return { width, height }
+  const angle = Math.abs(amount) * radians
+  if (mode === 'twistAll') {
+    function span(w, h) {
+      const a = Math.min(angle, Math.atan2(h, w))
+      return w * Math.cos(a) + h * Math.sin(a)
+    }
+    return { width: span(width, height), height: span(height, width) }
+  }
+  // Pivot clearance plus the projection of the two rounded faces.
+  const pad = 60 * Math.tan(angle / 4) + 85 * Math.sin(angle / 2)
+  return { width: width + 2 * pad, height }
 }
 
 // Each cap triangle in the soft Draft mesh is followed by its reverse on
@@ -69,13 +88,26 @@ function contours(cap) {
 // the two rounded ends, even as the arc approaches a straight extrusion.
 function section(bounds, mode, amount, t) {
   const [left, back, right, front] = bounds
-  if (mode === 'revolve' && amount !== 0) {
+  if ((mode === 'revolve' || mode === 'revolveAll') && amount !== 0) {
     const half = (amount * radians) / 2
     const roll = (2 * t - 1) * half
-    const pivot = amount > 0 ? Math.max(front, 716) : Math.min(back, 0)
     const s = Math.sin(roll),
       c = Math.cos(roll)
     const offset = 60 / Math.sin(half)
+    // A front-to-back axle gives even a single line a common fan shape.
+    if (mode === 'revolveAll') {
+      const radius = (amount > 0 ? right : left) + offset
+      return {
+        roll,
+        point(x, y, z) {
+          return [x + (radius - x) * (1 - c) + y * s, (radius - x) * s + y * c, z]
+        },
+        normal(x, y, z) {
+          return [x * c + y * s, y * c - x * s, z]
+        },
+      }
+    }
+    const pivot = amount > 0 ? Math.max(front, 716) : Math.min(back, 0)
     const radius = pivot + offset
     return {
       roll,
@@ -87,8 +119,9 @@ function section(bounds, mode, amount, t) {
       },
     }
   }
-  const theta = mode === 'twist' ? amount * radians : 0
-  const depth = mode === 'extrude' ? 1.2 * amount : 120 + 105 * Math.abs(theta)
+  const theta = mode === 'twist' || mode === 'twistAll' ? amount * radians : 0
+  const reach = mode === 'twistAll' ? Math.hypot(right - left, front - back) * 0.32 : 105
+  const depth = mode === 'extrude' ? 1.2 * amount : 120 + reach * Math.abs(theta)
   const roll = theta * (t * t * (3 - 2 * t) - 1)
   const s = Math.sin(roll),
     c = Math.cos(roll)
@@ -140,7 +173,7 @@ export function sweep(cap, bounds, mode, amount) {
   const courses =
     mode === 'extrude'
       ? Math.max(2, Math.ceil(amount / 40))
-      : Math.max(3, Math.ceil(Math.abs(amount) / (mode === 'twist' ? 12 : 20)))
+      : Math.max(3, Math.ceil(Math.abs(amount) / (mode === 'twist' || mode === 'twistAll' ? 12 : 20)))
   const samples = mode === 'extrude' ? 1 : 3
   const steps = courses * samples
   // All rings have the same topology. Allocate the final buffers once,

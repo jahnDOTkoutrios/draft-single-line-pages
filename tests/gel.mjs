@@ -43,6 +43,8 @@ test('zero angle matches the straight nozzle, and its depth control preserves th
   for (const settings of [
     { gelForm: 'twist', gelTwist: 0 },
     { gelForm: 'revolve', gelArc: 0 },
+    { gelForm: 'twistAll', gelTwistAll: 0 },
+    { gelForm: 'revolveAll', gelArcAll: 0 },
   ]) {
     const shape = print('D', settings).bodies[0].shape
     assert.equal(shape.extent, straight.extent)
@@ -57,6 +59,64 @@ test('zero angle matches the straight nozzle, and its depth control preserves th
     thick.strips[0].map((p) => p.x),
     straight.strips[0].map((p) => p.x),
   )
+})
+
+test('Twist all rotates the spacing between repeated letters and between lines about one centre', () => {
+  const [a, b, c] = print('A A\nA A', { gelForm: 'twistAll', gelTwistAll: 60 }).bodies
+  const base = body => {
+    const p = body.shape.strips[0][0]
+    return [body.glyph.x + body.scale * p.x, body.glyph.z + body.scale * p.z]
+  }
+  const [x, z] = base(a)
+  for (const other of [b, c]) {
+    const dx = other.glyph.x - a.glyph.x, dz = other.glyph.z - a.glyph.z
+    const [u, v] = base(other)
+    assert.ok(Math.abs(u - x - (dx - Math.sqrt(3) * dz) / 2) < 1e-6)
+    assert.ok(Math.abs(v - z - (Math.sqrt(3) * dx + dz) / 2) < 1e-6)
+  }
+})
+
+test('Revolve all sweeps repeated letters about the same axle, reversing the pivot with the arc', () => {
+  for (const sign of [-1, 1]) {
+    const [a, b] = print('AA', { gelForm: 'revolveAll', gelArcAll: sign * 120 }).bodies
+    const p = a.shape.strips[0][0], q = b.shape.strips[0][0]
+    const spacing = (b.glyph.x - a.glyph.x) / a.scale
+    assert.ok(Math.abs(spacing + q.x - p.x - spacing / 2) < 0.001)
+    assert.ok(Math.abs(q.y - p.y - sign * spacing * Math.sqrt(3) / 2) < 0.001)
+    assert.equal(a.height, b.height)
+  }
+})
+
+test('whole-text nozzles visit all letters per layer and keep the needle and print in the bath', () => {
+  for (const gelForm of ['twistAll', 'revolveAll']) {
+    assert.equal(print('', { gelForm }).bodies.length, 0)
+    for (const sign of [-1, 1]) {
+      const clip = print('D A\nB', {
+        gelForm, gelTwistAll: sign * 75, gelArcAll: sign * 150,
+        x: sign > 0 ? 100 : 0, y: sign > 0 ? 100 : 0,
+      })
+      const { bodies, points } = clip
+      let last = 0
+      for (let layer = 0; layer < bodies[0].layers.length; layer++) {
+        for (const body of bodies) {
+          const index = body.layers[layer]
+          assert.ok(index > last)
+          assert.ok(!points[index].ink)
+          last = index
+        }
+      }
+      assert.ok(points.every(p => p.h <= gelParkHeight && p.h >= 0))
+      for (const { shape, scale, glyph, height, elevation, cuts } of bodies) {
+        assert.equal(cuts.at(-1).end, shape.indices.length)
+        const pos = shape.pos
+        for (let i = 0; i < pos.length; i += 3) {
+          const x = glyph.x + scale * pos[i], z = glyph.z + scale * pos[i + 2]
+          const h = elevation + height * pos[i + 1]
+          assert.ok(Math.abs(x) < 1.485 && Math.abs(z) < 1.05 && h > 0 && h < 0.96)
+        }
+      }
+    }
+  }
 })
 
 test('the nozzle clears the bead and releases it before lateral travel', () => {
@@ -155,6 +215,9 @@ test('the fresh gel rim stays outward-facing around sharp turns and counters', (
     { gelForm: 'twist', gelTwist: 70 },
     { gelForm: 'revolve', gelArc: -150 },
     { gelForm: 'revolve', gelArc: 150 },
+    { gelForm: 'twistAll', gelTwistAll: 75 },
+    { gelForm: 'revolveAll', gelArcAll: -150 },
+    { gelForm: 'revolveAll', gelArcAll: 150 },
   ]) {
     for (const { shape } of print('RAWk', settings).bodies) {
       const rim = crest(shape)
@@ -176,6 +239,9 @@ for (const settings of [
   { gelForm: 'twist', gelTwist: -75 },
   { gelForm: 'revolve', gelArc: 150 },
   { gelForm: 'revolve', gelArc: -150 },
+  { gelForm: 'twistAll', gelTwistAll: -75 },
+  { gelForm: 'revolveAll', gelArcAll: 150 },
+  { gelForm: 'revolveAll', gelArcAll: -150 },
 ])
   test(JSON.stringify(settings) + ' prints closed letters, including holes and accents', () => {
     const clip = print('Bé\nWg', settings)
@@ -196,7 +262,8 @@ for (const settings of [
       assert.equal(cuts.at(-1).end, indices.length)
       assert.ok(cuts.every((c, i) => !i || (c.time > cuts[i - 1].time && c.end >= cuts[i - 1].end)))
       const turn = strips.at(-1)[0].roll - strips[0][0].roll
-      assert.ok(Math.abs(turn - ((settings.gelTwist ?? settings.gelArc ?? 0) * Math.PI) / 180) < 1e-8)
+      const degrees = settings.gelTwist ?? settings.gelArc ?? settings.gelTwistAll ?? settings.gelArcAll ?? 0
+      assert.ok(Math.abs(turn - (degrees * Math.PI) / 180) < 1e-8)
       // Each edge of a closed mesh appears once in each direction.
       const open = new Set(),
         n = pos.length / 3

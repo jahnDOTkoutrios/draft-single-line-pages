@@ -45,7 +45,19 @@ export const gelProfiles = {
     label: 'Elliptical nozzle · a rolling single-line strand',
     setting: null,
   },
+  twistAll: {
+    name: 'Twist all',
+    label: 'Twist all lines together around the centre of the text',
+    setting: control('gelTwistAll', 'Angle', 'Rotation of the entire text from base to face', -75, 75, 35, '°'),
+  },
+  revolveAll: {
+    name: 'Revolve all',
+    label: 'Revolve the entire text around the left or right edge',
+    setting: control('gelArcAll', 'Arc', 'Sweep around the left (−) or right (+) edge', -150, 150, 75, '°'),
+  },
 }
+
+export const wholeText = mode => mode === 'twistAll' || mode === 'revolveAll'
 
 export function gelValue(shot) {
   const setting = gelProfiles[shot.gelForm ?? defaultGelForm].setting

@@ -1,8 +1,8 @@
-import { movement, position } from '../animation/sequence.js?v=17'
+import { movement, position } from '../animation/sequence.js?v=18'
 import { setCutDepth } from './cut-depth.js'
-import { adjustGel, gelSlots, remainingGel } from './gel-settings.js'
+import { adjustGel, gelSlots, remainingGel } from './gel-settings.js?v=2'
 import { machines, secondInk, gelParkHeight } from '../animation/machines.js?v=34'
-import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js'
+import { defaultGelForm, gelProfiles, gelValue, wholeText } from '../animation/gel-profiles.js?v=2'
 
 export const bed = { width: 2.97, depth: 2.1 }
 const park = { x: 1.425, z: -0.585, h: 0.048, bed }
@@ -78,13 +78,31 @@ export function work(machine, color) {
     const shot = options()
     state.drawing = remainingGel(slots, shot)
     const next = pass(shot, state.drawing, tip)
+    next.continuation = count > 0 || clip.continuation
     next.write = clip.write + time
     state.time -= time
     state.timeline = { bed, clips: [...clips, next] }
   }
-  function reshape() {
+  function reshape(relayout) {
     if (!state.running || machine !== 'gel') return
-    const result = adjustGel(current(), state.time, state)
+    const clip = current()
+    // A common pivot belongs to the entire layout. Once any layer has
+    // started, changing it would separate the walls from the earlier ink.
+    if (wholeText(clip.shot.gelForm) || wholeText(state.gelForm)) {
+      pending = null
+      if (!relayout || clip.continuation || state.time > clip.bodies[0]?.inkStart) return 'next print'
+      const tip = position(clip, clip.write + state.time)
+      const shot = options()
+      state.drawing = drawingFor(relayout())
+      slots = gelSlots(state.drawing, shot, bed)
+      const next = pass(shot, state.drawing, tip)
+      next.write = clip.write
+      pace = Math.max(1, next.base / 26)
+      state.time = 0
+      replace(next)
+      return
+    }
+    const result = adjustGel(clip, state.time, state)
     if (result.clip !== current()) replace(result.clip)
     pending = result.boundary
     if (pending && pending.time <= state.time) {

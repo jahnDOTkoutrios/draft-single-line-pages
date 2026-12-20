@@ -1,6 +1,7 @@
 import { font } from '../animation/draft.js'
-import { clamp, trace } from '../animation/sequence.js?v=17'
-import { gelBounds, gelSpacing } from '../animation/gel-print.js?v=6'
+import { clamp, trace } from '../animation/sequence.js?v=18'
+import { gelBounds, gelSpacing } from '../animation/gel-print.js?v=7'
+import { textFootprint } from '../animation/gel-sweep.js?v=2'
 
 let gelForm = null
 let gelAmount
@@ -48,7 +49,7 @@ function measure(text, form, amount) {
     }
     x += font.advance[ch] ?? 630
   }
-  return { text, cells, top, center: (left + right) / 2, width: right - left, height: bottom - top }
+  return { text, cells, top, center: (left + right) / 2, width: right - left, height: bottom - top, form, amount }
 }
 
 // For a specified line count, minimise the sum of squared line widths.
@@ -77,9 +78,10 @@ function balanced(text, count, measure) {
 }
 
 function fit(rows) {
-  const width = Math.max(...rows.map((row) => row.width))
-  const height = rows.reduce((sum, row) => sum + row.height, (rows.length - 1) * 195)
-  return { rows, width, height, scale: Math.min(0.0033, 2.76 / width, 1.42 / height) }
+  const w = Math.max(...rows.map((row) => row.width))
+  const h = rows.reduce((sum, row) => sum + row.height, (rows.length - 1) * 195)
+  const { width, height } = textFootprint(w, h, rows[0].form, rows[0].amount)
+  return { rows, width, height, pad: (height - h) / 2, scale: Math.min(0.0033, 2.76 / width, 1.42 / height) }
 }
 
 function auto(text, measure) {
@@ -132,7 +134,7 @@ export function layout(text, anchor, size, form = gelForm, amount = gelAmount) {
   }
   function solidGlyphs() {
     const glyphs = []
-    let z = origin.z
+    let z = origin.z + box.pad * scale
     for (const row of box.rows) {
       for (const cell of row.cells)
         glyphs.push({ key: cell.key, x: origin.x+width/2+(cell.x-row.center)*scale, z: z-row.top*scale })
@@ -142,7 +144,7 @@ export function layout(text, anchor, size, form = gelForm, amount = gelAmount) {
   }
   function paths() {
     const result = []
-    let z = origin.z
+    let z = origin.z + box.pad * scale
     for (const row of box.rows) {
       for (const cell of row.cells)
         for (const path of font.strokes[cell.key])

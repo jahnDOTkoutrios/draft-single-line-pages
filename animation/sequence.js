@@ -1,7 +1,8 @@
 import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=35'
 import { markSurface, prepareMarks, drawMark } from './process.js'
-import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=6'
-import { gelValue } from './gel-profiles.js'
+import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=7'
+import { gelValue } from './gel-profiles.js?v=2'
+import { swept, textFootprint } from './gel-sweep.js?v=2'
 import { font } from './draft.js'
 
 export const pens = {
@@ -80,7 +81,7 @@ function lettering(shot, bed) {
       cursor += font.advance[char] ?? 630
     }
     if (!glyphs.length) continue
-    if (gel && ['twist', 'revolve'].includes(shot.gelForm))
+    if (gel && swept(shot.gelForm) && shot.gelForm !== 'extrude')
       baseline = Math.max(baseline, lastBottom + 40 - lineTop)
     lastBottom = baseline + lineBottom
     top = Math.min(top, baseline + lineTop)
@@ -92,10 +93,12 @@ function lettering(shot, bed) {
   if (!rows.length) return { paths, missing }
   const availW = bed.width - 0.24,
     availH = bed.depth - 0.7
+  const box = textFootprint(width, bottom - top, gel ? shot.gelForm : null, amount)
   const scale =
-    (Math.min(availW / Math.max(1, width), availH / Math.max(1, bottom - top), 0.0033) * shot.size) / 100
-  const midX = (availW - width * scale) * (shot.x / 100 - 0.5)
-  const startZ = -bed.depth / 2 + 0.51 + ((availH - (bottom - top) * scale) * shot.y) / 100
+    (Math.min(availW / Math.max(1, box.width), availH / Math.max(1, box.height), 0.0033) * shot.size) / 100
+  const midX = (availW - box.width * scale) * (shot.x / 100 - 0.5)
+  const pad = (box.height - (bottom - top)) / 2
+  const startZ = -bed.depth / 2 + 0.51 + ((availH - box.height * scale) * shot.y) / 100 + pad * scale
   for (const { glyphs, center, baseline } of rows) {
     for (const { key, cursor } of glyphs) {
       if (shot.machine === 'gel') {

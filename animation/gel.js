@@ -2,9 +2,9 @@ import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
 import { gelKey, siliconeTint } from './gel-light.js?v=2'
-import { crest, outlet, solidFront, strandEnds, wetFoot } from './gel-flow.js?v=4'
-import { defaultGelForm } from './gel-profiles.js'
-import { penAt } from './sequence.js?v=15'
+import { crest, outlet, solidFront, strandEnds, wetFoot } from './gel-flow.js?v=5'
+import { defaultGelForm } from './gel-profiles.js?v=2'
+import { penAt } from './sequence.js?v=18'
 
 const finishes = {
   // Roughness, metallic component, satin sheen, clear coating.
@@ -663,14 +663,17 @@ export function gel({ model, bed, group, plaque, detail }) {
   cylinder(revolve.die, 0, 0.01, 0, 0.009, 0.009, 0.016, trim).rotation.z = Math.PI / 2
   cylinder(revolve.die, 0, 0.001, 0, 0.005, 0.005, 0.002, barrel)
 
-  const nozzles = { extrude: straight, twist, revolve }
+  const nozzles = { extrude: straight, twist, revolve, twistAll: twist, revolveAll: revolve }
   const assemblies = [fine, straight, twist, revolve]
   function setNozzle(form, roll = 0) {
     const selected = nozzles[form] ?? fine
     for (const part of assemblies) part.drive.visible = part.die.visible = part === selected
     // Sample roll directly so a scrub or reverse seek also restores the marks.
     if (selected === twist) twist.drive.rotation.y = twist.die.rotation.y = roll
-    if (selected === revolve) axle.rotation.x = roll
+    if (selected === revolve) {
+      revolve.drive.rotation.y = revolve.die.rotation.y = form === 'revolveAll' ? Math.PI / 2 : 0
+      axle.rotation.x = roll
+    }
   }
   // The soft feed hose follows carriage travel without stretching its ferrules.
   const feed = new T.BufferGeometry(),

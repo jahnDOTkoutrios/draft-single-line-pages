@@ -3,8 +3,8 @@
 import { strand } from './gel-strand.js'
 import { font } from './draft.js'
 import { outlines } from './gel-outlines.js'
-import { defaultGelForm, gelProfiles, gelValue } from './gel-profiles.js'
-import { sweep, swept, sweepBounds } from './gel-sweep.js'
+import { defaultGelForm, gelProfiles, gelValue, wholeText } from './gel-profiles.js?v=2'
+import { sweep, swept, sweepBounds } from './gel-sweep.js?v=2'
 
 const forms = new Map()
 const bounds = new Map()
@@ -14,6 +14,7 @@ const bounds = new Map()
 const beadRadius = (thickness) => (56 * thickness) / 100
 const gridPitch = scale => (scale > 0.001 ? 7 : 12)
 export function gelBounds(key, mode = defaultGelForm, amount = gelProfiles[mode].setting?.value) {
+  if (wholeText(mode)) return gelBounds(key, 'solid')
   if (swept(mode)) {
     const id = key + '/' + mode + '/' + amount
     if (!bounds.has(id)) bounds.set(id, sweepBounds(gelBounds(key, 'solid'), outlines[key], mode, amount))
@@ -318,11 +319,11 @@ export function changeBead(body, time, thickness, trace) {
 
 const sweeps = new Map()
 export const sweepCacheSize = 24
-function sweptForm(key, pitch, mode, value) {
-  const id = [key, pitch, mode, value].join('/')
+function sweptForm(key, pitch, mode, value, frame) {
+  const id = [key, pitch, mode, value, frame].join('/')
   if (!sweeps.has(id)) {
     const cap = form(key, pitch, 'solid')
-    const shape = sweep(cap, gelBounds(key, 'solid'), mode, value)
+    const shape = sweep(cap, frame ?? gelBounds(key, 'solid'), mode, value)
     if (sweeps.size >= sweepCacheSize) sweeps.delete(sweeps.keys().next().value)
     sweeps.set(id, shape)
   }
@@ -331,11 +332,43 @@ function sweptForm(key, pitch, mode, value) {
 
 // A shape is independent of bed position, ink and playback. It can be
 // prepared before Play without committing any part of the needle path.
-export function gelShape(key, scale, shot, trace) {
+export function gelShape(key, scale, shot, trace, frame) {
   const mode = shot.gelForm ?? defaultGelForm
   const amount = gelValue(shot)
   const pitch = gridPitch(scale)
-  return swept(mode) ? sweptForm(key, pitch, mode, amount) : form(key, pitch, mode, amount, trace)
+  return swept(mode) ? sweptForm(key, pitch, mode, amount, frame) : form(key, pitch, mode, amount, trace)
+}
+
+// Express one common text frame in each glyph's local font units. Repeated
+// letters share the original cap but can travel very different distances.
+export function textFrames(glyphs, scale, mode) {
+  if (!wholeText(mode) || !glyphs.length) return null
+  let left = Infinity, back = Infinity, right = -Infinity, front = -Infinity
+  for (const { key, x, z } of glyphs) {
+    const [l, b, r, f] = gelBounds(key, 'solid')
+    left = Math.min(left, x + l * scale)
+    back = Math.min(back, z + b * scale)
+    right = Math.max(right, x + r * scale)
+    front = Math.max(front, z + f * scale)
+  }
+  return glyphs.map(({ x, z }) =>
+    [left - x, back - z, right - x, front - z].map(n => Math.round(n / scale * 1e5) / 1e5))
+}
+
+// Keep each letter's own cut offsets for the renderer, but visit every
+// letter in a layer before raising or turning the tool for the next one.
+function* passes(bodies, together) {
+  const layers = together && bodies.length ? bodies[0].shape.courses + 1 : 1
+  for (let layer = 0; layer < layers; layer++) {
+    for (const body of bodies) {
+      const { strips } = body.shape
+      const count = strips.length / layers
+      for (let i = 0; i < count; i++) {
+        const pass = layer * count + i
+        yield { body, pass, strip: strips[pass], first: i === 0 }
+      }
+    }
+  }
 }
 
 export function gelMovement(drawing, step, points, shot, trace) {
@@ -346,7 +379,8 @@ export function gelMovement(drawing, step, points, shot, trace) {
   const pitch = gridPitch(scale)
   const bead = mode === 'round' ? beadRadius(amount) * scale : 0
   const glyphs = drawing.glyphs || []
-  const shapes = glyphs.map(({ key }) => gelShape(key, scale, shot, trace))
+  const frames = textFrames(glyphs, scale, mode)
+  const shapes = glyphs.map(({ key }, i) => gelShape(key, scale, shot, trace, frames?.[i]))
   // Use one vertical scale across a whole line, even in a shallow bath.
   const extent = shapes.reduce((max, shape) => Math.max(max, shape.extent || 0), 0)
   for (const [g, glyph] of glyphs.entries()) {
@@ -366,47 +400,53 @@ export function gelMovement(drawing, step, points, shot, trace) {
       const centerZ = glyph.z + ((box[1] + box[3]) * scale) / 2
       elevation -= 0.21 * Math.tanh((centerZ * 0.34 * height) / (scale * 0.21))
     }
-    const body = { shape, glyph, scale, height, elevation, bead, start: points.length - 1, cuts: [] }
+    const body = { shape, glyph, scale, height, elevation, bead, cuts: [] }
     bodies.push(body)
-    if (mode === 'extrude') body.layers = []
-    for (const [pass, strip] of shape.strips.entries()) {
-      if (body.layers && pass % (shape.strips.length / (shape.courses + 1)) === 0)
-        body.layers.push(points.length)
-      for (const [i, p] of strip.entries()) {
-        const pos = { x: glyph.x + p.x * scale, z: glyph.z + p.z * scale }
-        const tip = points.at(-1),
-          distance = Math.hypot(pos.x - tip.x, pos.z - tip.z)
-        const h = elevation + p.y * height
-        if (swept(mode)) {
-          if (!i) {
-            const clear = pass
-              ? Math.max(h, tip.h) + 0.02
-              : Math.max(tip.h, elevation + extent * height + 0.045)
-            step(tip, clear, (clear - tip.h) * 0.32, false, tip.roll)
-            step(pos, clear, 0.015 + distance * 0.23, false, p.roll)
-            step(pos, h, 0.018 + (clear - h) * 0.32, false, p.roll)
-          } else {
-            const travel = Math.hypot(distance, h - tip.h)
-            step(pos, h, 0.00015 + (travel * 1.35) / (shape.courses + 1), true, p.roll)
-            body.inkStart ??= points.at(-2).time
-            body.cuts.push({ time: points.at(-1).time, end: p.end })
-          }
-          continue
+    if (mode === 'extrude' || frames) body.layers = []
+  }
+  let highest = 0
+  for (const { body, pass, strip, first } of passes(bodies, !!frames)) {
+    const { glyph, shape, elevation, height } = body
+    body.start ??= points.length - 1
+    if (body.layers && pass % (shape.strips.length / (shape.courses + 1)) === 0)
+      body.layers.push(points.length)
+    for (const [i, p] of strip.entries()) {
+      const pos = { x: glyph.x + p.x * scale, z: glyph.z + p.z * scale }
+      const tip = points.at(-1),
+        distance = Math.hypot(pos.x - tip.x, pos.z - tip.z)
+      const h = elevation + p.y * height
+      if (swept(mode)) {
+        if (!i) {
+          // Crossing other letters can require more lift than moving between
+          // two contours of the same letter, especially on an inclined layer.
+          const clear = frames && first
+            ? Math.max(tip.h, Math.max(h, highest) + 0.02)
+            : pass ? Math.max(h, tip.h) + 0.02 : Math.max(tip.h, elevation + extent * height + 0.045)
+          step(tip, clear, (clear - tip.h) * 0.32, false, tip.roll)
+          step(pos, clear, 0.015 + distance * 0.23, false, p.roll)
+          step(pos, h, 0.018 + (clear - h) * 0.32, false, p.roll)
+        } else {
+          highest = Math.max(highest, h)
+          const travel = Math.hypot(distance, h - tip.h)
+          step(pos, h, 0.00015 + (travel * 1.35) / (shape.courses + 1), true, p.roll)
+          body.inkStart ??= points.at(-2).time
+          body.cuts.push({ time: points.at(-1).time, end: p.end })
         }
-        if (!i && bead) {
-          const clearance = h + bead + 0.06
-          if (tip.h < clearance) step(tip, clearance, (clearance - tip.h) * 0.45)
-          step(pos, Math.max(clearance, tip.h), 0.025 + distance * 0.36)
-          step(pos, h, 0.06 + (points.at(-1).h - h) * 0.52)
-        } else if (!i) step(pos, h + 0.026, 0.003 + distance * 0.32)
-        let duration
-        if (bead) duration = i ? 0.001 + distance * 1.35 : 0.015
-        else if (mode === 'solid') duration = ((0.002 + (i ? distance * 0.72 : 0)) * pitch) / 14
-        else duration = 0.003 + Math.hypot(distance, h - points.at(-1).h) * 1.6
-        step(pos, h, duration, true)
-        body.inkStart ??= points.at(-2).time
-        body.cuts.push({ time: points.at(-1).time, end: p.end })
+        continue
       }
+      if (!i && bead) {
+        const clearance = h + bead + 0.06
+        if (tip.h < clearance) step(tip, clearance, (clearance - tip.h) * 0.45)
+        step(pos, Math.max(clearance, tip.h), 0.025 + distance * 0.36)
+        step(pos, h, 0.06 + (points.at(-1).h - h) * 0.52)
+      } else if (!i) step(pos, h + 0.026, 0.003 + distance * 0.32)
+      let duration
+      if (bead) duration = i ? 0.001 + distance * 1.35 : 0.015
+      else if (mode === 'solid') duration = ((0.002 + (i ? distance * 0.72 : 0)) * pitch) / 14
+      else duration = 0.003 + Math.hypot(distance, h - points.at(-1).h) * 1.6
+      step(pos, h, duration, true)
+      body.inkStart ??= points.at(-2).time
+      body.cuts.push({ time: points.at(-1).time, end: p.end })
     }
   }
   return bodies

@@ -1,13 +1,13 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=33'
-import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=17'
+import { makeRig } from '../animation/rig.js?v=34'
+import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=18'
 import { machines, doublePen } from '../animation/machines.js?v=35'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=3'
-import { layout, readText, typesetting, setGelForm } from './type.js?v=9'
-import { bed, work } from './work.js?v=10'
+import { layout, readText, typesetting, setGelForm } from './type.js?v=10'
+import { bed, work } from './work.js?v=11'
 import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
-import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js'
-import { gelShape, sweepCacheSize } from '../animation/gel-print.js?v=6'
+import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=2'
+import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=7'
 import { controls } from './view.js?v=16'
 import { mobileDock } from './dock.js?v=2'
 import { exportDrawing } from './still.js?v=5'
@@ -181,15 +181,19 @@ function prepareLetters(shot, delay = 0) {
     if (!text || missing.length) return
     const box = layout(text, anchor, size, shot.gelForm, gelValue(shot))
     // Keep the first letters cached even when a long line exceeds the cache.
-    const keys = [...new Set(box.solidGlyphs().map(g => g.key))].slice(0, sweepCacheSize)
+    const glyphs = box.solidGlyphs()
+    const frames = textFrames(glyphs, box.scale, shot.gelForm)
+    const keys = glyphs.map(g => g.key)
+    const queue = (frames ? keys : [...new Set(keys)]).slice(0, sweepCacheSize)
     let i = 0
     function slice() {
       const until = performance.now() + 5
-      while (i < keys.length) {
-        gelShape(keys[i++], box.scale, shot, trace)
+      while (i < queue.length) {
+        gelShape(queue[i], box.scale, shot, trace, frames?.[i])
+        i++
         if (performance.now() >= until) break
       }
-      if (i < keys.length) gelTimer = setTimeout(slice, 0)
+      if (i < queue.length) gelTimer = setTimeout(slice, 0)
     }
     slice()
   }, delay)
@@ -535,9 +539,9 @@ function syncGelForm() {
   setGelForm(gelForm, gelValue(active))
 }
 function reshape(control) {
-  const when = active.reshape()
+  const when = active.reshape(() => layout(readText().text, anchor, size))
   if (when) control.dataset.readout += ' · ' + when
-  if (!active.running) prepareLetters(active, 75)
+  if (!active.running || when === 'next print') prepareLetters(active, 75)
   refresh()
 }
 function syncDrain() {
