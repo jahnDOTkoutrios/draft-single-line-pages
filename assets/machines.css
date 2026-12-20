@@ -23,6 +23,9 @@
 #models {
   position: relative;
   z-index: 1;
+  height: var(--control);
+  --machine-width: 213px;
+  --i: 0;
 }
 #studio {
   right: max(var(--gutter), env(safe-area-inset-right));
@@ -67,7 +70,7 @@
   background: white;
   border-radius: 26px;
   padding: 7px;
-  width: 213px;
+  width: var(--machine-width);
   box-shadow:
     0 10px 40px #0001,
     0 2px 8px #0001;
@@ -118,16 +121,13 @@
 #positionText:disabled {
   color: #999;
 }
-#models {
-  height: var(--control);
-}
 #actions #machineOpen {
   height: 100%;
   width: 78px;
   padding: 0;
   gap: 7px;
 }
-#machineName {
+#actions #machineName {
   display: none;
 }
 #actions {
@@ -483,11 +483,15 @@ main.editing #lighting,
 #pairInk input::-moz-color-swatch { border: 0; border-radius: 50%; }
 #stylus:has(~ #palette #pairInk:not([hidden])) #tool,
 #pens button[value="Double fineliner"] .tool { transform: rotate(30deg); }
-@media (min-width: 761px) and (min-height: 521px) {
-  #stylus { flex: none; }
-  #pen { width: max-content; padding-inline: 15px; gap: 9px; }
-  #pen-name { flex: none; min-width: max(10ch, var(--label-width, 0ch)); }
-}
+/* Keep the selectors in place as machine names change and the six
+   swatches give way to the double fineliner's two ink controls. */
+#dock > #models #machineOpen { width: var(--machine-width); }
+#machineName { flex: 1; text-align: left; white-space: nowrap; }
+main:not(.compact) #stylus { flex: none; --i: 1; }
+main:not(.compact) #palette { --i: 2; width: 245px; justify-content: center; }
+main:not(.compact) #actions { --i: 3; }
+main:not(.compact) #pen { width: 78px; padding: 0; gap: 7px; }
+main:not(.compact) #pens { left: 50%; translate: -50% 0; }
 /* Let the gaps between colours contract before the tool or terminal is crowded. */
 @media (min-width: 761px) and (max-width: 1120px) and (min-height: 521px) {
   #palette { min-width: 0; padding-inline: 8px; }
@@ -616,14 +620,6 @@ main.compact #dock #actions :is(#machineOpen, #clear) {
 }
 main.compact #dock #actions #machineOpen[aria-expanded=true] { background: var(--ink); }
 main.compact #dock #pen { width: 100%; padding: 0; gap: 7px; }
-main.compact #pen-name {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  min-width: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 main.compact #dock #models svg { display: block; }
 main.compact #colourOpen::before, main.compact #colourOpen.paired::after {
   content: '';

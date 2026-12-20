@@ -8,7 +8,7 @@ import { bed, work } from './work.js?v=9'
 import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
 import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
 import { controls } from './view.js?v=16'
-import { mobileDock } from './dock.js?v=1'
+import { mobileDock } from './dock.js?v=2'
 import { exportDrawing } from './still.js?v=2'
 import { dial, notify } from './dials.js?v=2'
 
@@ -432,10 +432,6 @@ function choose(id) {
   el('clear').setAttribute('aria-label', 'Clear ' + model.surface)
   const prompt = 'Choose ' + model.noun.toLowerCase()
   el('pen').setAttribute('aria-description', prompt)
-  // Keep the dock still when changing finishes. The double pen has its
-  // own shorter palette and can use the space that frees up.
-  const labels = model.tools.filter(tool => tool !== doublePen)
-  el('pen-name').style.setProperty('--label-width', Math.max(...labels.map(name => name.length)) + 'ch')
   el('pens').setAttribute('aria-label', prompt)
   el('pens').replaceChildren()
   model.tools.forEach((tool, i) => {

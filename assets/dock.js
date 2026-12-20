@@ -61,7 +61,11 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
       main.classList.remove('keyboard')
       main.style.removeProperty('--editor-offset')
       main.style.removeProperty('--lift')
-      // Move only Play. Reparenting the input would dismiss the keyboard.
+      // Keep tab order in sync with the visible controls. Leave the input
+      // mounted so the keyboard stays open when the viewport changes.
+      const models = get('models')
+      const first = compact ? get('actions') : get('dock')
+      if (models.parentElement !== first) first.prepend(models)
       const row = compact ? entry : get('actions')
       if (draw.parentElement !== row) row.append(draw)
       get('colourOpen').hidden = !compact || get('palette').hidden
