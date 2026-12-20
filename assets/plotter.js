@@ -376,7 +376,7 @@ function updateTools() {
   el('stylus').style.setProperty('--paint2', active.color2)
   el('stylus').style.setProperty('--paint', color)
   el('tool').innerHTML = art(tool)
-  el('pen-name').textContent = active.machine === 'gel' ? tool.split(' ')[0] : tool
+  el('pen-name').textContent = tool
   for (const item of el('pens').children) item.setAttribute('aria-pressed', String(item.value === tool))
   for (const item of el('palette').querySelectorAll('button'))
     item.setAttribute('aria-pressed', String(item.value === color))
@@ -446,6 +446,10 @@ function choose(id) {
   el('clear').setAttribute('aria-label', 'Clear ' + model.surface)
   const prompt = 'Choose ' + model.noun.toLowerCase()
   el('pen').setAttribute('aria-description', prompt)
+  // Keep the dock still when changing finishes. The double pen has its
+  // own shorter palette and can use the space that frees up.
+  const labels = model.tools.filter(tool => tool !== doublePen)
+  el('pen-name').style.setProperty('--label-width', Math.max(...labels.map(name => name.length)) + 'ch')
   el('pens').setAttribute('aria-label', prompt)
   el('pens').replaceChildren()
   model.tools.forEach((tool, i) => {

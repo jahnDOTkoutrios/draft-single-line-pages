@@ -478,14 +478,19 @@ main.editing #lighting,
 #pairInk input { width: 32px; height: 32px; padding: 2px; cursor: pointer; }
 
 #exportPreview {
-  width: min(94vw, 1000px, max(470px, 102dvh));
+  --preview-vh: 1dvh;
+  width: min(94vw, 1000px, max(470px, 102 * var(--preview-vh)));
   max-width: 96vw;
-  max-height: 94dvh;
+  max-height: calc(94 * var(--preview-vh));
   padding: clamp(10px, 1.6vw, 16px);
   border: 0;
   border-radius: 22px;
   color: var(--ink);
   box-shadow: 0 12px 60px #0002;
+}
+/* The homepage extends the canvas beyond the visible area on iOS. */
+@container plotter (min-width: 1px) {
+  #exportPreview { --preview-vh: 1cqh; }
 }
 #exportPreview::backdrop { background: #14141466; }
 .exportRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -500,6 +505,7 @@ main.editing #lighting,
   background: white;
   box-shadow: 0 1px 5px #0002;
 }
+#exportCameras button:focus-visible { outline: 2px solid #0074da; outline-offset: -2px; }
 #closeExport { background: #eee; width: 44px; height: 44px; margin-left: auto; flex: none; }
 #exportFrame {
   margin: 12px 0;
@@ -509,10 +515,10 @@ main.editing #lighting,
 }
 #exportFrame[role=button] { cursor: pointer; touch-action: manipulation; }
 #exportFrame:focus-visible { outline: 2px solid #0074da; outline-offset: 2px; }
-#exportFrame :is(canvas, img) {
+#exportPreview #exportFrame :is(canvas, img) {
   display: block;
   width: 100%;
-  max-height: max(130px, 94dvh - 156px);
+  max-height: max(100px, 94 * var(--preview-vh) - 156px);
   object-fit: contain;
   -webkit-touch-callout: default;
 }
@@ -534,7 +540,8 @@ main.editing #lighting,
   #renderPNG, #downloadPNG { padding: 0 12px; }
 }
 
-#pens { width: max-content; min-width: 100%; }
+#stylus #pens { width: max-content; min-width: 100%; }
+#pens button { white-space: nowrap; }
 #pairInk input {
   appearance: none;
   background: transparent;
@@ -548,7 +555,40 @@ main.editing #lighting,
 #stylus:has(+ #palette #pairInk:not([hidden])) #tool,
 #pens button[value="Double fineliner"] .tool { transform: rotate(30deg); }
 @media (min-width: 761px) and (min-height: 521px) {
-  #stylus:has(+ #palette #pairInk:not([hidden])) #pen { width: max-content; }
+  #stylus { flex: none; }
+  #pen { width: max-content; padding-inline: 15px; gap: 9px; }
+  #pen-name { flex: none; min-width: max(10ch, var(--label-width, 0ch)); }
+}
+/* Let the gaps between colours contract before the tool or terminal is crowded. */
+@media (min-width: 761px) and (max-width: 1120px) and (min-height: 521px) {
+  #palette { min-width: 0; padding-inline: 8px; }
+  #palette button { min-width: 0; }
+  #palette button::before { max-width: 76%; height: auto; aspect-ratio: 1; }
+  #palette button::after { max-width: calc(100% - 4px); height: auto; aspect-ratio: 1; }
+}
+/* The homepage reserves another button in landscape. Size the two ink
+   labels from the space left in the palette, including that reservation. */
+@media (max-width: 760px) {
+  #palette { container: inks / inline-size; }
+}
+@container inks (max-width: 185px) {
+  #pairInk:not([hidden]) { gap: 0; }
+  #pairInk label { font-size: 12px; gap: 4px; }
+}
+/* Keep the phone's two rows in very narrow landscape windows too. */
+@media (max-width: 479px) {
+  main #dock {
+    grid-template-columns: clamp(62px, 18vw, 76px) minmax(0, 1fr);
+    padding-right: 0;
+  }
+  main #dock #actions {
+    grid-column: 1 / -1;
+    grid-template-columns: 1.15fr 1fr 1.2fr;
+    margin-left: 0;
+    padding-right: calc(var(--size, 0px) + var(--gap, 0px));
+  }
+  main #machineMenu { left: 0; right: auto; transform-origin: 40px bottom; }
+  main #pens { max-height: calc(100cqh - 158px); }
 }
 
 #exportSaveHint { margin: 8px 0 0; }
