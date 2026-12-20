@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=17'
+import { makeRig, cameras } from './rig.js?v=18'
 import {
   detailRenderer,
   penAt,
@@ -16,9 +16,9 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js?v=12'
+} from './sequence.js?v=13'
 import { toolArt as penIcons, machineArt } from './tool-art.js?v=2'
-import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=32'
+import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=33'
 import { study, crossCuts } from './study.js'
 import { videoFormat, renderVideo } from './export.js?v=7'
 
@@ -410,7 +410,11 @@ function normalizeProject(value) {
     if (Number.isFinite(item.cutDepth)) result.cutDepth = clamp(item.cutDepth, 0.3, 2.5)
     if (Number.isFinite(item.spread)) result.spread = clamp(item.spread, 6, 32)
     if (Number.isFinite(item.stitchPitch)) result.stitchPitch = clamp(item.stitchPitch, 0.8, 9)
-    if (machine === 'gel') result.gelForm = item.gelForm === 'strand' ? 'strand' : 'solid'
+    if (machine === 'gel') {
+      // The first gel projects predate the selector and used solid outlines.
+      result.gelForm = ['round', 'strand'].includes(item.gelForm) ? item.gelForm : 'solid'
+      if (Number.isFinite(item.gelThickness)) result.gelThickness = clamp(item.gelThickness, 60, 140)
+    }
     if (item.drained === true) result.drained = true
     result.fresh = item.fresh === true
     result.paper = item.paper === true
@@ -776,6 +780,16 @@ function slider(id, value) {
   input.style.setProperty('--p', (100 * (+input.value - input.min)) / (input.max - input.min) + '%')
 }
 const processSettings = {
+  gel: {
+    key: 'gelThickness',
+    name: 'Width',
+    label: 'Round bead thickness relative to the type size',
+    min: 60,
+    max: 140,
+    step: 5,
+    unit: '%',
+    value: 100,
+  },
   mirror: {
     key: 'spread',
     name: 'Spread',
@@ -859,7 +873,8 @@ function syncMachine(preserve) {
     }
   }
   el('studioFormRow').hidden = id !== 'gel'
-  el('studioForm').value = shot.gelForm || 'strand'
+  el('studioForm').value = shot.gelForm || 'round'
+  if (id === 'gel') el('processSetting').hidden = el('studioForm').value !== 'round'
   el('studioBath').hidden = id !== 'gel'
   el('studioBath').textContent = shot.drained ? 'Refill gel' : 'Drain gel'
   if (setting) {
@@ -1968,6 +1983,7 @@ function changeShot(key, value, preserve) {
       'spread',
       'stitchPitch',
       'gelForm',
+      'gelThickness',
       'layers',
     ].includes(key)
   )
@@ -2002,6 +2018,7 @@ function add(duplicate) {
         layers: selected().layers,
         drained: selected().drained,
         gelForm: selected().gelForm,
+        gelThickness: selected().gelThickness,
         tool: selected().tool,
         color: selected().color,
         color2: selected().color2,

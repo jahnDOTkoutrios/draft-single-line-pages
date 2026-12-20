@@ -4,6 +4,7 @@ export const doublePen = 'Double fineliner'
 // Offset from the holder centre along a 30° line in the paper plane.
 const nibAngle = Math.PI / 6
 export const nibOffset = { x: 0.036 * Math.cos(nibAngle), z: 0.036 * Math.sin(nibAngle) }
+export const gelParkHeight = 1.09
 export const secondInk = '#f93732'
 export const machines = {
   plotter: {
@@ -76,7 +77,7 @@ export function convert(shot, target) {
   for (const entry of [shot, ...shot.changes]) {
     entry.tool = after[Math.max(0, before.indexOf(entry.tool))] ?? after[0]
   }
-  if (target === 'gel') shot.gelForm ??= 'strand'
+  if (target === 'gel') shot.gelForm ??= 'round'
   shot.machine = target
 }
 export function cameraName(view, model) {

@@ -8,8 +8,8 @@
     <meta name="description" content="Animate a pen plotter, CNC mill, 3D printer or embroidery machine and export your sequence as a video." />
     <link rel="icon" href="../mark.svg" />
     <link rel="preload" href="../plotter.glb" as="fetch" crossorigin />
-    <link rel="stylesheet" href="style.css?v=5" />
-    <script type="module" src="app.js?v=15"></script>
+    <link rel="stylesheet" href="style.css?v=6" />
+    <script type="module" src="app.js?v=16"></script>
   </head>
   <body>
     <header>
@@ -509,8 +509,16 @@ Machine</button>
 
                 </button>
               </div>
-              <label id="studioFormRow" class="line" hidden>Gel form <select id="studioForm"><option value="strand">Sculpted strand</option><option value="solid">Solid Draft</option></select></label>
-              <button type="button" id="studioBath" class="wide" hidden>Drain gel</button>
+              <div id="studioFormRow" class="line" hidden>
+                <label for="studioForm">Form</label>
+                <div class="select">
+                  <select id="studioForm">
+                    <option value="round">Round</option>
+                    <option value="strand">Sculpted strand</option>
+                    <option value="solid">Solid Draft</option>
+                  </select>
+                </div>
+              </div>
               <div class="line slider" id="processSetting" hidden>
                 <label for="processValue" id="processLabel"></label>
                 <input id="processRange" type="range" aria-labelledby="processLabel" />
@@ -518,6 +526,7 @@ Machine</button>
                   <input id="processValue" type="number" /><span id="processUnit"></span>
                 </div>
               </div>
+              <button type="button" id="studioBath" class="wide" hidden>Drain gel</button>
               <div class="line slider">
                 <label for="speed">Speed</label
                 ><input

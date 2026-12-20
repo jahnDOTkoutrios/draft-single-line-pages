@@ -2597,6 +2597,12 @@ dialog .heading {
   width: 25px;
   height: 22px;
 }
+#studioBath {
+  background: #e8f4fa;
+  color: #155e7b;
+  border-radius: 22px;
+  min-height: 36px;
+}
 #processSetting #processLabel {
   width: 63px;
 }

@@ -1,11 +1,11 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=17'
-import { clamp, paperRenderer } from '../animation/sequence.js?v=12'
-import { machines, doublePen } from '../animation/machines.js?v=32'
+import { makeRig } from '../animation/rig.js?v=18'
+import { clamp, paperRenderer } from '../animation/sequence.js?v=13'
+import { machines, doublePen } from '../animation/machines.js?v=33'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
-import { layout, readText, typesetting, setGelForm } from './type.js?v=4'
-import { bed, work } from './work.js?v=6'
-import { controls } from './view.js?v=9'
+import { layout, readText, typesetting, setGelForm } from './type.js?v=5'
+import { bed, work } from './work.js?v=7'
+import { controls } from './view.js?v=10'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -211,6 +211,7 @@ function start() {
   place(null)
   const { text } = readText()
   active.start(layout(text, anchor, size))
+  if (active.machine === 'gel') active.lastPrint = text
   last = null
   status.textContent = machines[active.machine].action + ' ' + text
   refresh()
@@ -462,10 +463,8 @@ function choose(id) {
     surfaces.set(id, work(id, color))
   }
   active = surfaces.get(id)
-  setGelForm(id === 'gel' ? active.gelForm : null)
-  el('gelFormRow').hidden = id !== 'gel'
-  el('gelForm').value = active.gelForm
-  el('drainGel').hidden = id !== 'gel'
+  syncGelForm()
+  el('gelControls').hidden = id !== 'gel'
   el('drainGel').textContent = active.drained ? 'Refill gel' : 'Drain gel'
   const model = machines[id]
   last = null
@@ -511,11 +510,25 @@ function choose(id) {
   refresh()
   if (fresh && !draw.disabled) start()
 }
-el('gelForm').onchange = e => {
-  active.gelForm = e.target.value
-  setGelForm(active.gelForm)
-  edit()
+function syncGelForm() {
+  const { machine, gelForm, gelThickness } = active
+  setGelForm(machine === 'gel' ? gelForm : null, gelThickness)
+  el('gelFormRow').hidden = machine !== 'gel'
+  el('gelWeightRow').hidden = machine !== 'gel' || gelForm !== 'round'
+  el('gelForm').value = gelForm
+  el('gelThickness').value = gelThickness
+  el('gelWeightRow').querySelector('output').value = gelThickness + '%'
 }
+function updateGelForm() {
+  active.gelForm = el('gelForm').value
+  active.gelThickness = +el('gelThickness').value
+  syncGelForm()
+  const { text } = readText()
+  if (!draw.disabled && active.lastPrint === text) active.reshape(layout(text, anchor, size))
+  refresh()
+}
+el('gelForm').onchange = updateGelForm
+el('gelThickness').oninput = updateGelForm
 function toggleGel() {
   if (active?.machine !== 'gel') return
   active.drained = !active.drained

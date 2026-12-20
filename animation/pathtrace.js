@@ -124,13 +124,7 @@ export function traceSession() {
         scene.add(copy)
       }
       model.traverseVisible((part) => {
-        if (
-          !part.isMesh ||
-          part.name === 'PaperDetail' ||
-          part.name === 'GelMeniscus' ||
-          !part.geometry.drawRange.count
-        )
-          return
+        if (!part.isMesh || part.name === 'PaperDetail' || !part.geometry.drawRange.count) return
         let copy = copies.get(part)
         if (!copy) {
           copy = new Mesh(part.geometry, part.material)

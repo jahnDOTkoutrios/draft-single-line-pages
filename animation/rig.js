@@ -1,8 +1,8 @@
 import { machinePlate } from './mill.js?v=3'
-import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=32'
+import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=33'
 import { drill } from './drill.js'
 import { printer } from './printer.js?v=3'
-import { gel } from './gel.js?v=2'
+import { gel } from './gel.js?v=3'
 import { mirror, armSize } from './mirror.js'
 import { sewing } from './sewing.js'
 import { filament } from './filament.js'
@@ -827,6 +827,7 @@ export async function makeRig(canvas, paper) {
     const yaw = (shot.yaw * Math.PI) / 180
     const tilt = (shot.tilt * Math.PI) / 180
     const scale = shot.zoom / 100
+    const visible = shot.viewport?.visible ?? 1
     const follow = shot.camera === 'Follow pen'
     const attached = shot.camera === 'Pen mount'
     camera = attached ? mount : ortho
@@ -835,7 +836,7 @@ export async function makeRig(canvas, paper) {
     if (attached) {
       mount.aspect = aspect
       mount.fov =
-        (2 * Math.atan(Math.tan((Math.PI * 42) / 360) / Math.min(1, aspect) / scale) * 180) / Math.PI
+        (2 * Math.atan(Math.tan((Math.PI * 42) / 360) / Math.min(visible, aspect) / scale) * 180) / Math.PI
       distance = 0.57
       camera.position.set(point.x, 0.361 + point.h, point.z)
     } else {
@@ -873,7 +874,7 @@ export async function makeRig(canvas, paper) {
       // The interactive page uses the full canvas, with controls above and below the bed.
       const viewport = shot.viewport
       let halfHeight = Math.max(frameWidth / aspect, (top - low) / (viewport?.height ?? 1)) * 0.565
-      if (follow) halfHeight = Math.max(1.13, 1.58 / aspect)
+      if (follow) halfHeight = Math.max(1.13 / visible, 1.58 / aspect)
       else if (shot.paper) halfHeight = (bed.depth - 0.7) / 2
       halfHeight /= scale
       camera.top = halfHeight
@@ -897,7 +898,7 @@ export async function makeRig(canvas, paper) {
     return camera
   }
   async function beginTrace() {
-    const { traceSession } = await import('./pathtrace.js?v=2')
+    const { traceSession } = await import('./pathtrace.js?v=3')
     return traceSession()
   }
   function traceFrame(session, width, height, signal) {

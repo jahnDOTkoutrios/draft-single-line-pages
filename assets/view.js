@@ -1,6 +1,6 @@
 import { Raycaster, Plane, Vector3 } from '../animation/vendor.js?v=6'
-import { clamp } from '../animation/sequence.js?v=12'
-import { bed } from './work.js?v=6'
+import { clamp } from '../animation/sequence.js?v=13'
+import { bed } from './work.js?v=7'
 
 export function controls(canvas, request, actions, reduced) {
   const dial = document.querySelector('#speed')
@@ -9,6 +9,7 @@ export function controls(canvas, request, actions, reduced) {
   const guide = document.querySelector('#guide')
   const entry = document.querySelector('#entry')
   const dock = document.querySelector('#dock')
+  const gelControls = document.querySelector('#gelControls')
   const ray = new Raycaster()
   const plane = new Plane(new Vector3(0, 1, 0), -0.326)
   const fingers = new Map()
@@ -22,18 +23,26 @@ export function controls(canvas, request, actions, reduced) {
     tilt = 0,
     zoom = 100,
     blend = 0
-  let drag, knob, targets, width, height, viewport
+  const stage = canvas.parentElement
+  let drag, knob, targets, width, height, visibleHeight, viewport
 
   function resize() {
     width = canvas.clientWidth
     height = canvas.clientHeight
-    const top = entry.offsetTop + entry.offsetHeight
-    const bottom = dock.offsetTop
-    viewport = { center: (bottom + top) / (2 * height), height: Math.max(100, bottom - top) / height }
+    // The portfolio can extend the canvas behind Safari's bars. Measure the
+    // controls in canvas coordinates and gestures in the visible area.
+    visibleHeight = stage.parentElement.clientHeight
+    const top = entry.offsetTop + entry.offsetHeight - stage.offsetTop
+    const bottom = dock.offsetTop - stage.offsetTop + Math.min(0, gelControls.offsetTop)
+    viewport = {
+      center: (bottom + top) / (2 * height),
+      height: Math.max(100, bottom - top) / height,
+      visible: visibleHeight / height,
+    }
     request()
   }
   const observer = new ResizeObserver(resize)
-  for (const el of [canvas, dock, entry]) observer.observe(el)
+  for (const el of [canvas, stage.parentElement, dock, entry, gelControls]) observer.observe(el)
   window.addEventListener('resize', resize)
   resize()
 
@@ -191,7 +200,7 @@ export function controls(canvas, request, actions, reduced) {
     if (d) scale(distance() / d)
     else if (!f.pinched && !pinch && f.moved >= 6) {
       if (mode !== 'angled') setView('angled')
-      const k = 218 / Math.min(width, height)
+      const k = 218 / Math.min(width, visibleHeight)
       yaw -= dx * k
       tilt = clamp(tilt + dy * k, -34, 38)
       request()
@@ -284,16 +293,16 @@ export function controls(canvas, request, actions, reduced) {
     if (mode === 'follow' || mode === 'attached') {
       blend = 0
       return mode === 'follow'
-        ? { camera: 'Follow pen', yaw: -20, tilt: 48, zoom }
-        : { camera: 'Pen mount', yaw: 18, tilt: 23, zoom }
+        ? { camera: 'Follow pen', yaw: -20, tilt: 48, zoom, viewport }
+        : { camera: 'Pen mount', yaw: 18, tilt: 23, zoom, viewport }
     }
     const overhead = mode === 'top'
     blend = reduced ? Number(overhead) : clamp(blend + ((overhead ? 1 : -1) * dt) / 0.42, 0, 1)
     if (blend !== Number(overhead)) request()
     const r = 1 - blend * blend * (3 - 2 * blend)
     return {
-      yaw: ((width < height ? 15 : 20) + yaw) * r,
-      tilt: 90 + ((bathView ? 39 : width < height ? 52 : 45) + tilt - 90) * r,
+      yaw: ((width < visibleHeight ? 15 : 20) + yaw) * r,
+      tilt: 90 + ((bathView ? 39 : width < visibleHeight ? 52 : 45) + tilt - 90) * r,
       zoom,
       viewport,
     }

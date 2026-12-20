@@ -1,9 +1,8 @@
-import { movement, position } from '../animation/sequence.js?v=12'
-import { machines, secondInk } from '../animation/machines.js?v=32'
+import { movement, position } from '../animation/sequence.js?v=13'
+import { machines, secondInk, gelParkHeight } from '../animation/machines.js?v=33'
 
 export const bed = { width: 2.97, depth: 2.1 }
 const park = { x: 1.425, z: -0.585, h: 0.048, bed }
-const home = { x: park.x, z: park.z, h: park.h }
 
 function pass(shot, drawing, from) {
   const path = movement(shot, from, park, false, drawing)
@@ -13,12 +12,14 @@ function pass(shot, drawing, from) {
 // Each machine keeps its own surface. The last pass is live, earlier ones
 // remain in the shared renderer for overprinting, cutting and stacking.
 export function work(machine, color) {
+  const home = { x: park.x, z: park.z, h: machine === 'gel' ? gelParkHeight : park.h }
   const state = {
     machine,
     color,
     tool: machines[machine].tools[0],
     color2: secondInk,
-    gelForm: 'strand',
+    gelForm: 'round',
+    gelThickness: 100,
     cutDepth: 1.6,
     paused: false,
     running: false,
@@ -26,8 +27,8 @@ export function work(machine, color) {
     speed: 1,
   }
   function options() {
-    const { tool, color, color2, cutDepth } = state
-    return { machine, tool, color, color2, cutDepth, gelForm: state.gelForm, speed: 1, park: true, changes: [] }
+    const { tool, color, color2, cutDepth, gelForm, gelThickness } = state
+    return { machine, tool, color, color2, cutDepth, gelForm, gelThickness, speed: 1, park: true, changes: [] }
   }
   function current() {
     return state.timeline.clips.at(-1)
@@ -39,12 +40,35 @@ export function work(machine, color) {
     const blank = pass(options(), { paths: [], scale: 1, missing: [] }, home)
     state.timeline = { bed, clips: [blank] }
   }
+  function drawingFor(box) {
+    return {
+      paths: machine === 'gel' ? [] : box.paths(),
+      glyphs: machine === 'gel' ? box.solidGlyphs() : [],
+      scale: box.scale,
+      missing: [],
+    }
+  }
+  // Changing the bead profile edits only the latest pass. Keep earlier
+  // layers, colour changes and the playback fraction on the new path.
+  function reshape(box) {
+    const clip = current()
+    if (!state.drawing || (!state.running && state.time < clip.base)) return
+    const fraction = state.running ? state.time / clip.base : 1
+    state.drawing = drawingFor(box)
+    const shot = { ...clip.shot, gelForm: state.gelForm, gelThickness: state.gelThickness }
+    const next = pass(shot, state.drawing, clip.points[0])
+    next.write = clip.write
+    const clips = state.timeline.clips.slice(0, -1)
+    clips.push(next)
+    state.timeline = { bed, clips }
+    state.time = fraction * next.base
+  }
   function start(box) {
     if (state.running) stop()
     const clips = state.timeline.clips
     const from = current().points.at(-1)
     if (!state.drawing) clips.length = 0
-    state.drawing = { paths: machine === 'gel' ? [] : box.paths(), glyphs: machine === 'gel' ? box.solidGlyphs() : [], scale: box.scale, missing: [] }
+    state.drawing = drawingFor(box)
     const next = pass(options(), state.drawing, from)
     const previous = clips.at(-1)
     if (previous) next.write = previous.write + previous.points.at(-1).time
@@ -102,5 +126,5 @@ export function work(machine, color) {
     return tip
   }
   clear()
-  return Object.assign(state, { start, change, setDepth, stop, advance, clear })
+  return Object.assign(state, { start, change, reshape, setDepth, stop, advance, clear })
 }

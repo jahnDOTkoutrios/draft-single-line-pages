@@ -237,7 +237,7 @@
     left: auto;
     right: 0;
     transform-origin: calc(100% - 32px) bottom;
-    max-height: calc(100dvh - 75px);
+    max-height: calc(100dvh - 124px);
   }
   #dock {
     grid-template-columns: 56px minmax(0, 1fr) 179px;
@@ -255,7 +255,7 @@
     padding: 0 2px;
   }
   #pens {
-    max-height: calc(100dvh - 74px);
+    max-height: calc(100dvh - 124px);
   }
 }
 @media (max-width: 525px) and (orientation: landscape) and (max-height: 520px) {
@@ -288,6 +288,9 @@
   #words {
     margin-left: 8px;
   }
+}
+main:not(.editing) #entry:has(#typesetting[inert]) {
+  z-index: 2;
 }
 /* Give the focused editor the full row while the host is panned by the keyboard. */
 main.editing #entry {
@@ -510,19 +513,30 @@ main.editing #studio {
 #exportProgress label { display: grid; gap: 10px; }
 #exportProgress button { margin-top: 12px; }
 
-#drainGel {
+#gelControls {
   position: absolute;
   right: 0;
   bottom: calc(100% + 10px);
-  min-height: 42px;
-  padding: 0 17px;
-  border: 0;
-  border-radius: 22px;
-  background: white;
+  display: flex;
+  gap: 10px;
+  max-width: 100%;
   color: #233947;
+}
+#drainGel, #gelWeightRow {
+  background: white;
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  min-height: 44px;
+  padding: 0 15px;
   font: inherit;
-  cursor: pointer;
-  box-shadow: 0 3px 14px #25342b12;
+  white-space: nowrap;
+}
+#drainGel { flex: none; }
+#gelWeightRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
 }
 #drainGel::before {
   content: '';
@@ -534,7 +548,24 @@ main.editing #studio {
   border-radius: 50%;
   background: #2da4cc;
 }
-#dock:has([aria-expanded='true']) #drainGel { visibility: hidden; }
+#dock:has([aria-expanded='true']) #gelControls { visibility: hidden; }
+#gelFormRow {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+#gelWeightRow input {
+  width: 110px;
+  margin: 0;
+  min-width: 0;
+  background: linear-gradient(#d5dfe5, #d5dfe5) center / 100% 3px no-repeat;
+  accent-color: #127ea9;
+  cursor: pointer;
+  height: 32px;
+}
+#gelWeightRow output {
+  text-align: right;
+  width: 4ch;
+}
 #gelFormRow select {
   font: inherit;
   color: inherit;
@@ -542,4 +573,13 @@ main.editing #studio {
   border-radius: 12px;
   padding: 8px 12px;
   background: #edf2f6;
+}
+
+@media (max-width: 430px) {
+  #gelControls { font-size: 14px; }
+  #gelWeightRow, #drainGel { padding-inline: 12px; }
+}
+@media (max-width: 360px) {
+  #gelWeightRow { font-size: 0; gap: 5px; }
+  #gelWeightRow output { font-size: 14px; }
 }

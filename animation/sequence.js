@@ -1,6 +1,6 @@
-import { machines, machineOf, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=32'
+import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=33'
 import { markSurface, prepareMarks, drawMark } from './process.js'
-import { gelBounds, gelMovement } from './gel-print.js?v=2'
+import { gelBounds, gelMovement } from './gel-print.js?v=3'
 import { font } from './draft.js'
 
 export const pens = {
@@ -65,7 +65,7 @@ function lettering(shot, bed) {
       }
       const key =
         shot.alternate && font.strokes[char + '.' + shot.alternate] ? char + '.' + shot.alternate : char
-      const [x0, y0, x1, y1] = shot.machine === 'gel' ? gelBounds(key,shot.gelForm || 'strand') : font.bounds[key]
+      const [x0, y0, x1, y1] = shot.machine === 'gel' ? gelBounds(key, shot.gelForm, shot.gelThickness) : font.bounds[key]
       left = Math.min(left, cursor + x0)
       right = Math.max(right, cursor + x1)
       top = Math.min(top, baseline + y0)
@@ -146,8 +146,9 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
     step(pos, up, 0.054 + 0.145 * dist)
   }
   if (swap) {
-    step(head(), machine === 'plotter' ? 0.3 : 0.15, 0.16)
-    step(head(), up, 0.16)
+    const retract = machine === 'gel' ? gelParkHeight : machine === 'plotter' ? 0.3 : 0.15
+    step(head(), retract, 0.16)
+    step(head(), machine === 'gel' ? retract : up, 0.16)
   }
   const scale = Math.min(1, (drawing.scale || 1) / 0.00042)
   const pitch = (shot.stitchPitch ?? 3.2) / 100
@@ -190,9 +191,15 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
       }
     }
   }
-  const bodies = machine === 'gel' ? gelMovement(drawing, step, points, shot.gelForm, trace) : null
+  const bodies = machine === 'gel' ? gelMovement(drawing, step, points, shot, trace) : null
   layer = passes - 1
-  if (shot.park) travel(park)
+  if (shot.park && machine === 'gel') {
+    // Retract vertically before crossing the completed print.
+    const tip = head()
+    const distance = Math.hypot(park.x - tip.x, park.z - tip.z)
+    step(tip, gelParkHeight, Math.abs(tip.h - gelParkHeight) * 0.46)
+    step(park, gelParkHeight, distance * 0.28)
+  } else if (shot.park) travel(park)
   if (sewing) {
     for (const row of rows)
       for (const [i, entry] of row.entries()) {
@@ -221,7 +228,7 @@ export function compile(project) {
     layerStart = 0
   const clips = project.shots.map((shot, i) => {
     if (i === 0 || shot.fresh || machineOf(shot) !== machineOf(project.shots[i - 1])) {
-      from = { x: park.x, z: park.z, h: lift }
+      from = { x: park.x, z: park.z, h: shot.machine === 'gel' ? gelParkHeight : lift }
       layerStart = i
     }
     const prior = layerStart === i ? null : project.shots[i - 1]

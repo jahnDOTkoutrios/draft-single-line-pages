@@ -6,10 +6,15 @@ import { outlines } from './gel-outlines.js'
 
 const forms = new Map()
 const bounds = new Map()
-export function gelBounds(key, mode = 'solid') {
-  if (mode === 'strand') {
+
+// A round bead has a constant diameter along the original centreline.
+// Thickness is relative to type size, so resizing text also scales the nozzle.
+const beadRadius = (thickness) => (56 * thickness) / 100
+export function gelBounds(key, mode, thickness = 100) {
+  if (mode !== 'solid') {
+    const radius = mode === 'strand' ? 85 : beadRadius(thickness)
     const [x0, z0, x1, z1] = font.bounds[key]
-    return [x0 - 85, z0 - 85, x1 + 85, z1 + 85]
+    return [x0 - radius, z0 - radius, x1 + radius, z1 + radius]
   }
   if (!bounds.has(key)) {
     const points = outlines[key].flat()
@@ -20,9 +25,7 @@ export function gelBounds(key, mode = 'solid') {
   return bounds.get(key)
 }
 
-function form(key, pitch) {
-  const cacheKey = key + '/' + pitch
-  if (forms.has(cacheKey)) return forms.get(cacheKey)
+function solidField(key, pitch) {
   const edges = outlines[key].flatMap((loop) =>
     loop
       .map(([x, z], i) => {
@@ -33,7 +36,7 @@ function form(key, pitch) {
       })
       .filter((e) => e.length),
   )
-  const [left, back, right, front] = gelBounds(key)
+  const [left, back, right, front] = gelBounds(key, 'solid')
   const cols = Math.ceil((right - left) / pitch) + 3,
     rows = Math.ceil((front - back) / pitch) + 3
   const grid = []
@@ -104,10 +107,82 @@ function form(key, pitch) {
     p.nz = grad(peers[2], peers[3], b, f) * slope
     p.ny = raw
   }
+  return { grid, cols, rows }
+}
+
+// Sweep a sphere along the pen path. The squared distance to the nearest
+// segment determines both faces of the silicone. Shared shoulders at crosses
+// and corners avoid intersecting tubes and seams inside a finished letter.
+function roundField(key, pitch, thickness, trace) {
+  const radius = beadRadius(thickness)
+  const [left, back, right, front] = gelBounds(key, 'round', thickness)
+  const cols = Math.ceil((right - left) / pitch) + 3
+  const rows = Math.ceil((front - back) / pitch) + 3
+  const startX = left - 1.08 * pitch,
+    startZ = back - 1.08 * pitch
+  const grid = Array.from({ length: cols * rows }, (_, i) => ({
+    x: startX + (i % cols) * pitch,
+    z: startZ + Math.floor(i / cols) * pitch,
+    distance: Infinity,
+    owner: null,
+  }))
+  const reach = radius + pitch * 3
+  const strips = font.strokes[key].map((path) => {
+    const strip = trace(path).map((p) => ({ x: p.x, z: p.y, y: 0, faces: [] }))
+    for (let i = 1; i < strip.length; i++) {
+      const a = strip[i - 1],
+        b = strip[i]
+      const dx = b.x - a.x,
+        dz = b.z - a.z
+      const length2 = dx * dx + dz * dz
+      const minX = Math.max(0, Math.floor((a.x - reach - startX) / pitch))
+      const maxX = Math.min(cols - 1, Math.ceil((a.x + reach - startX) / pitch))
+      const minZ = Math.max(0, Math.floor((a.z - reach - startZ) / pitch))
+      const maxZ = Math.min(rows - 1, Math.ceil((a.z + reach - startZ) / pitch))
+      for (let j = minZ; j <= maxZ; j++)
+        for (let k = minX; k <= maxX; k++) {
+          const cell = grid[j * cols + k]
+          const x = cell.x - a.x,
+            z = cell.z - a.z
+          const t = Math.max(0, Math.min(1, (x * dx + z * dz) / (length2 || 1)))
+          const vx = t * dx - x,
+            vz = t * dz - z
+          const distance = vx * vx + vz * vz
+          if (distance >= cell.distance) continue
+          cell.distance = distance
+          cell.nx = vx
+          cell.nz = vz
+          cell.owner = t < 0.5 ? a : b
+        }
+    }
+    return strip
+  })
+  // Average the local surface gradient across the seam between two strokes.
+  for (let i = 0; i < grid.length; i++) {
+    const p = grid[i]
+    p.d = radius - Math.sqrt(p.distance)
+    if (p.d <= 0) continue
+    p.y = p.ny = Math.sqrt(radius * radius - p.distance)
+    p.nx = (grid[i - 1].distance - grid[i + 1].distance) / (4 * pitch)
+    p.nz = (grid[i - cols].distance - grid[i + cols].distance) / (4 * pitch)
+  }
+  return { grid, cols, rows, strips }
+}
+
+function form(key, pitch, mode, thickness, trace) {
+  if (mode === 'strand') return strand(key, trace)
+  const round = mode === 'round'
+  const cacheKey = [key, pitch, mode, round ? thickness : 0].join('/')
+  if (forms.has(cacheKey)) return forms.get(cacheKey)
+  const {
+    grid,
+    cols,
+    rows,
+    strips = [],
+  } = round ? roundField(key, pitch, thickness, trace) : solidField(key, pitch)
   const pos = [],
     normal = [],
-    indices = [],
-    strips = []
+    indices = []
   const edgeCache = new Map(),
     vertexCache = new Map()
   function crossing(a, b) {
@@ -145,16 +220,20 @@ function form(key, pitch) {
   function face(a, b, c) {
     const corners = [a, b, c],
       polygon = []
+    let target = indices
     for (let i = 0; i < 3; i++) {
       const v = corners[i],
         next = corners[(i + 1) % 3]
       const inside = grid[v].d > 0
-      if (inside) polygon.push(v)
+      if (inside) {
+        if (round && target === indices) target = grid[v].owner.faces
+        polygon.push(v)
+      }
       if (inside !== grid[next].d > 0) polygon.push(crossing(v, next))
     }
     for (let i = 1; i + 1 < polygon.length; i++) {
       const [u, v, w] = [polygon[0], polygon[i], polygon[i + 1]]
-      indices.push(vertex(u, 1), vertex(v, 1), vertex(w, 1), vertex(w, -1), vertex(v, -1), vertex(u, -1))
+      target.push(vertex(u, 1), vertex(v, 1), vertex(w, 1), vertex(w, -1), vertex(v, -1), vertex(u, -1))
     }
   }
   for (let j = 0; j < rows - 1; j++) {
@@ -165,6 +244,7 @@ function form(key, pitch) {
         before = indices.length
       face(a, a + cols, a + 1)
       face(a + 1, a + cols, a + cols + 1)
+      if (round) continue
       if (before === indices.length) {
         run = null
         continue
@@ -179,26 +259,44 @@ function form(key, pitch) {
       run.push({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, y, end: indices.length })
     }
   }
+  if (round) {
+    for (const strip of strips)
+      for (const p of strip) {
+        for (const index of p.faces) indices.push(index)
+        p.end = indices.length
+        delete p.faces
+      }
+  }
   const value = { pos, normal, indices, strips }
+  // Thickness previews can generate many variants. Active clips retain
+  // their own references after a shape leaves the cache.
+  if (forms.size >= 64) forms.delete(forms.keys().next().value)
   forms.set(cacheKey, value)
   return value
 }
 
-export function gelMovement(drawing, step, points, mode, trace) {
+export function gelMovement(drawing, step, points, shot, trace) {
+  const { gelForm: mode = 'round', gelThickness: thickness = 100 } = shot
   const bodies = []
+  const scale = drawing.scale
+  const pitch = scale > 0.001 ? 7 : 12
+  const bead = mode === 'round' ? beadRadius(thickness) * scale : 0
   for (const glyph of drawing.glyphs || []) {
-    const scale = drawing.scale
-    const pitch = scale > 0.001 ? 7 : 12
-    const solid = mode === 'solid'
-    const shape = solid ? form(glyph.key, pitch) : strand(glyph.key, trace)
-    const height = solid ? Math.min(scale * 2.45, 0.22 / 85) : Math.min(scale * 1.6, 0.27 / 150)
-    const box = font.bounds[glyph.key]
-    const centerZ = glyph.z + ((box[1] + box[3]) * scale) / 2
-    // Put neighbouring letters on the same rising plane, including multiple
-    // lines, while keeping custom tall beds inside the physical bath.
-    const slope = (0.34 * height) / scale
-    const elevation = solid ? 0.34 : 0.46 - 0.21 * Math.tanh((centerZ * slope) / 0.21)
-    const body = { shape, glyph, scale, height, elevation, cuts: [] }
+    const shape = form(glyph.key, pitch, mode, thickness, trace)
+    let height = scale,
+      elevation = 0.46
+    if (mode === 'solid') {
+      height = Math.min(scale * 2.45, 0.22 / 85)
+      elevation = 0.34
+    } else if (mode === 'strand') {
+      // Only the sculpted profile rises across the bath. Limit the slope
+      // on tall beds so the strand stays submerged.
+      height = Math.min(scale * 1.6, 0.27 / 150)
+      const box = font.bounds[glyph.key]
+      const centerZ = glyph.z + ((box[1] + box[3]) * scale) / 2
+      elevation -= 0.21 * Math.tanh((centerZ * 0.34 * height) / (scale * 0.21))
+    }
+    const body = { shape, glyph, scale, height, elevation, bead, cuts: [] }
     bodies.push(body)
     for (const strip of shape.strips) {
       for (const [i, p] of strip.entries()) {
@@ -206,10 +304,16 @@ export function gelMovement(drawing, step, points, mode, trace) {
         const tip = points.at(-1),
           distance = Math.hypot(pos.x - tip.x, pos.z - tip.z)
         const h = elevation + p.y * height
-        if (!i) step(pos, h + 0.026, 0.003 + distance * 0.32)
-        const duration = solid
-          ? ((0.002 + (!i ? 0 : distance * 0.72)) * pitch) / 14
-          : 0.003 + Math.hypot(distance, h - points.at(-1).h) * 1.6
+        if (!i && bead) {
+          const clearance = h + bead + 0.06
+          if (tip.h < clearance) step(tip, clearance, (clearance - tip.h) * 0.45)
+          step(pos, Math.max(clearance, tip.h), 0.025 + distance * 0.36)
+          step(pos, h, 0.06 + (points.at(-1).h - h) * 0.52)
+        } else if (!i) step(pos, h + 0.026, 0.003 + distance * 0.32)
+        let duration
+        if (bead) duration = i ? 0.001 + distance * 1.35 : 0.015
+        else if (mode === 'solid') duration = ((0.002 + (i ? distance * 0.72 : 0)) * pitch) / 14
+        else duration = 0.003 + Math.hypot(distance, h - points.at(-1).h) * 1.6
         step(pos, h, duration, true)
         body.cuts.push({ time: points.at(-1).time, end: p.end })
       }

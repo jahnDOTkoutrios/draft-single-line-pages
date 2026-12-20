@@ -1,7 +1,7 @@
 import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
-import { penAt } from './sequence.js?v=12'
+import { penAt } from './sequence.js?v=13'
 
 const finishes = {
   'Satin silicone': [0.34, 0],
@@ -14,8 +14,13 @@ const finishes = {
 // A mesh's ordered triangles correspond to needle positions in the clip.
 // Draw ranges support reverse seeks, interrupted passes and layered colours.
 function deposits(root) {
-  const buffers = new Map(),
+  const buffers = new WeakMap(),
     clips = new Map()
+  const bead = new T.Mesh(new T.SphereGeometry(1, 32, 16), new T.MeshStandardMaterial())
+  bead.name = 'GelPrint'
+  bead.castShadow = bead.receiveShadow = true
+  bead.visible = false
+  root.add(bead)
   function build(clip) {
     const pieces = []
     for (const body of clip.bodies || []) {
@@ -63,7 +68,21 @@ function deposits(root) {
     return pieces
   }
   return (shot, tip) => {
+    bead.visible = false
     if (!shot.timeline) return
+    // Close the growing strand at the needle, including between two samples.
+    const live = shot.timeline.clips[shot.index]
+    const radius = live.bodies?.[0]?.bead
+    if (radius && tip.ink && tip.time < live.points.at(-1).time) {
+      const { color, tool } = penAt(live, tip.time)
+      const [roughness, metalness] = finishes[tool]
+      bead.material.color.set(color)
+      bead.material.roughness = roughness
+      bead.material.metalness = metalness
+      bead.position.set(tip.x, 0.326 + tip.h, tip.z)
+      bead.scale.setScalar(radius)
+      bead.visible = true
+    }
     const active = new Set(shot.timeline.clips.slice(shot.layerStart, shot.index + 1))
     for (const [clip, pieces] of clips) {
       if (active.has(clip)) continue
@@ -162,7 +181,7 @@ export function gel({ model, bed, group, plaque, detail }) {
   const lightGuide = mat(0xbdefff, 0.2)
   lightGuide.emissive.setHex(0x4398ac)
   lightGuide.emissiveIntensity = 0.36
-  box(model, 0, 0.151, front + 0.414, w + 0.52, 0.009, 0.016, 0.004, lightGuide)
+  box(model, 0, 0.133, front + 0.414, w + 0.52, 0.009, 0.016, 0.004, lightGuide)
   const glass = mat(0xa2c7ee, 0.14)
   Object.assign(glass, { transparent: true, opacity: 0.12, depthWrite: false, name: 'Diffuser' })
   glass.userData.opticalMedium = 'acrylic'
@@ -189,51 +208,75 @@ export function gel({ model, bed, group, plaque, detail }) {
         thickness: 0.074,
         attenuationColor: 0x93c6ec,
         attenuationDistance: 0.64,
-        roughness: 0.045,
+        roughness: 0.011,
       })
     : mat(0x95c6ee, 0.16)
   if (!detail.refract)
     Object.assign(fluid, { transparent: true, opacity: 0.17, depthWrite: false, name: 'Diffuser' })
   fluid.userData.opticalMedium = 'gel'
-  const volume = box(bath, 0, 0.302, 0, w + 0.044, 0.604, d + 0.044, 0.009, fluid)
+  // Keep the walls and the free surface in one closed, refractive volume.
+  // Only its upper grid deforms. A coarse grid is enough for the software view.
+  const liquidDepth = 0.96
+  const density = detail.full ? 21 : 11
+  const surface = new T.BoxGeometry(
+    w + 0.044,
+    liquidDepth,
+    d + 0.044,
+    Math.min(96, Math.ceil(w * density)),
+    1,
+    Math.min(96, Math.ceil(d * density)),
+  )
+  surface.translate(0, liquidDepth / 2, 0)
+  const volume = piece(bath, surface, fluid, 0, 0, 0)
   volume.castShadow = false
   volume.renderOrder = 2
-  // A shallow meniscus lifts the free surface at each wall.
-  const surface = new T.PlaneGeometry(w + 0.04, d + 0.04, 42, 30)
-  surface.rotateX(-Math.PI / 2)
-  const pos = surface.attributes.position
+  const { position: pos, normal } = surface.attributes
+  const surfacePoints = []
   for (let i = 0; i < pos.count; i++) {
+    if (pos.getY(i) < liquidDepth / 2) continue
     const x = pos.getX(i),
       z = pos.getZ(i)
-    const edge = Math.max(0, Math.min(half - Math.abs(x), front - Math.abs(z)))
-    pos.setY(i, 0.013 * Math.exp(-edge * 38) + 0.0025 * Math.sin(13 * x + 5 * z) * Math.cos(8 * z))
+    const edge = Math.max(0, Math.min(half - Math.abs(x), front - Math.abs(z)) + 0.022)
+    const rim = Math.exp(-edge * 38)
+    const rest = liquidDepth + 0.017 * rim + 0.0025 * (1 - rim) * Math.sin(13 * x + 5 * z) * Math.cos(8 * z)
+    pos.setY(i, rest)
+    if (normal.getY(i) > 0) surfacePoints.push({ i, x, z, rest, weight: 1 - rim })
   }
   surface.computeVertexNormals()
-  const skin = mat(0xb7d8ed, 0.09)
-  Object.assign(skin, {
-    transparent: true,
-    opacity: detail.refract ? 0.075 : 0.18,
-    depthWrite: false,
-    name: 'Diffuser',
-  })
-  piece(bath, surface, skin, 0, 0.605, 0, 'GelMeniscus').renderOrder = 3
-  // Sparse trapped microbubbles make the liquid level visible against the tray.
+  // A meniscus climbs the cannula and relaxes into a shallow trough. It is
+  // evaluated from the current pose so a backwards seek gives the same frame.
+  let contact = 0,
+    contactX,
+    contactZ
+  function wetNeedle(point, level) {
+    const next = T.MathUtils.smoothstep(level + 0.02 - point.h, -0.005, 0.045)
+    if (contact === next && (!next || (point.x === contactX && point.z === contactZ))) return
+    contact = next
+    contactX = point.x
+    contactZ = point.z
+    for (const { i, x, z, rest, weight } of surfacePoints) {
+      const radiusSq = ((x - contactX) ** 2 + (z - contactZ) ** 2) / 0.0064
+      const rise = radiusSq < 10 ? (1 - radiusSq) * Math.exp(-radiusSq) : 0
+      pos.setY(i, rest + 0.024 * contact * weight * rise)
+    }
+    pos.needsUpdate = true
+    surface.computeVertexNormals()
+  }
+  // Trapped bubbles descend with the gel. Scaling just the volume keeps
+  // each sphere round even in the final millimetres of a drain.
   const bubbleMat = mat(0xf2fbff, 0.17, 0.16)
   Object.assign(bubbleMat, { transparent: true, opacity: 0.36, depthWrite: false, name: 'Diffuser' })
+  const bubbleGeometry = new T.SphereGeometry(1, 8, 6)
+  const bubbles = []
+  const fract = (x) => x - Math.floor(x)
   for (let i = 1; i <= 25; i++) {
-    const fract = (x) => x - Math.floor(x)
     const x = (fract(i * 0.75487766) - 0.5) * (w - 0.06)
     const z = (fract(i * 0.56984029) - 0.5) * (d - 0.06)
     const r = 0.003 + 0.004 * fract(i * 0.417)
-    const bubble = piece(
-      bath,
-      new T.SphereGeometry(r, 8, 6),
-      bubbleMat,
-      x,
-      0.05 + 0.52 * fract(i * 0.41421356),
-      z,
-    )
+    const bubble = piece(bath, bubbleGeometry, bubbleMat, x, 0, z)
+    bubble.scale.setScalar(r)
     bubble.renderOrder = 3
+    bubbles.push({ bubble, fraction: 0.08 + 0.84 * fract(i * 0.41421356) })
   }
   for (let i = 0; i <= 12; i++) {
     const len = i % 3 ? 0.041 : 0.085
@@ -263,17 +306,35 @@ export function gel({ model, bed, group, plaque, detail }) {
   const saddle = new T.Group()
   model.add(saddle)
   box(saddle, 0, railY + 0.014, railZ, 0.28, 0.23, 0.32, 0.035, trim)
+  box(saddle, 0, railY + 0.137, railZ, 0.254, 0.024, 0.286, 0.011, shell)
+  cylinder(saddle, -0.08, railY + 0.16, railZ, 0.028, 0.034, 0.032, steel)
   const boom = box(saddle, 0, railY + 0.07, 0, 0.095, 0.09, 1, 0.015, steel)
   const slide = box(saddle, 0, railY + 0.124, 0, 0.036, 0.013, 1, 0.003, dark)
-  const headbox = box(saddle, 0, railY + 0.045, 0, 0.24, 0.18, 0.19, 0.042, shell)
-  cylinder(group, 0, 0.52, 0, 0.068, 0.047, 0.105, aqua)
-  cylinder(group, 0, 0.23, 0, 0.011, 0.006, 0.46, steel)
-  cylinder(group, 0, 0.46, 0, 0.039, 0.012, 0.05, steel)
-  const quill = cylinder(saddle, 0, 0, 0, 0.036, 0.036, 1, steel)
-  const cartridge = cylinder(group, 0, 0.7, 0, 0.063, 0.063, 0.27, mat(0x1397d2, 0.28))
-  for (const h of [0.575, 0.845]) cylinder(group, 0, h, 0, 0.077, 0.077, 0.032, trim)
-  cylinder(group, 0, 0.94, 0, 0.023, 0.023, 0.17, steel)
-  cylinder(group, 0, 1.035, 0, 0.072, 0.072, 0.027, shell)
+  // The barrel and pressure line ride the horizontal slide. Only the two
+  // concentric steel tubes enter the tank, even at the bottom of the stroke.
+  const head = new T.Group()
+  saddle.add(head)
+  box(head, 0, railY + 0.045, 0, 0.24, 0.18, 0.21, 0.04, shell)
+  box(head, 0, railY - 0.047, 0, 0.204, 0.025, 0.164, 0.01, trim)
+  const pressure = lightGuide.clone()
+  box(head, 0, railY + 0.045, 0.105, 0.084, 0.014, 0.006, 0.003, pressure)
+  cylinder(head, 0, railY + 0.145, 0, 0.052, 0.056, 0.021, trim)
+  cylinder(head, 0, railY + 0.17, 0, 0.028, 0.033, 0.03, steel)
+  const barrel = mat(0x1397d2, 0.2)
+  cylinder(head, 0, 1.625, 0, 0.061, 0.061, 0.196, barrel)
+  for (const y of [1.525, 1.725]) cylinder(head, 0, y, 0, 0.073, 0.073, 0.026, steel)
+  for (let mark = 0; mark <= 6; mark++) {
+    const length = mark % 3 === 0 ? 0.036 : 0.018
+    box(head, 0.018 - length / 2, 1.55 + mark * 0.025, 0.06, length, 0.004, 0.004, 0, shell)
+  }
+  const socketY = floor + tank + 0.06
+  cylinder(head, 0, 1.492, 0, 0.059, 0.035, 0.043, aqua)
+  cylinder(head, 0, socketY, 0, 0.034, 0.025, 0.021, trim)
+  const guideTube = cylinder(head, 0, 0, 0, 0.016, 0.016, 1, steel)
+  const needle = cylinder(group, 0, 0, 0, 0.009, 0.009, 1, steel)
+  const bevel = 0.022
+  cylinder(group, 0, bevel / 2, 0, 0.009, 0.004, bevel, steel)
+  cylinder(group, 0, 0.001, 0, 0.0042, 0.0042, 0.002, barrel)
   // The soft feed hose follows carriage travel without stretching its ferrules.
   const feed = new T.BufferGeometry(),
     segments = 28,
@@ -295,13 +356,13 @@ export function gel({ model, bed, group, plaque, detail }) {
     vertical = new T.Vector3()
   const axis = new T.Vector3(1, 0, 0),
     center = new T.Vector3()
-  function hose(z, y) {
+  function hose(z) {
     const points = curve.points
-    points[0].set(-0.08, railY + 0.1, railZ)
-    points[1].set(-0.11, railY + 0.24, railZ + 0.065)
-    points[2].set(-0.09, Math.max(railY + 0.23, y + 0.13), (railZ + z) / 2)
-    points[3].set(-0.042, y + 0.13, z + 0.014)
-    points[4].set(0, y, z)
+    points[0].set(-0.08, railY + 0.17, railZ)
+    points[1].set(-0.1, railY + 0.29, railZ + 0.05)
+    points[2].set(-0.06, railY + 0.345, (railZ + z) / 2)
+    points[3].set(-0.012, railY + 0.29, z - 0.05)
+    points[4].set(0, railY + 0.18, z)
     for (let i = 0; i <= segments; i++) {
       curve.getPoint(i / segments, center)
       curve.getTangent(i / segments, tangent)
@@ -324,36 +385,53 @@ export function gel({ model, bed, group, plaque, detail }) {
     feed.computeBoundingBox()
     feed.computeBoundingSphere()
   }
-  let lastZ, lastH
+  let lastZ, lastFill
   const drainX = half - 0.86,
     drainZ = front + 0.263
   box(model, drainX, 0.337, drainZ, 0.222, 0.028, 0.133, 0.018, trim)
   const drain = box(model, drainX, 0.365, drainZ, 0.192, 0.046, 0.11, 0.019, switchBlue, 'Drain_key')
   label('DRAIN', 0.19, 0.041, drainX, 0.332, drainZ + 0.11)
   const lamp = cylinder(model, drainX - 0.17, 0.337, drainZ, 0.018, 0.018, 0.012, aqua.clone())
+  for (let step = -2; step <= 2; step++) {
+    const angle = step * 0.95
+    const x = half - 0.47 - 0.132 * Math.sin(angle)
+    const z = front + 0.267 - 0.132 * Math.cos(angle)
+    box(model, x, 0.331, z, 0.007, 0.003, step === 0 ? 0.031 : 0.018, 0, trim).rotation.y = angle
+  }
   const print = deposits(model)
   return (shot, point) => {
     const fill = shot.gelLevel ?? (shot.drained ? 0 : 1)
-    bath.visible = fill > 0.005
-    bath.scale.y = 1.59 * Math.max(0.001, fill)
-    drain.position.y = 0.349 + 0.016 * fill
-    lamp.material.color.setHex(fill > 0.5 ? 0x38c6ff : 0x879baa)
+    const level = liquidDepth * fill
+    if (fill !== lastFill) {
+      bath.visible = fill > 0.005
+      volume.scale.y = Math.max(0.001, fill)
+      for (const { bubble, fraction } of bubbles) {
+        bubble.position.y = level * fraction
+        bubble.visible = Math.min(fraction, 1 - fraction) * level > bubble.scale.x
+      }
+      drain.position.y = 0.349 + 0.016 * fill
+      lamp.material.color.setHex(fill > 0.5 ? 0x38c6ff : 0x879baa)
+      lastFill = fill
+    }
+    if (bath.visible) wetNeedle(point, level)
     saddle.position.x = point.x
     const reach = point.z - railZ
     for (const arm of [boom, slide]) {
       arm.position.z = railZ + reach / 2
       arm.scale.z = reach
     }
-    headbox.position.z = point.z
-    const coupling = 0.326 + point.h + 0.85
-    quill.position.set(0, (coupling + railY) / 2, point.z)
-    quill.scale.y = Math.max(0.002, Math.abs(railY - coupling))
-    if (point.z !== lastZ || point.h !== lastH) {
-      hose(point.z, 0.326 + point.h + 1.049)
+    head.position.z = point.z
+    const extension = Math.max(0.002, socketY - floor - point.h - bevel)
+    guideTube.scale.y = extension * 0.38
+    guideTube.position.y = socketY - guideTube.scale.y / 2
+    needle.scale.y = extension - guideTube.scale.y
+    needle.position.y = bevel + needle.scale.y / 2
+    if (point.z !== lastZ) {
+      hose(point.z)
       lastZ = point.z
-      lastH = point.h
     }
-    cartridge.material.color.set(shot.color)
+    pressure.emissiveIntensity = point.ink ? 1.35 : 0.08
+    barrel.color.set(shot.color)
     print(shot, point)
   }
 }
