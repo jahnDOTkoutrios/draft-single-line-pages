@@ -16,16 +16,48 @@ function join(indices, a, b) {
   }
 }
 
+// Carry the side vector through a bend by the shortest rotation between
+// tangents. A fixed world-up axis would flip a section at a vertical tangent.
+function ringAt(p, { tx, ty, tz }, previous) {
+  const ring = { ...p, tx, tz }
+  if (!ty && !previous?.side) return ring
+  let x = -tz, y = 0, z = tx
+  if (previous) {
+    const { tx: a, ty: b = 0, tz: c, side = [-c, 0, a] } = previous
+    const [sx, sy, sz] = side
+    const denom = 1 + a * tx + b * ty + c * tz
+    if (denom > 1e-8) {
+      const k = (sx * tx + sy * ty + sz * tz) / denom
+      x = sx - k * (a + tx)
+      y = sy - k * (b + ty)
+      z = sz - k * (c + tz)
+    }
+  }
+  const len = Math.hypot(x, y, z)
+  ring.side = len ? [x / len, y / len, z / len] : [0, 0, 1]
+  ring.ty = ty
+  return ring
+}
+
 function section(mesh, p, angle, previous) {
   const { pos, normal } = mesh
   const base = pos.length / 3
   const axial = Math.sin(angle), radial = Math.cos(angle)
-  for (const [u, v] of circle) {
-    const x = axial * p.tx - radial * u * p.tz
-    const z = axial * p.tz + radial * u * p.tx
-    const y = radial * v
-    pos.push(p.x + p.radius * x, p.radius * y, p.z + p.radius * z)
+  function vertex(x, y, z) {
+    pos.push(p.x + p.radius * x, p.y + p.radius * y, p.z + p.radius * z)
     normal.push(x, y, z)
+  }
+  const { tx, ty, tz, side } = p
+  if (side) {
+    const [sx, sy, sz] = side
+    const ux = sy * tz - sz * ty, uy = sz * tx - sx * tz, uz = sx * ty - sy * tx
+    for (const [u, v] of circle)
+      vertex(axial * tx + radial * (u * sx + v * ux),
+             axial * ty + radial * (u * sy + v * uy),
+             axial * tz + radial * (u * sz + v * uz))
+  } else {
+    for (const [u, v] of circle)
+      vertex(axial * tx - radial * u * tz, radial * v, axial * tz + radial * u * tx)
   }
   if (previous != null) join(mesh.indices, previous, base)
   return base
@@ -42,8 +74,9 @@ function cap(mesh, p, base, sign) {
     base = next
   }
   const pole = pos.length / 3
-  pos.push(p.x + sign * p.radius * p.tx, 0, p.z + sign * p.radius * p.tz)
-  normal.push(sign * p.tx, 0, sign * p.tz)
+  const ty = p.ty ?? 0
+  pos.push(p.x + sign * p.radius * p.tx, p.y + sign * p.radius * ty, p.z + sign * p.radius * p.tz)
+  normal.push(sign * p.tx, ty ? sign * ty : 0, sign * p.tz)
   for (let j = 0; j < sides; j++) {
     const k = (j + 1) % sides
     if (sign > 0) indices.push(base + j, pole, base + k)
@@ -55,46 +88,45 @@ function directions(strip) {
   const segments = []
   for (let i = 1; i < strip.length; i++) {
     const a = strip[i - 1], b = strip[i]
-    const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz)
-    segments.push(len ? { tx: dx / len, tz: dz / len, len } : null)
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len = Math.hypot(dx, dy, dz)
+    segments.push(len ? { tx: dx / len, ty: dy / len, tz: dz / len, len } : null)
   }
   return segments
 }
 
-export function roundShape(key, trace, radius, radii) {
+export function roundShape(key, trace, radius, radii, lifts) {
   const mesh = { pos: [], normal: [], indices: [], strips: [], tips: [] }
   let index = 0
   for (const path of font.strokes[key]) {
-    const strip = trace(path).map(p => ({
-      x: p.x, z: p.y, y: 0, radius: radii ? radii[index++] : radius,
+    const strip = trace(path).map((p, i) => ({
+      x: p.x, z: p.y, y: lifts?.[index + i] ?? 0, radius: radii?.[index + i] ?? radius,
     }))
+    index += strip.length
     const segments = directions(strip)
-    let previous
+    let previous, base
     for (const [i, p] of strip.entries()) {
       const before = segments[i - 1], after = segments[i]
-      const start = after ?? before ?? { tx: 1, tz: 0 }
-      let tx = start.tx, tz = start.tz
+      let tangent = after ?? before ?? { tx: 1, ty: 0, tz: 0 }
+      if (!before) previous = undefined
       if (before && after) {
-        const x = before.tx + after.tx, z = before.tz + after.tz
-        const length = Math.hypot(x, z)
+        const x = before.tx + after.tx, y = before.ty + after.ty, z = before.tz + after.tz
+        const length = Math.hypot(x, y, z)
         // If adjacent rings would fold through each other inside a tight
         // corner, finish the incoming stroke and restart at the same centre.
-        const turn = Math.hypot(before.tx - after.tx, before.tz - after.tz)
+        const turn = Math.hypot(before.tx - after.tx, before.ty - after.ty, before.tz - after.tz)
         if (!length || turn * p.radius > 0.95 * Math.min(before.len, after.len)) {
-          const end = { ...p, tx: before.tx, tz: before.tz }
-          cap(mesh, end, section(mesh, end, 0, previous), 1)
+          const end = ringAt(p, before, previous)
+          cap(mesh, end, section(mesh, end, 0, base), 1)
           previous = undefined
         } else {
-          tx = x / length
-          tz = z / length
+          tangent = { tx: x / length, ty: y / length, tz: z / length }
         }
       }
-      const ring = { ...p, tx, tz }
-      if (!before) previous = undefined
-      const base = section(mesh, ring, 0, previous)
+      const ring = ringAt(p, tangent, previous)
+      base = section(mesh, ring, 0, previous && base)
       if (previous == null) cap(mesh, ring, base, -1)
       if (!after) cap(mesh, ring, base, 1)
-      previous = base
+      previous = ring
       p.end = mesh.indices.length
       mesh.tips.push(after ? ring : null)
     }

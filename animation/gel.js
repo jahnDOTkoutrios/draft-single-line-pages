@@ -3,9 +3,9 @@ import * as T from './vendor.js?v=6'
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
 import { gelKey, siliconeTint } from './gel-light.js?v=2'
 import { crest, outlet, solidFront, strandEnds, wetFoot } from './gel-flow.js?v=5'
-import { roundTip } from './gel-round.js'
-import { defaultGelForm } from './gel-profiles.js?v=2'
-import { penAt } from './sequence.js?v=19'
+import { roundTip } from './gel-round.js?v=2'
+import { defaultGelForm } from './gel-profiles.js?v=3'
+import { penAt } from './sequence.js?v=20'
 
 const finishes = {
   // Roughness, metallic component, satin sheen, clear coating.

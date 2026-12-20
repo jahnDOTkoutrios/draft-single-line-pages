@@ -1,7 +1,8 @@
-import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=35'
+import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { markSurface, prepareMarks, drawMark } from './process.js'
-import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=8'
-import { gelValue } from './gel-profiles.js?v=2'
+import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=9'
+import { defaultGelForm, gelValue } from './gel-profiles.js?v=3'
+import { gelBath } from './gel-bend.js'
 import { swept, textFootprint } from './gel-sweep.js?v=2'
 import { font } from './draft.js'
 
@@ -140,7 +141,7 @@ function stations(path, pitch) {
   return out
 }
 
-export function movement(shot, from, park, swap, drawing = lettering(shot, park.bed)) {
+export function movement(shot, from, park, swap, drawing = lettering(shot, park.bed), bath) {
   const machine = machineOf(shot)
   const drill = machine === 'drill',
     sewing = machine === 'sewing',
@@ -206,7 +207,9 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
       }
     }
   }
-  const bodies = machine === 'gel' ? gelMovement(drawing, step, points, shot, trace) : null
+  const gel = machine === 'gel'
+  const bodies = gel ? gelMovement(drawing, step, points, shot, trace, bath) : null
+  const bathFull = gel && !bodies
   layer = passes - 1
   if (shot.park && machine === 'gel') {
     // Retract vertically before crossing the completed print.
@@ -231,7 +234,10 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
         }
       }
   }
-  return { points, base: seconds, scale: drawing.scale, missing: [...drawing.missing], swap, machine, rows, bodies }
+  return {
+    points, base: seconds, scale: drawing.scale, missing: [...drawing.missing], swap, machine, rows,
+    bodies: bathFull ? [] : bodies, bathFull,
+  }
 }
 
 // Absolute time samples keep pen lift, ink and camera cuts identical on seek and export.
@@ -241,25 +247,35 @@ export function compile(project) {
   let from = { x: park.x, z: park.z, h: lift }
   let cursor = 0,
     layerStart = 0
-  const clips = project.shots.map((shot, i) => {
+  const clips = []
+  let bath, recorded
+  for (const [i, shot] of project.shots.entries()) {
     if (i === 0 || shot.fresh || machineOf(shot) !== machineOf(project.shots[i - 1])) {
       from = { x: park.x, z: park.z, h: shot.machine === 'gel' ? gelParkHeight : lift }
       layerStart = i
+      bath = null
+      recorded = i
+    }
+    // Only round overprints need a surface. Accumulate earlier clips once,
+    // including material deposited by a different nozzle in this bath.
+    if (shot.machine === 'gel' && i > layerStart && (shot.gelForm ?? defaultGelForm) === 'round') {
+      bath ??= gelBath(bed)
+      while (recorded < i) bath.add(clips[recorded++])
     }
     const prior = layerStart === i ? null : project.shots[i - 1]
     const previous = prior?.changes?.at(-1) ?? prior
     const swap =
       !!previous &&
       (previous.tool !== shot.tool || (machineOf(shot) !== 'drill' && previous.color !== shot.color))
-    const motion = movement(shot, from, park, swap)
+    const motion = movement(shot, from, park, swap, undefined, bath)
     const start = Math.max(cursor, shot.startAt ?? 0),
       write = start + shot.delay
     const finish = write + motion.base / shot.speed
     const end = Math.max(start + 0.1, finish + shot.hold)
     from = motion.points.at(-1)
     cursor = end
-    return { ...motion, start, write, finish, end, shot, previous, layerStart }
-  })
+    clips.push({ ...motion, start, write, finish, end, shot, previous, layerStart })
+  }
   // An explicit out point limits playback and full exports, never the editable shots.
   const duration = project.duration ?? cursor
   return { bed, clips, contentEnd: cursor, duration, span: Math.max(cursor, duration) }

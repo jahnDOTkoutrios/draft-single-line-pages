@@ -1,6 +1,6 @@
-import { changeBead, gelBounds } from '../animation/gel-print.js?v=8'
-import { gelValue } from '../animation/gel-profiles.js?v=2'
-import { clamp, trace } from '../animation/sequence.js?v=19'
+import { changeBead, gelBounds } from '../animation/gel-print.js?v=9'
+import { gelValue } from '../animation/gel-profiles.js?v=3'
+import { clamp, trace } from '../animation/sequence.js?v=20'
 
 // Keep the line breaks and letter positions from the start of the print.
 // Share the space between neighbouring letters so a wider replacement nozzle
@@ -74,7 +74,7 @@ function changeDepth(body, points, time, depth) {
   return { body: { ...body, shape: next }, points: path }
 }
 
-export function adjustGel(clip, time, shot) {
+export function adjustGel(clip, time, shot, bath) {
   const { bodies, points } = clip
   const i = bodies.findIndex(body => body.cuts.at(-1).time > time)
   if (i < 0) return { clip }
@@ -85,8 +85,10 @@ export function adjustGel(clip, time, shot) {
   // Wait until the needle lifts off that letter to exchange the nozzle.
   let update
   if (clip.shot.gelForm === shot.gelForm) {
-    if (shot.gelForm === 'round')
-      update = { body: changeBead(body, time, gelValue(shot), trace), points }
+    if (shot.gelForm === 'round') {
+      const bead = changeBead(body, time, gelValue(shot), trace, bath)
+      if (bead) update = { body: bead, points }
+    }
     if (shot.gelForm === 'extrude')
       update = changeDepth(body, points, time, gelValue(shot))
   }

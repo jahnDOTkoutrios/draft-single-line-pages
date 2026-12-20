@@ -3,7 +3,7 @@ import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=8'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=36'
+import { makeRig, cameras } from './rig.js?v=37'
 import {
   detailRenderer,
   penAt,
@@ -16,11 +16,11 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js?v=19'
+} from './sequence.js?v=20'
 import { toolArt as penIcons, machineArt } from './tool-art.js?v=4'
-import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=35'
+import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=36'
 import { siliconeTint } from './gel-light.js?v=2'
-import { gelProfiles, defaultGelForm } from './gel-profiles.js?v=2'
+import { gelProfiles, defaultGelForm } from './gel-profiles.js?v=3'
 import { study, crossCuts } from './study.js'
 import { videoFormat, renderVideo } from './export.js?v=8'
 
@@ -1027,8 +1027,10 @@ function inspect(preserve) {
   duration.disabled = !c.base
   if (preserve !== duration) duration.value = (c.finish - c.write).toFixed(2)
   el('length').textContent = (c.end - c.start).toFixed(2) + ' s'
-  el('missing').hidden = !c.missing.length
-  el('missing').textContent = 'Missing in Draft: ' + c.missing.join(' ')
+  el('missing').hidden = !c.missing.length && !c.bathFull
+  el('missing').textContent = c.bathFull
+    ? 'Not enough gel above this print. Move or shrink the text, or start on a fresh bath.'
+    : 'Missing in Draft: ' + c.missing.join(' ')
   slider('speedRange', selected().speed)
   el('insertInk').disabled = !c.base || !selected().text.trim()
   inkList()
@@ -2481,6 +2483,10 @@ function exportsUI() {
     const [width, height] = dimensions(+res.value)
     const studio = quality.value === 'studio'
     el('videoRayOption').hidden = blender || quality.value !== 'ultra'
+    const { offset, duration } = bounds()
+    const skipped = timeline.clips.findIndex(c => c.bathFull && c.end > offset && c.start < offset + duration)
+    if (skipped !== -1)
+      message.textContent = 'Shot ' + two(skipped + 1) + ' has no room in the gel. Its print will be skipped.'
     if (blender) {
       info.textContent = 'GLB · ' + clock(bounds().duration) + ' · ' + project.ratio +
         ' · Animated machine, artwork and cameras. Includes a separate Blender 5 setup script.'

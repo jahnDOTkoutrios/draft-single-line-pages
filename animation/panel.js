@@ -1,5 +1,5 @@
 import * as T from './vendor.js?v=6'
-import { defaultGelForm, gelProfiles, gelValue } from './gel-profiles.js?v=2'
+import { defaultGelForm, gelProfiles, gelValue } from './gel-profiles.js?v=3'
 
 const forms = Object.keys(gelProfiles)
 const material = (color, roughness = 0.4, metalness = 0.12) =>

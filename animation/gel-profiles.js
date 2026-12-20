@@ -1,6 +1,6 @@
 // These are shot settings. The finish and colour can still change while
 // printing without changing the route of the nozzle.
-export const defaultGelForm = 'extrude'
+export const defaultGelForm = 'round'
 
 function control(key, name, label, min, max, value, unit) {
   return { key, name, label, min, max, value, unit, step: 5 }

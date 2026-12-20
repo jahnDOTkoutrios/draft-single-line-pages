@@ -1,10 +1,11 @@
 // Sweep a rounded solid through each filled Draft contour. The same ordered
 // strips drive both the metering needle and the mesh reveal during playback.
 import { font } from './draft.js'
+import { bend } from './gel-bend.js'
 import { strand } from './gel-strand.js'
-import { roundShape } from './gel-round.js'
+import { roundShape } from './gel-round.js?v=2'
 import { outlines } from './gel-outlines.js'
-import { defaultGelForm, gelProfiles, gelValue, wholeText } from './gel-profiles.js?v=2'
+import { defaultGelForm, gelProfiles, gelValue, wholeText } from './gel-profiles.js?v=3'
 import { sweep, swept, sweepBounds } from './gel-sweep.js?v=2'
 
 const forms = new Map()
@@ -221,13 +222,16 @@ function meshField({ grid, cols, rows }, { pos, normal, indices, strips }) {
 // Leave the section at the needle and its immediate normal samples alone,
 // then blend to the new diameter over fresh material. The radii belong to
 // this occurrence of the glyph, never the shared shape cache.
-export function changeBead(body, time, thickness, trace) {
+export function changeBead(body, time, thickness, trace, bath) {
   const { cuts, scale, glyph } = body
   const start = cuts.findIndex(cut => cut.time > time)
   if (start < 0) return body
   const radii = body.radii?.slice() ?? new Float64Array(cuts.length).fill(body.shape.strips[0][0].radius)
   const initial = radii[Math.max(0, start - 1)]
   const target = beadRadius(thickness)
+  // A change which affects support needs a new toolpath. Wait for the next
+  // letter in that case, but keep the width dial live in unobstructed space.
+  if (body.bent || (bath?.peak && bend({ ...body, bead: target * scale }, bath))) return null
   for (let i = start; i < cuts.length; i++) {
     const t = Math.min(1, Math.max(0, i - start - 3) / 18)
     radii[i] = initial + (target - initial) * t * t * (3 - 2 * t)
@@ -294,7 +298,7 @@ function* passes(bodies, together) {
   }
 }
 
-export function gelMovement(drawing, step, points, shot, trace) {
+export function gelMovement(drawing, step, points, shot, trace, bath) {
   const mode = shot.gelForm ?? defaultGelForm
   const amount = gelValue(shot)
   const bodies = []
@@ -324,6 +328,14 @@ export function gelMovement(drawing, step, points, shot, trace) {
       elevation -= 0.21 * Math.tanh((centerZ * 0.34 * height) / (scale * 0.21))
     }
     const body = { shape, glyph, scale, height, elevation, bead, cuts: [] }
+    if (bead && bath?.peak) {
+      const path = bend(body, bath)
+      if (path?.full) return null
+      if (path) {
+        body.shape = roundShape(glyph.key, trace, beadRadius(amount), null, path.lifts)
+        body.bent = true
+      }
+    }
     bodies.push(body)
     if (mode === 'extrude' || frames) body.layers = []
   }
@@ -358,13 +370,13 @@ export function gelMovement(drawing, step, points, shot, trace) {
         continue
       }
       if (!i && bead) {
-        const clearance = h + bead + 0.06
+        const clearance = Math.max(h + bead + 0.06, (bath?.peak ?? 0) + 0.03)
         if (tip.h < clearance) step(tip, clearance, (clearance - tip.h) * 0.45)
         step(pos, Math.max(clearance, tip.h), 0.025 + distance * 0.36)
         step(pos, h, 0.06 + (points.at(-1).h - h) * 0.52)
       } else if (!i) step(pos, h + 0.026, 0.003 + distance * 0.32)
       let duration
-      if (bead) duration = i ? 0.001 + distance * 1.35 : 0.015
+      if (bead) duration = i ? 0.001 + Math.hypot(distance, h - tip.h) * 1.35 : 0.015
       else if (mode === 'solid') duration = ((0.002 + (i ? distance * 0.72 : 0)) * pitch) / 14
       else duration = 0.003 + Math.hypot(distance, h - points.at(-1).h) * 1.6
       step(pos, h, duration, true)

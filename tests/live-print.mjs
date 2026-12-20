@@ -2,15 +2,28 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { work } from '../assets/work.js'
 import { penAt, position } from '../animation/sequence.js'
-import { changeBead, gelMovement, gelShape } from '../animation/gel-print.js?v=8'
+import { changeBead, gelMovement, gelShape } from '../animation/gel-print.js?v=9'
 
 const letters = {
   scale: 0.0014,
   solidGlyphs: () => Array.from('ABC', (key, i) => ({ key, x: -1.32 + i * 0.89, z: -0.3 })),
 }
 
+test('new gel jobs start on Round and clearing keeps the selected nozzle and depth', () => {
+  const job = work('gel', '#009ccc')
+  assert.equal(job.gelForm, 'round')
+  assert.equal(job.timeline.clips[0].shot.gelForm, 'round')
+  job.gelForm = 'extrude'
+  job.gelDepth = 145
+  job.clear()
+  const { shot } = job.timeline.clips[0]
+  assert.equal(shot.gelForm, 'extrude')
+  assert.equal(shot.gelDepth, 145)
+})
+
 test('preparing letters shares the live print cache without locking in size or nozzle', () => {
   const job = work('gel', '#009ccc')
+  job.gelForm = 'extrude'
   const warm = gelShape('A', letters.scale, job)
   assert.equal(job.running, false)
   job.start(letters)
@@ -23,6 +36,7 @@ test('preparing letters shares the live print cache without locking in size or n
 
 function printingB() {
   const job = work('gel', '#009ccc')
+  job.gelForm = 'extrude'
   job.start(letters)
   const clip = job.timeline.clips[0]
   const [a, b] = clip.bodies
@@ -51,6 +65,7 @@ test('shared axes stay fixed after the first mark, while ink can still change mi
 
 test('switching a new overprint to a common pivot during travel keeps the head and previous pass in place', () => {
   const job = work('gel', '#009ccc')
+  job.gelForm = 'extrude'
   job.start(letters)
   job.advance(0, true)
   const previous = job.timeline.clips[0]

@@ -1,13 +1,13 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=36'
-import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=19'
-import { machines, doublePen } from '../animation/machines.js?v=35'
+import { makeRig } from '../animation/rig.js?v=37'
+import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=20'
+import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=4'
-import { layout, readText, typesetting, setGelForm } from './type.js?v=11'
-import { bed, work } from './work.js?v=12'
+import { layout, readText, typesetting, setGelForm } from './type.js?v=12'
+import { bed, work } from './work.js?v=13'
 import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
-import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=2'
-import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=8'
+import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
+import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=16'
 import { mobileDock } from './dock.js?v=2'
 import { exportDrawing } from './still.js?v=5'
@@ -204,7 +204,11 @@ function start() {
   textControls.close()
   place(null)
   const { text } = readText()
-  active.start(layout(text, anchor, size))
+  if (active.start(layout(text, anchor, size)) === false) {
+    refresh()
+    el('hint').textContent = 'Not enough gel above this print. Move or shrink the text, or clear the bath.'
+    return
+  }
   last = null
   status.textContent = machines[active.machine].action + ' ' + text
   refresh()
@@ -521,7 +525,7 @@ function syncPanel() {
   }
   if (active.machine !== 'gel') return setGelForm(null)
   nozzle({
-    min: 0, max: forms.length - 1, value: 0, name: 'Gel nozzle',
+    min: 0, max: forms.length - 1, value: forms.indexOf(defaultGelForm), name: 'Gel nozzle',
     text: index => gelProfiles[forms[index]].name,
   }, forms.indexOf(active.gelForm))
   syncDrain()

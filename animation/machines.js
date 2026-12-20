@@ -1,4 +1,4 @@
-import { defaultGelForm } from './gel-profiles.js'
+import { defaultGelForm } from './gel-profiles.js?v=3'
 
 // The same five positions in each tool rack have analogous weights. A round
 // trip through all machines therefore preserves even mid-shot tool changes.

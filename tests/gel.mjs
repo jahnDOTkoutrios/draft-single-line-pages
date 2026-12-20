@@ -26,10 +26,10 @@ function print(text, settings) {
   return compile({ bed: 'A4', shots: [shot] }).clips[0]
 }
 
-test('new gel shots start straight, and switching machines preserves the chosen nozzle', () => {
+test('new gel shots start on Round and switching machines preserves the chosen nozzle', () => {
   const shot = { machine: 'plotter', tool: 'Pencil', changes: [] }
   convert(shot, 'gel')
-  assert.equal(shot.gelForm, 'extrude')
+  assert.equal(shot.gelForm, 'round')
   shot.gelForm = 'twist'
   shot.gelTwist = -45
   convert(shot, 'drill')
@@ -39,7 +39,7 @@ test('new gel shots start straight, and switching machines preserves the chosen 
 })
 
 test('zero angle matches the straight nozzle, and its depth control preserves the face', () => {
-  const straight = print('D').bodies[0].shape
+  const straight = print('D', { gelForm: 'extrude' }).bodies[0].shape
   for (const settings of [
     { gelForm: 'twist', gelTwist: 0 },
     { gelForm: 'revolve', gelArc: 0 },
@@ -53,7 +53,7 @@ test('zero angle matches the straight nozzle, and its depth control preserves th
       straight.strips[0].map((p) => [p.x, p.y, p.z]),
     )
   }
-  const thick = print('D', { gelDepth: 180 }).bodies[0].shape
+  const thick = print('D', { gelForm: 'extrude', gelDepth: 180 }).bodies[0].shape
   assert.ok(thick.extent > straight.extent)
   assert.deepEqual(
     thick.strips[0].map((p) => p.x),

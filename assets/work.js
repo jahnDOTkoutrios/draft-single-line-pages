@@ -1,14 +1,15 @@
-import { movement, position } from '../animation/sequence.js?v=19'
+import { movement, position } from '../animation/sequence.js?v=20'
+import { gelBath } from '../animation/gel-bend.js'
 import { setCutDepth } from './cut-depth.js'
-import { adjustGel, gelSlots, remainingGel } from './gel-settings.js?v=3'
-import { machines, secondInk, gelParkHeight } from '../animation/machines.js?v=34'
-import { defaultGelForm, gelProfiles, gelValue, wholeText } from '../animation/gel-profiles.js?v=2'
+import { adjustGel, gelSlots, remainingGel } from './gel-settings.js?v=4'
+import { machines, secondInk, gelParkHeight } from '../animation/machines.js?v=36'
+import { defaultGelForm, gelProfiles, gelValue, wholeText } from '../animation/gel-profiles.js?v=3'
 
 export const bed = { width: 2.97, depth: 2.1 }
 const park = { x: 1.425, z: -0.585, h: 0.048, bed }
 
-function pass(shot, drawing, from) {
-  const path = movement(shot, from, park, false, drawing)
+function pass(shot, drawing, from, bath) {
+  const path = movement(shot, from, park, false, drawing, bath)
   return { ...path, shot, write: 0, layerStart: 0 }
 }
 
@@ -44,8 +45,10 @@ export function work(machine, color) {
   function replace(clip) {
     state.timeline = { bed, clips: [...state.timeline.clips.slice(0, -1), clip] }
   }
-  let slots, pending, pace
+  let slots, pending, pace, bath, recorded
   function clear() {
+    bath = null
+    recorded = 0
     slots = pending = null
     state.running = state.paused = false
     state.drawing = null
@@ -74,10 +77,13 @@ export function work(machine, color) {
       if (time > points.at(-1).time) points.push(tip)
       clips.push({ ...clip, points, bodies: clip.bodies.slice(0, count) })
     }
-    slots = slots.slice(count)
     const shot = options()
-    state.drawing = remainingGel(slots, shot)
-    const next = pass(shot, state.drawing, tip)
+    const remaining = slots.slice(count)
+    const drawing = remainingGel(remaining, shot)
+    const next = pass(shot, drawing, tip, bath)
+    if (next.bathFull) return false
+    slots = remaining
+    state.drawing = drawing
     next.continuation = count > 0 || clip.continuation
     next.write = clip.write + time
     state.time -= time
@@ -93,20 +99,22 @@ export function work(machine, color) {
       if (!relayout || clip.continuation || state.time > clip.bodies[0]?.inkStart) return 'next print'
       const tip = position(clip, clip.write + state.time)
       const shot = options()
-      state.drawing = drawingFor(relayout())
-      slots = gelSlots(state.drawing, shot, bed)
-      const next = pass(shot, state.drawing, tip)
+      const drawing = drawingFor(relayout())
+      const next = pass(shot, drawing, tip, bath)
+      if (next.bathFull) return 'next print'
+      state.drawing = drawing
+      slots = gelSlots(drawing, shot, bed)
       next.write = clip.write
       pace = Math.max(1, next.base / 26)
       state.time = 0
       replace(next)
       return
     }
-    const result = adjustGel(clip, state.time, state)
+    const result = adjustGel(clip, state.time, state, bath)
     if (result.clip !== current()) replace(result.clip)
     pending = result.boundary
     if (pending && pending.time <= state.time) {
-      continueGel()
+      if (continueGel() === false) return 'next print'
       return
     }
     if (!result.live) return pending ? 'next letter' : 'next print'
@@ -116,11 +124,19 @@ export function work(machine, color) {
     const clips = state.timeline.clips
     const from = current().points.at(-1)
     if (!state.drawing) clips.length = 0
-    state.drawing = drawingFor(box)
+    const drawing = drawingFor(box)
     const shot = options()
-    if (machine === 'gel') slots = gelSlots(state.drawing, shot, bed)
+    // Freeze only finished or interrupted passes. A dial change can split a
+    // pass into continuations, which still share the original print surface.
+    if (machine === 'gel' && clips.length) {
+      bath ??= gelBath(bed)
+      while (recorded < clips.length) bath.add(clips[recorded++])
+    }
+    const next = pass(shot, drawing, from, bath)
+    if (next.bathFull) return false
+    state.drawing = drawing
+    if (machine === 'gel') slots = gelSlots(drawing, shot, bed)
     pending = null
-    const next = pass(shot, state.drawing, from)
     // Keep playback speed stable when the remaining letters become a new pass.
     pace = Math.max(1, next.base / 26)
     const previous = clips.at(-1)

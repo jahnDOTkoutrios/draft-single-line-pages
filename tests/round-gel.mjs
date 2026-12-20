@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { changeBead, gelMovement } from '../animation/gel-print.js'
 import { roundTip } from '../animation/gel-round.js'
+import { gelBath } from '../animation/gel-bend.js'
 
 // The dot on a Draft i has a 46-unit radius. Its entire loop fits in what
 // used to be a single reveal batch, including the unprinted return path.
@@ -11,11 +12,11 @@ function dot() {
     return { x: 46 * Math.cos(a), y: 46 * Math.sin(a) }
   })
 }
-function print(trace, width, key = 'o') {
+function print(trace, width, key = 'o', bath) {
   const drawing = { scale: 0.0007, glyphs: [{ key, x: 0, z: 0 }] }
   const points = [{ x: 0, z: 0, h: 1, time: 0 }]
   const step = (p, h, dt) => points.push({ ...p, h, time: points.at(-1).time + dt })
-  return gelMovement(drawing, step, points, { gelForm: 'round', gelThickness: width }, trace)[0]
+  return gelMovement(drawing, step, points, { gelForm: 'round', gelThickness: width }, trace, bath)[0]
 }
 
 // Every open edge of the current print must meet an opposite-facing edge
@@ -56,6 +57,18 @@ function checkCuts({ cuts, shape }) {
 
 test('Round seals every partially printed loop, even when the bead is wider than the loop', () => {
   for (const width of [60, 100, 140]) checkCuts(print(dot, width))
+})
+
+test('a rising and falling bead stays closed at every cut along a bend', () => {
+  const bath = gelBath({ width: 2.97, depth: 2.1 })
+  const across = () => Array.from({ length: 141 }, (_, i) => ({ x: i * 5 - 350, y: 0 }))
+  const along = () => across().map(p => ({ x: 0, y: p.x }))
+  const first = print(across, 90, '—')
+  bath.add({ bodies: [first], points: [first.cuts.at(-1)] })
+  const body = print(along, 90, '|', bath)
+  assert.ok(body.shape.tips.some(t => t?.ty > .1))
+  assert.ok(body.shape.tips.some(t => t?.ty < -.1))
+  checkCuts(body)
 })
 
 test('changing width partway through a loop preserves the deposited section and its timing', () => {
