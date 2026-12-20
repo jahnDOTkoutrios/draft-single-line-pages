@@ -1,0 +1,105 @@
+// The homepage extends its iframe under Safari's bars. Measure the main
+// panel, which always occupies the visible area inside the safe insets.
+export function mobileDock(resizeView, colours, closeTypesetting) {
+  const main = document.querySelector('main')
+  const get = id => document.getElementById(id)
+  const words = get('words'), entry = get('entry'), draw = get('draw')
+  const viewport = window.visualViewport
+  const embedded = window.parent !== window
+  const touch = matchMedia('(any-pointer: coarse)')
+  const legacy = embedded && document.querySelector('meta[name="plotter-downloads"]') &&
+    !document.querySelector('meta[name="plotter-viewport"]')
+  main.classList.toggle('legacy-host', !!legacy)
+  let compact, wide, frame, parentInset = 0, clippedTop = 0, focusHeight = 0
+
+  function align() {
+    frame = null
+    const active = document.activeElement === words
+    const rect = main.getBoundingClientRect()
+    const editing = active && (compact || (embedded && touch.matches))
+    main.classList.toggle('editing', editing)
+    if (!compact) {
+      const pan = (viewport?.offsetTop ?? 0) - rect.top + main.scrollTop
+      const inset = editing ? Math.max(clippedTop, main.clientHeight * .29) : 0
+      main.style.setProperty('--editor-offset', Math.max(0, pan, inset) + 'px')
+      return
+    }
+
+    // Measure against the untransformed row so intermediate animation
+    // frames cannot feed their own offset back into the next calculation.
+    let covered = embedded ? parentInset : Math.max(0, rect.bottom -
+      ((viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight)))
+    if (legacy && touch.matches && active && !covered) {
+      // Older homepage embeds cannot report the keyboard bounds.
+      covered = Math.max(0, main.clientHeight * (wide ? .6 : .47) - clippedTop)
+    }
+    const keyboard = active && (covered > 36 || focusHeight - main.clientHeight > 80)
+    const bottom = main.clientHeight - covered + main.scrollTop
+    const shift = keyboard ? bottom - 10 - entry.offsetTop - entry.offsetHeight : 0
+    main.classList.toggle('keyboard', keyboard)
+    main.style.setProperty('--lift', Math.round(shift) + 'px')
+    if (wide && keyboard) {
+      // In landscape the shortcuts flank the machine. Use the full height
+      // above the editor, without changing the user's zoom or camera.
+      const available = entry.offsetTop + shift
+      const fit = (available - 12) / Math.max(1, 2 * entry.offsetTop - main.clientHeight)
+      main.style.setProperty('--fit', Math.max(.25, Math.min(1, fit)))
+    }
+  }
+  function schedule() {
+    frame ??= requestAnimationFrame(align)
+  }
+  function layout() {
+    const w = main.clientWidth, h = main.clientHeight
+    const phone = w <= 760 || (w > h && h <= 520)
+    const landscape = phone && w >= 560 && h <= 520 && w > h
+    if (compact !== phone || wide !== landscape) {
+      compact = phone
+      wide = landscape
+      main.classList.toggle('compact', compact)
+      main.classList.toggle('wide', wide)
+      main.classList.remove('keyboard')
+      main.style.removeProperty('--editor-offset')
+      main.style.removeProperty('--lift')
+      // Move only Play. Reparenting the input would dismiss the keyboard.
+      const row = compact ? entry : get('actions')
+      if (draw.parentElement !== row) row.append(draw)
+      get('colourOpen').hidden = !compact || get('palette').hidden
+      colours.open(false)
+      resizeView()
+    }
+    schedule()
+  }
+  if (embedded) {
+    window.addEventListener('message', ({ source, data }) => {
+      if (source !== window.parent || data?.type !== 'plotter-viewport' || !Number.isFinite(data.inset)) return
+      parentInset = Math.max(0, Math.min(main.clientHeight, data.inset))
+      schedule()
+    })
+    new IntersectionObserver(([record]) => {
+      if (!record.isIntersecting) return
+      clippedTop = record.intersectionRect.top - record.boundingClientRect.top
+      schedule()
+    }, { threshold: Array.from({ length: 51 }, (_, i) => i / 50) }).observe(main)
+  }
+  for (const target of [window, viewport, main]) target?.addEventListener('scroll', schedule)
+  viewport?.addEventListener('resize', schedule)
+  new ResizeObserver(layout).observe(main)
+  words.addEventListener('focus', () => {
+    focusHeight = main.clientHeight
+    if (compact) closeTypesetting()
+    schedule()
+  })
+  words.addEventListener('blur', schedule)
+  main.addEventListener('pointerdown', e => {
+    if (e.target === main && compact) words.blur()
+  })
+  // Keep focus until the click lands. Cancelling pointerdown would also
+  // suppress WebKit's synthetic click after a touch.
+  for (const button of [draw, get('type'), get('empty')]) {
+    button.addEventListener('mousedown', e => {
+      if (document.activeElement === words) e.preventDefault()
+    })
+  }
+  layout()
+}

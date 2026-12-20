@@ -7,8 +7,9 @@ import { layout, readText, typesetting, setGelForm } from './type.js?v=8'
 import { bed, work } from './work.js?v=9'
 import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
 import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
-import { controls } from './view.js?v=15'
-import { exportDrawing } from './still.js?v=1'
+import { controls } from './view.js?v=16'
+import { mobileDock } from './dock.js?v=1'
+import { exportDrawing } from './still.js?v=2'
 import { dial, notify } from './dials.js?v=2'
 
 const el = (id) => document.getElementById(id)
@@ -197,7 +198,10 @@ function edit() {
   if (active?.running) active.stop()
   refresh()
 }
-draw.onclick = play
+draw.onclick = () => {
+  words.blur()
+  play()
+}
 el('clear').onclick = clear
 words.oninput = edit
 words.onkeydown = (e) => {
@@ -216,39 +220,7 @@ words.onkeydown = (e) => {
 el('empty').onclick = () => {
   words.value = ''
   edit()
-  words.focus()
-}
-const main = document.querySelector('main')
-// A sandboxed iframe cannot read the parent Safari viewport. The keyboard
-// can pan that viewport without resizing or scrolling the frame itself.
-const embedded = window.self !== window.top
-const touch = matchMedia('(any-pointer: coarse)')
-let clippedTop = 0
-function alignInput() {
-  const offset = (window.visualViewport?.offsetTop ?? 0) - main.getBoundingClientRect().top + main.scrollTop
-  const editing = embedded && touch.matches && document.activeElement === words
-  main.classList.toggle('editing', editing)
-  const inset = editing ? Math.max(clippedTop, main.clientHeight * 0.29) : 0
-  main.style.setProperty('--editor-offset', Math.max(0, offset, inset) + 'px')
-}
-for (const target of [window, window.visualViewport, main]) target?.addEventListener('scroll', alignInput)
-window.visualViewport?.addEventListener('resize', alignInput)
-if (embedded) {
-  const thresholds = Array.from({ length: 51 }, (_, i) => i / 50)
-  new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return
-    clippedTop = entry.intersectionRect.top - entry.boundingClientRect.top
-    alignInput()
-  }, { threshold: thresholds }).observe(main)
-}
-window.addEventListener('resize', alignInput)
-words.addEventListener('focus', alignInput)
-words.addEventListener('blur', () => requestAnimationFrame(alignInput))
-// Keep the field under the finger through the click, even when the keyboard closes.
-for (const button of [el('type'), el('empty')]) {
-  button.addEventListener('pointerdown', e => {
-    if (main.classList.contains('editing')) e.preventDefault()
-  })
+  words.focus({ preventScroll: true })
 }
 el('type').addEventListener('click', () => words.blur())
 words.addEventListener(
@@ -260,7 +232,7 @@ words.addEventListener(
   { once: true },
 )
 document.querySelector('.field').onclick = (e) => {
-  if (e.target === e.currentTarget) words.focus()
+  if (e.target === e.currentTarget) words.focus({ preventScroll: true })
 }
 
 el('centre').onclick = () => {
@@ -294,11 +266,12 @@ document.addEventListener('keydown', (e) => {
   if (!exporting && e.key === 'Escape' && placing) place(null)
 })
 
-function picker(button, menu, closeOther) {
+const pickers = []
+function picker(button, menu) {
   function open(on) {
-    if (on) closeOther()
+    if (on) for (const other of pickers) if (other !== open) other(false)
     button.setAttribute('aria-expanded', String(on))
-    menu.inert = !on
+    menu.inert = !on && !button.hidden
     if (menu.id === 'pens') menu.setAttribute('aria-hidden', String(!on))
   }
   const expanded = () => button.getAttribute('aria-expanded') === 'true'
@@ -309,7 +282,7 @@ function picker(button, menu, closeOther) {
   button.onclick = () => open(!expanded())
   for (const event of ['pointerdown', 'focusin'])
     document.addEventListener(event, (e) => {
-      if (expanded() && !button.parentElement.contains(e.target)) open(false)
+      if (expanded() && !button.contains(e.target) && !menu.contains(e.target)) open(false)
     })
   // Pointer activation doesn't always give the button keyboard focus.
   document.addEventListener('keydown', (e) => {
@@ -318,21 +291,25 @@ function picker(button, menu, closeOther) {
       close()
     }
   })
-  button.parentElement.onkeydown = (e) => {
-    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+  button.onkeydown = menu.onkeydown = (e) => {
+    if (button.hidden || e.target.matches('input') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()
     open(true)
-    const items = [...menu.children]
+    const items = [...menu.querySelectorAll('button, input')].filter(item => !item.closest('[hidden]'))
     const i = items.indexOf(document.activeElement)
-    const selected = menu.querySelector('[aria-checked=true],[aria-pressed=true]')
+    const selected = items.find(item => item.matches('[aria-checked=true],[aria-pressed=true]')) ?? items[0]
     const next = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]
     const item = e.key === 'Home' ? items[0] : e.key === 'End' ? items.at(-1) : i === -1 ? selected : next
-    item?.focus()
+    item?.focus({ preventScroll: true })
+    item?.scrollIntoView({ block: 'nearest' })
   }
+  pickers.push(open)
   return { open, close }
 }
-const models = picker(el('machineOpen'), el('machineMenu'), () => tools.open(false))
-const tools = picker(el('pen'), el('pens'), () => models.open(false))
+const models = picker(el('machineOpen'), el('machineMenu'))
+const tools = picker(el('pen'), el('pens'))
+const colours = picker(el('colourOpen'), el('palette'))
+mobileDock(view.resize, colours, textControls.close)
 const icon = (id) => '<svg viewBox="0 0 32 28" aria-hidden="true">' + machineArt[id] + '</svg>'
 const art = (tool) =>
   '<svg viewBox="0 0 24 32" aria-hidden="true"><g stroke="none">' + toolArt[tool] + '</g></svg>'
@@ -357,6 +334,7 @@ for (const [name, color] of Object.entries(palette)) {
   item.onclick = () => {
     active.change({ color: item.value })
     updateTools()
+    if (!el('colourOpen').hidden) colours.close()
   }
   el('palette').append(item)
 }
@@ -369,6 +347,12 @@ for (const [id, key] of [['leftInk', 'color'], ['rightInk', 'color2']]) {
 function updateTools() {
   const { tool, color } = active
   const paired = tool === doublePen
+  const swatch = el('colourOpen')
+  swatch.style.setProperty('--ink-one', color)
+  swatch.style.setProperty('--ink-two', active.color2)
+  swatch.classList.toggle('paired', paired)
+  swatch.setAttribute('aria-label', paired ? 'Left and right ink colours' :
+    el('palette').getAttribute('aria-label') + ', ' + (el('palette').querySelector('[value="' + color + '"]')?.ariaLabel || color))
   el('pairInk').hidden = !paired
   el('leftInk').value = color
   el('rightInk').value = active.color2
@@ -443,6 +427,8 @@ function choose(id) {
     row.setAttribute('aria-checked', String(row.dataset.model === id))
   el('palette').setAttribute('aria-label', model.color + ' colour')
   el('palette').hidden = id === 'drill'
+  el('colourOpen').hidden = id === 'drill' || !document.querySelector('main').classList.contains('compact')
+  colours.open(false)
   el('clear').setAttribute('aria-label', 'Clear ' + model.surface)
   const prompt = 'Choose ' + model.noun.toLowerCase()
   el('pen').setAttribute('aria-description', prompt)
@@ -537,7 +523,8 @@ el('drainGel').onclick = () => {
 }
 
 async function init() {
-  el('machineOpen').disabled = el('pen').disabled = el('palette').inert = true
+  el('machineOpen').disabled = el('pen').disabled = el('colourOpen').disabled = true
+  el('palette').inert = true
   refresh()
   try {
     rig = await makeRig(canvas, paper, request)
@@ -563,7 +550,8 @@ async function init() {
       request()
     })
     choose('plotter')
-    el('machineOpen').disabled = el('pen').disabled = el('palette').inert = false
+    el('machineOpen').disabled = el('pen').disabled = el('colourOpen').disabled = false
+    colours.open(false)
   } catch (error) {
     console.error(error)
     el('hint').textContent = 'Could not load the machines. Reload to try again.'

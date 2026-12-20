@@ -188,62 +188,6 @@
     height: 22px;
   }
 }
-@media (max-width: 760px) {
-  #studio {
-    right: 15px;
-  }
-  #dock #actions {
-    grid-template-columns: 1.15fr 1fr 1.2fr;
-    padding-right: calc(var(--size, 0px) + var(--gap, 0px));
-  }
-  #actions #models {
-    height: 52px;
-  }
-  #dock #actions :is(#clear, #draw, #machineOpen) {
-    width: 100%;
-  }
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  #entry {
-    left: 50%;
-    max-width: calc(100% - 150px);
-  }
-  #machineMenu {
-    left: auto;
-    right: 0;
-    transform-origin: calc(100% - 32px) bottom;
-    max-height: calc(100dvh - 124px);
-  }
-  #dock {
-    grid-template-columns: 56px minmax(0, 1fr) 179px;
-  }
-  #dock #actions {
-    grid-template-columns: 64px 44px 44px;
-    padding: 0;
-  }
-  #actions #models {
-    height: 44px;
-  }
-  #pens {
-    max-height: calc(100dvh - 124px);
-  }
-}
-@media (max-width: 525px) and (orientation: landscape) and (max-height: 520px) {
-  #palette button::before {
-    width: 14px;
-  }
-  #palette button::after {
-    width: 18px;
-  }
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  #dock #actions #machineOpen {
-    width: 100%;
-  }
-  #actions #models svg {
-    display: block;
-  }
-}
 @media (max-width: 425px) {
   .field #type,
   .field #empty {
@@ -324,21 +268,6 @@ main.editing #studio {
   }
 }
 
-/* Centre the panels on the screen independently of the shorter input. */
-@media (max-width: 760px) {
-  main #entry {
-    left: 50%;
-    width: min(390px, calc(100% - 30px));
-    max-width: none;
-  }
-  main:not(.editing) .field {
-    margin-right: calc(var(--control) + 10px);
-    width: calc(100% - var(--control) - 10px);
-  }
-  #entry #typesetting {
-    width: 100%;
-  }
-}
 #entry :is(#typesetting, #placement) {
   left: 50%;
   translate: -50% 0;
@@ -552,7 +481,7 @@ main.editing #lighting,
 #pairInk input::-webkit-color-swatch-wrapper { padding: 0; }
 #pairInk input::-webkit-color-swatch { border: 0; border-radius: 50%; }
 #pairInk input::-moz-color-swatch { border: 0; border-radius: 50%; }
-#stylus:has(+ #palette #pairInk:not([hidden])) #tool,
+#stylus:has(~ #palette #pairInk:not([hidden])) #tool,
 #pens button[value="Double fineliner"] .tool { transform: rotate(30deg); }
 @media (min-width: 761px) and (min-height: 521px) {
   #stylus { flex: none; }
@@ -566,31 +495,6 @@ main.editing #lighting,
   #palette button::before { max-width: 76%; height: auto; aspect-ratio: 1; }
   #palette button::after { max-width: calc(100% - 4px); height: auto; aspect-ratio: 1; }
 }
-/* The homepage reserves another button in landscape. Size the two ink
-   labels from the space left in the palette, including that reservation. */
-@media (max-width: 760px) {
-  #palette { container: inks / inline-size; }
-}
-@container inks (max-width: 185px) {
-  #pairInk:not([hidden]) { gap: 0; }
-  #pairInk label { font-size: 12px; gap: 4px; }
-}
-/* Keep the phone's two rows in very narrow landscape windows too. */
-@media (max-width: 479px) {
-  main #dock {
-    grid-template-columns: clamp(62px, 18vw, 76px) minmax(0, 1fr);
-    padding-right: 0;
-  }
-  main #dock #actions {
-    grid-column: 1 / -1;
-    grid-template-columns: 1.15fr 1fr 1.2fr;
-    margin-left: 0;
-    padding-right: calc(var(--size, 0px) + var(--gap, 0px));
-  }
-  main #machineMenu { left: 0; right: auto; transform-origin: 40px bottom; }
-  main #pens { max-height: calc(100cqh - 158px); }
-}
-
 #exportSaveHint { margin: 8px 0 0; }
 
 #exportProgress { border: 0; border-radius: 14px; padding: 18px; max-width: 90vw; }
@@ -613,7 +517,7 @@ main.editing #lighting,
 }
 #stage #drainGel { cursor: pointer; border-radius: 30%; }
 #stage .hardware:focus-visible { outline: 2px solid #007ad4; }
-main:has(#words:focus, #typesetting:not([inert]), #machineMenu:not([inert]), #pens:not([inert])) .hardware {
+main:has(#words:focus, #typesetting:not([inert]), #machineMenu:not([inert]), #pens:not([inert]), #colourOpen[aria-expanded=true]) .hardware {
   pointer-events: none;
 }
 #stage .hardware::after {
@@ -640,23 +544,204 @@ main:has(#words:focus, #typesetting:not([inert]), #machineMenu:not([inert]), #pe
   transform: translateX(var(--shift));
 }
 
-/* The mill needs only the cutter and transport controls. Keep the final
-   slot free for the portfolio shortcut when embedded on a phone. */
-#dock:has(#palette[hidden]) {
-  grid-template-columns: 1fr 3fr;
-  column-gap: 10px;
-  padding-right: calc(var(--size, 0px) + var(--gap, 0px));
+/* Keep the editor separate so it can move above the keyboard without
+   rebuilding the input or interrupting typing. */
+main.compact {
+  --side: max(15px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --row: min(390px, 100% - 2 * var(--side));
+  --space: 10px;
+  --control: 48px;
+  --tool-size: 52px;
+  --menu-gap: calc(var(--control) + 2 * var(--space));
+  --available: 100dvh;
+  --top-inset: calc(var(--gutter) + env(safe-area-inset-top));
 }
-#dock:has(#palette[hidden]) #stylus {
-  border-radius: 40px;
+@container plotter (min-width: 1px) {
+  main.compact {
+    --side: 15px;
+    --available: 100cqh;
+    --top-inset: var(--gutter);
+  }
+}
+main.compact #studio {
+  left: var(--side);
+  right: auto;
+  top: var(--top-inset);
+  visibility: visible;
+}
+/* Keep the machine centred in the space above the moving editor. */
+main.compact #stage { translate: 0 calc(var(--lift, 0px) / 2); }
+main.compact #entry {
+  left: 50%;
+  top: auto;
+  bottom: calc(var(--bottom) + var(--tool-size) + var(--space));
+  width: var(--row);
+  max-width: none;
+  gap: var(--space);
+  translate: none;
+  transform: translate(-50%, var(--lift, 0px));
+}
+main.compact #entry > .field { width: auto; margin: 0; flex: 1; min-width: 0; }
+main.compact.legacy-host #entry .field { margin-right: 0; }
+main.compact #words { font-size: 16px; }
+main.compact #empty:disabled { display: none; }
+main.compact #draw {
+  pointer-events: auto;
+  flex: none;
+  width: var(--control);
+  height: var(--control);
+  background: var(--ink);
+  color: white;
   box-shadow: var(--shadow);
 }
-#dock:has(#palette[hidden]) #actions {
-  margin: 0;
+main.compact #draw svg, main.compact #clear svg { display: block; width: 22px; height: 22px; }
+main.compact #dock {
+  display: grid;
+  width: var(--row);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space);
   padding: 0;
-  grid-column: 2;
-  grid-template-columns: 1.15fr 1fr 1.2fr;
+  visibility: visible;
 }
-@media (max-height: 520px) and (orientation: landscape) {
-  #dock:has(#palette[hidden]) #actions :is(#draw, #clear) { width: 100%; }
+main.compact #dock:has(#palette[hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+main.compact #dock #actions { display: contents; }
+main.compact #dock #models { position: static; height: var(--tool-size); }
+main.compact #dock :is(#stylus, #colourOpen),
+main.compact #dock #actions :is(#machineOpen, #clear) {
+  height: var(--tool-size);
+  width: 100%;
+  border-radius: 40px;
+  box-shadow: var(--shadow);
+  background: white;
+}
+main.compact #dock #actions #machineOpen[aria-expanded=true] { background: var(--ink); }
+main.compact #dock #pen { width: 100%; padding: 0; gap: 7px; }
+main.compact #pen-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+main.compact #dock #models svg { display: block; }
+main.compact #colourOpen::before, main.compact #colourOpen.paired::after {
+  content: '';
+  border-radius: 50%;
+  width: 27px;
+  height: 27px;
+  background: var(--ink-one);
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--ink);
+}
+main.compact #colourOpen.paired { gap: 3px; }
+main.compact #colourOpen.paired::before, main.compact #colourOpen.paired::after {
+  width: min(5.5vw, 23px);
+  height: auto;
+  aspect-ratio: 1;
+  box-shadow: 0 0 0 2px #fff;
+}
+main.compact #colourOpen.paired::after { background: var(--ink-two); }
+main.compact #dock #palette {
+  position: absolute;
+  bottom: calc(100% + var(--menu-gap));
+  left: 0;
+  width: 100%;
+  height: var(--tool-size);
+  border-radius: 40px;
+  padding: 0 10px;
+  box-shadow: var(--shadow);
+  transform-origin: 37% bottom;
+  animation: none;
+}
+main.compact #palette::before { content: none; }
+main.compact #palette button { flex: 1; min-width: 0; }
+main.compact #palette[inert] {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px) scale(.91);
+}
+main.compact #palette button::before { width: clamp(22px,6.7vw,27px); }
+main.compact #palette button::after { width: clamp(28px,8.5vw,34px); }
+main.compact #dock :is(#machineMenu, #pens) {
+  bottom: calc(100% + var(--menu-gap));
+  max-height: calc(var(--available) - var(--bottom) - var(--tool-size) - var(--menu-gap) - var(--top-inset) - var(--control) - 8px);
+  overscroll-behavior: contain;
+}
+main.compact #dock #machineMenu { left: auto; right: 0; transform-origin: 40% bottom; }
+main.compact #entry :is(#typesetting, #placement, #hint, #lighting) {
+  top: auto;
+  bottom: calc(100% + var(--space));
+  transform-origin: center bottom;
+}
+main.compact #entry #typesetting {
+  width: 100%;
+  max-height: calc(var(--available) - var(--bottom) - var(--tool-size) - 2 * var(--space) - var(--top-inset) - 2 * var(--control) - 8px);
+}
+main.compact #entry #placementHint { top: auto; bottom: calc(100% + 6px); }
+main.compact #hint { margin: 0; }
+main.compact :is(#hint, #lighting) { left: 50%; translate: -50% 0; width: max-content; max-width: 100%; }
+main.compact #entry #lighting { right: auto; transform: none; }
+main.compact #entry :is(#typesetting, #placement)[inert] { transform: translateY(8px) scale(.96); }
+main.compact:has(#typesetting:not([inert])) #hint,
+main.compact:has(#dock [aria-expanded=true]) #entry :is(#placement, #hint, #lighting) { visibility: hidden; }
+main.compact.keyboard #dock {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  translate: 0 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  main.compact { --slide: .26s cubic-bezier(.2,.8,.25,1); }
+  main.compact #entry { transition: transform var(--slide); }
+  main.compact.wide #entry { transition: transform var(--slide), width var(--slide); }
+  main.compact #stage { transition: opacity .48s var(--wake), translate var(--slide), scale var(--slide); }
+  main.compact #dock { transition: opacity .16s, translate .2s, visibility 0s; }
+  main.compact.keyboard #dock { transition-delay: 0s, 0s, .16s; }
+  main.compact #dock #palette { transition: opacity .16s, transform .32s var(--bounce); }
+  main.compact #dock #palette[inert] { transition: opacity .14s, transform .18s, visibility 0s .18s; }
+}
+/* A short landscape window can hold the same controls on one line. */
+main.compact.wide {
+  --row: min(780px, 100% - 2 * var(--side));
+  --space: 8px;
+  --tool-size: 44px;
+  --control: 44px;
+  --menu-gap: var(--space);
+  --tools-width: calc((var(--row) - var(--space)) * .45);
+}
+main.compact.wide #entry {
+  left: calc((100% - var(--row)) / 2);
+  width: calc(var(--row) - var(--tools-width) - var(--space));
+  bottom: var(--bottom);
+  transform: translateY(var(--lift, 0px));
+}
+main.compact.wide.keyboard #entry { width: var(--row); }
+main.compact.wide.keyboard #stage {
+  scale: var(--fit, 1);
+  translate: 0 calc((var(--lift) - var(--bottom) - var(--control)) / 2);
+}
+main.compact.wide #dock {
+  left: auto;
+  right: calc((100% - var(--row)) / 2);
+  transform: none;
+  width: var(--tools-width);
+}
+main.compact.wide #entry #typesetting {
+  left: 0;
+  translate: none;
+  width: min(368px, var(--available) + 60px);
+  max-height: calc(var(--available) - var(--bottom) - 116px);
+}
+main.compact.wide #dock #palette { left: auto; right: 0; width: max(100%, 270px); }
+main.compact.wide #palette button::before { width: 23px; }
+main.compact.wide #palette button::after { width: 29px; }
+main.compact.wide #colourOpen::before { width: 24px; height: 24px; }
+main.compact.wide #dock :is(#machineOpen, #pen) { gap: 4px; }
+main.compact.wide #dock #pens { left: 50%; translate: -50% 0; transform-origin: center bottom; }
+/* Leave room for Studio on older installations of the portfolio. */
+main.compact.legacy-host #dock { padding-right: calc(var(--size) + var(--gap)); }
+main.compact.wide.legacy-host {
+  --row: min(693px, 100% - 30px);
+  --tools-width: calc((var(--row) - var(--space)) * .45 + 32px);
 }

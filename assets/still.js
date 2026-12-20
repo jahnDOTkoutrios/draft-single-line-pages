@@ -1,4 +1,4 @@
-import { nextView } from './view.js?v=15'
+import { nextView } from './view.js?v=16'
 import { paperRenderer } from '../animation/sequence.js?v=15'
 
 const el = id => document.getElementById(id)
