@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overprints · Draft Single Line archive</title>
+<link rel="icon" href="../mark.svg">
+<style>
+@font-face{font-family:Draft;src:url(../Draft-Regular.otf);font-display:swap}
+*{box-sizing:border-box}
+body{margin:auto;padding:0 clamp(16px,4vw,70px) 48px;max-width:1750px;color:#17181b;background:#f8f8f6;font:16px/1.4 Draft,monospace}
+a{color:inherit;text-decoration:none}
+a:hover,a:focus-visible{color:#005fff}
+header,nav,footer,.row,.controls,.meta,.downloads{display:flex;align-items:center;gap:16px}
+header,footer,.row,.meta{justify-content:space-between}
+header,footer{padding:20px 0;font-size:14px;flex-wrap:wrap}
+header{border-bottom:1px solid #ccc}
+.brand{display:flex;align-items:center;gap:8px}
+.brand img{width:26px}
+h1,h2{font-weight:400;line-height:1.12;margin:0}
+h1{font-size:clamp(36px,5vw,76px);letter-spacing:-.06em}
+h2{font-size:clamp(24px,3vw,40px);margin:56px 0 20px}
+.row{margin:32px 0 18px;flex-wrap:wrap}
+.controls{gap:10px;font-size:15px}
+button{border:0;border-radius:50%;width:42px;height:42px;font:22px Draft,monospace;background:#e9e9e7;cursor:pointer;color:inherit}
+button:hover{background:#161719;color:white}
+input{width:clamp(110px,16vw,280px);accent-color:#005fff;cursor:pointer;margin:0}
+#scenes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 14px}
+.frame{display:block;aspect-ratio:16/9;overflow:hidden;background:#e9e9e7}
+.frame img{width:403.3333%;display:block;transform:translate(var(--x),var(--y))}
+.meta{margin-top:8px;gap:6px;flex-wrap:wrap}
+.downloads{font-size:14px;gap:12px;color:#0058eb}
+.list a{display:grid;grid-template-columns:1fr auto auto;gap:20px;padding:14px 0;border-top:1px solid #ccc;align-items:center}
+.list span{color:#62646a;font-size:14px}
+.list b{font-weight:400;color:#0058eb;text-align:right;min-width:110px}
+aside{margin-top:22px;display:flex;flex-wrap:wrap;gap:6px 24px;font-size:14px;color:#51535a}
+footer{border-top:1px solid #ccc;margin-top:40px}
+@media(max-width:1050px){#scenes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){
+  header,nav{gap:10px}header{font-size:13px}
+  .row{margin-top:20px}.controls{width:100%;gap:8px}input{flex:1;min-width:50px;width:auto}
+  #scenes{gap:20px 8px}.meta{font-size:14px;align-items:flex-start;flex-direction:column;gap:0}.downloads{font-size:13px;gap:14px}.downloads a{padding:7px 0}
+  .list a{grid-template-columns:1fr auto;gap:4px 8px;font-size:14px}
+  .list b{grid-column:2;grid-row:1/3;min-width:0}.list span{font-size:12px}
+  footer{font-size:13px}h2{margin-top:36px}
+}
+</style>
+</head>
+<body>
+<header>
+<a class="brand" href="../"><img src="../mark.svg" alt="">Draft Single Line</a>
+<nav><a href="../animation/">Studio ↗</a><a href="https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases">Releases ↗</a></nav>
+</header>
+<main>
+<div class="row">
+<h1>Overprints</h1>
+<div class="controls">
+<output for="shot">Shot 06 / 16</output>
+<input id="shot" type="range" min="1" max="16" value="6" aria-label="Compare shot">
+<button id="prev" aria-label="Previous shot">←</button><button id="next" aria-label="Next shot">→</button>
+</div>
+</div>
+<section id="scenes" aria-label="Blender scenes"></section>
+<aside>
+<span>Each ZIP includes the Blender 5 scene, animated GLB, Studio sequence and 16 previews.</span>
+<a href="Draft-sequence.json" download>Sequence ↓</a>
+<a href="https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-renders-v1">All finished renders ↗</a>
+</aside>
+<h2>Films</h2>
+<div class="list" id="films"></div>
+<h2>Originals &amp; studies</h2>
+<div class="list" id="studies"></div>
+</main>
+<footer><span>Draft Single Line / Archive 01</span><a href="catalog.json">File list &amp; checksums ↗</a></footer>
+<script type="module" src="gallery.js"></script>
+</body>
+</html>

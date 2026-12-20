@@ -1,0 +1,42 @@
+# Draft Single Line
+
+[Plotter](https://jahndotkoutrios.github.io/draft-single-line-pages/) · [Animation Studio](https://jahndotkoutrios.github.io/draft-single-line-pages/animation/) · **[Browse the export archive](https://jahndotkoutrios.github.io/draft-single-line-pages/archive/)**
+
+[![One shot across the Pen Plotter, CNC Mill, 3D Printer, Embroidery, Mirror Loom and Gel Printer](archive/previews/overview.jpg)](https://jahndotkoutrios.github.io/draft-single-line-pages/archive/)
+
+## Overprints · Edition 01
+
+Explore the same [16-shot sequence](archive/Draft-sequence.json) on six machines. Use the [gallery](https://jahndotkoutrios.github.io/draft-single-line-pages/archive/) to compare a shot across machines, or open a contact sheet below to see a single machine’s entire sequence.
+
+Each ZIP includes the editable Blender 5 scene, animated GLB, importer, Studio sequence, contact sheet, shot timings and 16 PNG previews. Open the numbered `.blend` in Blender and press **F12** to render a frame. Load the numbered JSON in Animation Studio to edit that machine’s sequence.
+
+| Machine | Preview | Blender & sources |
+| --- | --- | ---: |
+| Pen Plotter | [16 shots](archive/previews/01-Pen-Plotter.jpg) | [ZIP · 18 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/01-Pen-Plotter.zip) |
+| CNC Mill | [16 shots](archive/previews/02-CNC-Mill.jpg) | [ZIP · 132 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/02-CNC-Mill.zip) |
+| 3D Printer | [16 shots](archive/previews/03-3D-Printer.jpg) | [ZIP · 46 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/03-3D-Printer.zip) |
+| Embroidery | [16 shots](archive/previews/04-Embroidery.jpg) | [ZIP · 23 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/04-Embroidery.zip) |
+| Mirror Loom | [16 shots](archive/previews/05-Mirror-Loom.jpg) | [ZIP · 228 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/05-Mirror-Loom.zip) |
+| Gel Printer | [16 shots](archive/previews/06-Gel-Printer.jpg) | [ZIP · 165 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/06-Gel-Printer.zip) |
+
+[**4K stills and Pen Plotter film**](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-renders-v1) · Finished frames appear by machine and shot number. The gallery links each available 3840 × 2160 PNG. The full Pen Plotter MP4 appears after the final 977-frame check.
+
+## Earlier films and studies
+
+[Original Blender set](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Draft-Blender.zip) · [Both Cycles model packs and original artwork](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/studio-studies-v1)
+
+| Film | Frame size | Duration |
+| --- | ---: | ---: |
+| [Overprints · Landscape tracking](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Overprints-Landscape-tracking.mp4) | 1920 × 1080 | 40.70 s |
+| [Overprints · Reel](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Overprints-Reel.mp4) | 1080 × 1920 | 28.83 s |
+| [Overprints · Reel tracking](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Overprints-Reel-tracking.mp4) | 1080 × 1920 | 28.83 s |
+| [Moving contact sheet](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Overprints-Contact-Sheet-4K.mp4) | 2160 × 3840 | 28.83 s |
+| [Blender import test](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Draft-Single-Line.mp4) | 1920 × 1080 | 4.00 s |
+| [Gel · ABC](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/ABC-print.mp4) | 1280 × 960 | 10.60 s |
+| [Gel · Flow](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Gel-flow.mp4) | 1280 × 960 | 10.20 s |
+| [Embroidery · Shot 01 only](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Embroidery-Shot-01.mp4) | 1920 × 1080 | 5.04 s |
+| [Mobile keyboard study](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Mobile-keyboard-preview.mp4) | 390 × 844 | 5.44 s |
+
+The Embroidery checkpoint includes the [next eight saved frames](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Embroidery-Frames-0122-0129.zip). The original Blender set contains the first landscape and Reel scenes plus the short import test.
+
+[Catalog and SHA-256 checksums](archive/catalog.json) · [Archive workflow](archive/README.md) · [All releases](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases)

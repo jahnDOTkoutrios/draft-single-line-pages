@@ -1,0 +1,543 @@
+{
+  "ratio": "16:9",
+  "bed": "A4",
+  "quality": "high",
+  "story": "specimen",
+  "shots": [
+    {
+      "text": "Draft\nSingle\nLine",
+      "tool": "Fineliner",
+      "color": "#005fff",
+      "speed": 2.1000000000000005,
+      "camera": "Follow pen",
+      "yaw": -12,
+      "tilt": 49,
+      "zoom": 194,
+      "paper": true,
+      "size": 90,
+      "x": 50,
+      "y": 50,
+      "delay": 0,
+      "hold": 0.12,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [
+        {
+          "at": 0.48,
+          "camera": "Follow pen",
+          "yaw": 0,
+          "tilt": 60,
+          "zoom": 211,
+          "ease": "smooth"
+        },
+        {
+          "at": 0.96,
+          "camera": "Follow pen",
+          "yaw": 10,
+          "tilt": 70,
+          "zoom": 165,
+          "ease": "smooth"
+        }
+      ],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "Draft\nSingle\nLine",
+      "tool": "Marker",
+      "color": "#f93732",
+      "speed": 2.4500000000000006,
+      "camera": "Overhead",
+      "yaw": 0,
+      "tilt": 90,
+      "zoom": 90.91,
+      "paper": true,
+      "size": 90,
+      "x": 50,
+      "y": 50,
+      "delay": 0,
+      "hold": 0.72,
+      "alternate": "",
+      "park": true,
+      "fresh": false,
+      "keys": [
+        {
+          "at": 0.3,
+          "camera": "Studio",
+          "yaw": -4,
+          "tilt": 73,
+          "zoom": 88.05,
+          "ease": "smooth"
+        },
+        {
+          "at": 0.85,
+          "camera": "Overhead",
+          "yaw": 0,
+          "tilt": 90,
+          "zoom": 82.35,
+          "ease": "smooth"
+        }
+      ],
+      "changes": [
+        {
+          "at": 0.265,
+          "tool": "Jumbo",
+          "color": "#f93732"
+        },
+        {
+          "at": 0.44,
+          "tool": "Pencil",
+          "color": "#171920"
+        },
+        {
+          "at": 0.55,
+          "tool": "Marker",
+          "color": "#171920"
+        },
+        {
+          "at": 0.665,
+          "tool": "Jumbo",
+          "color": "#171920"
+        },
+        {
+          "at": 0.767,
+          "tool": "Fineliner",
+          "color": "#005fff"
+        },
+        {
+          "at": 0.84,
+          "tool": "Marker",
+          "color": "#171920"
+        }
+      ],
+      "machine": "plotter"
+    },
+    {
+      "text": "8",
+      "tool": "Jumbo",
+      "color": "#9e55f6",
+      "speed": 1.7700000000000007,
+      "camera": "Studio",
+      "yaw": 15,
+      "tilt": 54,
+      "zoom": 73.64,
+      "paper": true,
+      "size": 88,
+      "x": 10,
+      "y": 50,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": true,
+      "keys": [],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "2",
+      "tool": "Jumbo",
+      "color": "#ff8000",
+      "speed": 1.6200000000000008,
+      "camera": "Studio",
+      "yaw": 15,
+      "tilt": 54,
+      "zoom": 73.64,
+      "paper": true,
+      "size": 88,
+      "x": 50,
+      "y": 50,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [
+        {
+          "at": 1,
+          "camera": "Overhead",
+          "yaw": 0,
+          "tilt": 90,
+          "zoom": 83.33,
+          "ease": "smooth"
+        }
+      ],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "3",
+      "tool": "Jumbo",
+      "color": "#9e55f6",
+      "speed": 1.8300000000000012,
+      "camera": "Follow pen",
+      "yaw": 11,
+      "tilt": 45,
+      "zoom": 164,
+      "paper": true,
+      "size": 88,
+      "x": 90,
+      "y": 50,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [
+        {
+          "at": 0.94,
+          "camera": "Follow pen",
+          "yaw": -7,
+          "tilt": 62,
+          "zoom": 187,
+          "ease": "smooth"
+        }
+      ],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "1234",
+      "tool": "Jumbo",
+      "color": "#00896a",
+      "speed": 2.0499999999999994,
+      "camera": "Overhead",
+      "yaw": 0,
+      "tilt": 90,
+      "zoom": 83.33,
+      "paper": true,
+      "size": 60,
+      "x": 25,
+      "y": 7,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [],
+      "changes": [
+        {
+          "at": 0.74,
+          "tool": "Marker",
+          "color": "#00896a"
+        }
+      ],
+      "machine": "plotter"
+    },
+    {
+      "text": "1234",
+      "tool": "Jumbo",
+      "color": "#f93732",
+      "speed": 2.08,
+      "camera": "Overhead",
+      "yaw": 0,
+      "tilt": 90,
+      "zoom": 83.33,
+      "paper": true,
+      "size": 60,
+      "x": 87,
+      "y": 66,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "Draft\nSingle\nLine",
+      "tool": "Pencil",
+      "color": "#171920",
+      "speed": 2.52,
+      "camera": "Overhead",
+      "yaw": 0,
+      "tilt": 90,
+      "zoom": 83.33,
+      "paper": true,
+      "size": 90,
+      "x": 50,
+      "y": 50,
+      "delay": 0,
+      "hold": 0.63,
+      "alternate": "",
+      "park": true,
+      "fresh": false,
+      "keys": [
+        {
+          "at": 0.79,
+          "camera": "Overhead",
+          "yaw": 0,
+          "tilt": 90,
+          "zoom": 88.61,
+          "ease": "smooth"
+        },
+        {
+          "at": 0.96,
+          "camera": "Overhead",
+          "yaw": 0,
+          "tilt": 90,
+          "zoom": 55.56,
+          "ease": "smooth"
+        }
+      ],
+      "changes": [
+        {
+          "at": 0.34,
+          "tool": "Fineliner",
+          "color": "#171920"
+        },
+        {
+          "at": 0.66,
+          "tool": "Pencil",
+          "color": "#005fff"
+        }
+      ],
+      "machine": "plotter"
+    },
+    {
+      "text": "173€84→ı°“•⇪↗⦿◦£↑",
+      "tool": "Pencil",
+      "color": "#9e55f6",
+      "speed": 3.949999999999997,
+      "camera": "Overhead",
+      "yaw": 0,
+      "tilt": 90,
+      "zoom": 83.33,
+      "paper": true,
+      "size": 98,
+      "x": 50,
+      "y": 2,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": true,
+      "keys": [],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "173€84→ı°“•⇪↗⦿◦£↑",
+      "tool": "Fineliner",
+      "color": "#f93732",
+      "speed": 4.139999999999998,
+      "camera": "Follow pen",
+      "yaw": -9,
+      "tilt": 57,
+      "zoom": 198,
+      "paper": true,
+      "size": 98,
+      "x": 50,
+      "y": 26,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [
+        {
+          "at": 0.97,
+          "camera": "Follow pen",
+          "yaw": 8,
+          "tilt": 68,
+          "zoom": 175,
+          "ease": "linear"
+        }
+      ],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "173€84→ı°“•⇪↗⦿◦£↑",
+      "tool": "Marker",
+      "color": "#171920",
+      "speed": 3.8400000000000025,
+      "camera": "Studio",
+      "yaw": 13,
+      "tilt": 57,
+      "zoom": 77.78,
+      "paper": true,
+      "size": 98,
+      "x": 50,
+      "y": 49,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "173€84→ı°“•⇪↗⦿◦£↑",
+      "tool": "Jumbo",
+      "color": "#171920",
+      "speed": 4.359999999999999,
+      "camera": "Studio",
+      "yaw": 13,
+      "tilt": 57,
+      "zoom": 77.78,
+      "paper": true,
+      "size": 98,
+      "x": 50,
+      "y": 75,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [
+        {
+          "at": 0.95,
+          "camera": "Overhead",
+          "yaw": 0,
+          "tilt": 90,
+          "zoom": 83.33,
+          "ease": "smooth"
+        }
+      ],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "173€84→ı°“•⇪↗⦿◦£↑",
+      "tool": "Pencil",
+      "color": "#005fff",
+      "speed": 4.260000000000002,
+      "camera": "Overhead",
+      "yaw": 0,
+      "tilt": 90,
+      "zoom": 83.33,
+      "paper": true,
+      "size": 98,
+      "x": 50,
+      "y": 98,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "1",
+      "tool": "Fineliner",
+      "color": "#005fff",
+      "speed": 1.6399999999999992,
+      "camera": "Pen mount",
+      "yaw": -10,
+      "tilt": 22,
+      "zoom": 93,
+      "paper": true,
+      "size": 96,
+      "x": 4,
+      "y": 50,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [
+        {
+          "at": 0.95,
+          "camera": "Pen mount",
+          "yaw": 12,
+          "tilt": 28,
+          "zoom": 102,
+          "ease": "smooth"
+        }
+      ],
+      "changes": [],
+      "machine": "plotter"
+    },
+    {
+      "text": "a",
+      "tool": "Fineliner",
+      "color": "#005fff",
+      "speed": 1.6600000000000017,
+      "camera": "Follow pen",
+      "yaw": -9,
+      "tilt": 58,
+      "zoom": 181,
+      "paper": true,
+      "size": 96,
+      "x": 49,
+      "y": 50,
+      "delay": 0,
+      "hold": 0.04,
+      "alternate": "",
+      "park": false,
+      "fresh": false,
+      "keys": [
+        {
+          "at": 1,
+          "camera": "Follow pen",
+          "yaw": 6,
+          "tilt": 73,
+          "zoom": 145,
+          "ease": "smooth"
+        }
+      ],
+      "changes": [
+        {
+          "at": 0.64,
+          "tool": "Pencil",
+          "color": "#ff8000"
+        }
+      ],
+      "machine": "plotter"
+    },
+    {
+      "text": "6",
+      "tool": "Fineliner",
+      "color": "#f93732",
+      "speed": 1.6299999999999981,
+      "camera": "Overhead",
+      "yaw": 0,
+      "tilt": 90,
+      "zoom": 83.33,
+      "paper": true,
+      "size": 96,
+      "x": 97,
+      "y": 50,
+      "delay": 0,
+      "hold": 2.22,
+      "alternate": "",
+      "park": true,
+      "fresh": false,
+      "keys": [
+        {
+          "at": 0.36,
+          "camera": "Overhead",
+          "yaw": 0,
+          "tilt": 90,
+          "zoom": 83.33,
+          "ease": "smooth"
+        },
+        {
+          "at": 0.8,
+          "camera": "Overhead",
+          "yaw": 0,
+          "tilt": 90,
+          "zoom": 84.37,
+          "ease": "smooth"
+        }
+      ],
+      "changes": [
+        {
+          "at": 0.42,
+          "tool": "Pencil",
+          "color": "#ff8000"
+        }
+      ],
+      "machine": "plotter"
+    }
+  ],
+  "formatVersion": 4
+}

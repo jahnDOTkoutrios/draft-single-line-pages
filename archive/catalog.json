@@ -1,0 +1,173 @@
+{
+  "scenes": [
+    {
+      "name": "Pen Plotter",
+      "file": "01-Pen-Plotter.zip",
+      "bytes": 17764828,
+      "sha256": "8ab7ea6db335e8f530f1cdd76a561d1ab9ba9457fb1287f116a78e9d89166a78",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/01-Pen-Plotter.zip"
+    },
+    {
+      "name": "CNC Mill",
+      "file": "02-CNC-Mill.zip",
+      "bytes": 131651368,
+      "sha256": "7575483c141f924db1c86ffd01e2c84bb302daa5e34e9c0592d6600cfb74f35b",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/02-CNC-Mill.zip"
+    },
+    {
+      "name": "3D Printer",
+      "file": "03-3D-Printer.zip",
+      "bytes": 45846068,
+      "sha256": "226a4bf6f67c2a262fa7845017d60e0214946f5040c1e844cc88b3fff86dc334",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/03-3D-Printer.zip"
+    },
+    {
+      "name": "Embroidery",
+      "file": "04-Embroidery.zip",
+      "bytes": 23493887,
+      "sha256": "d1254dd30399733fd431e3043d7e3f66710741a858ef89b7934fb6e8b97e998c",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/04-Embroidery.zip"
+    },
+    {
+      "name": "Mirror Loom",
+      "file": "05-Mirror-Loom.zip",
+      "bytes": 227713970,
+      "sha256": "bdd6e9b274d084153f7633065eb02d2b98065cb9854bb19d31bdc804a2147282",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/05-Mirror-Loom.zip"
+    },
+    {
+      "name": "Gel Printer",
+      "file": "06-Gel-Printer.zip",
+      "bytes": 164790427,
+      "sha256": "71c914b36f6f72595b2b7100c10057f0fcf9529a10e5406e41dd9b3c26f3ebf2",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/06-Gel-Printer.zip"
+    }
+  ],
+  "films": [
+    {
+      "name": "Overprints · Landscape tracking",
+      "file": "Overprints-Landscape-tracking.mp4",
+      "bytes": 60857518,
+      "sha256": "3f82c639ef07abb3f67eb7cfda615425d1f5e5507be0b89252789e2f38e28194",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Overprints-Landscape-tracking.mp4",
+      "size": "1920 × 1080",
+      "seconds": "40.70"
+    },
+    {
+      "name": "Overprints · Reel",
+      "file": "Overprints-Reel.mp4",
+      "bytes": 44530275,
+      "sha256": "49c21ad2559c663a5a0b20dc554f3c58099f390c3e7035a63abf7b2441566c7d",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Overprints-Reel.mp4",
+      "size": "1080 × 1920",
+      "seconds": "28.83"
+    },
+    {
+      "name": "Overprints · Reel tracking",
+      "file": "Overprints-Reel-tracking.mp4",
+      "bytes": 44246787,
+      "sha256": "c993bd735ac19cf757740b205d6b99aa2a8e3297223fa1e68196458273787491",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Overprints-Reel-tracking.mp4",
+      "size": "1080 × 1920",
+      "seconds": "28.83"
+    },
+    {
+      "name": "Moving contact sheet",
+      "file": "Overprints-Contact-Sheet-4K.mp4",
+      "bytes": 110267596,
+      "sha256": "9735e7b5e7b4a077857854e44d46e13cdc148ad34eeafd9a38cfb659413e1cf4",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Overprints-Contact-Sheet-4K.mp4",
+      "size": "2160 × 3840",
+      "seconds": "28.83"
+    },
+    {
+      "name": "Blender import test",
+      "file": "Draft-Single-Line.mp4",
+      "bytes": 3941786,
+      "sha256": "d9f84fab7478670b48094bcf84650369d5abb714e5680777a8ff9d9557be99da",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Draft-Single-Line.mp4",
+      "size": "1920 × 1080",
+      "seconds": "4.00"
+    },
+    {
+      "name": "Gel · ABC",
+      "file": "ABC-print.mp4",
+      "bytes": 3603041,
+      "sha256": "634055cc1e98c58b52bdbefba55500191359b873af627c6cee59fb3d14e09b52",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/ABC-print.mp4",
+      "size": "1280 × 960",
+      "seconds": "10.60"
+    },
+    {
+      "name": "Gel · Flow",
+      "file": "Gel-flow.mp4",
+      "bytes": 3828081,
+      "sha256": "91de769d7b9dc8aa38e80b6f24dc46f87a7707e0ae60fb37eced832ad68c43e9",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Gel-flow.mp4",
+      "size": "1280 × 960",
+      "seconds": "10.20"
+    },
+    {
+      "name": "Embroidery · Shot 01 only",
+      "file": "Embroidery-Shot-01.mp4",
+      "bytes": 9682054,
+      "sha256": "70d45f3d94da8a6bf4dfb52fb4d15b37751fe9d70b7d1169beb3e0eb2d020f29",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Embroidery-Shot-01.mp4",
+      "size": "1920 × 1080",
+      "seconds": "5.04"
+    },
+    {
+      "name": "Mobile keyboard study",
+      "file": "Mobile-keyboard-preview.mp4",
+      "bytes": 367683,
+      "sha256": "efddc084fc3070d5c79771dabc7976739d4da085c7e15b33fd203f1a819a7f39",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Mobile-keyboard-preview.mp4",
+      "size": "390 × 844",
+      "seconds": "5.44"
+    }
+  ],
+  "studies": [
+    {
+      "name": "Three original Blender scenes",
+      "file": "Draft-Blender.zip",
+      "bytes": 18656828,
+      "sha256": "006dc791628e27f6c063bd34be1a9ab1a4eee928d9d0b38850d3a91bbcc39db8",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Draft-Blender.zip"
+    },
+    {
+      "name": "Six GLBs · First bake",
+      "file": "Cycles-First-Bake.zip",
+      "bytes": 7174627,
+      "sha256": "3f7353aedee47ac9150ba61b6fe47a2c01f42375ca949e0c5eaebc723c02ddaa",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Cycles-First-Bake.zip"
+    },
+    {
+      "name": "Six GLBs · Studio bake",
+      "file": "Cycles-Studio-Bake.zip",
+      "bytes": 6870327,
+      "sha256": "0bea22cb505cedf148c7cc251f8aec94babdf27388783ab82f6e9cb4af63247a",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Cycles-Studio-Bake.zip"
+    },
+    {
+      "name": "Contact sheet · 4K",
+      "file": "Overprints-Contact-Sheet-4K.png",
+      "bytes": 3397153,
+      "sha256": "6bff5a39e65134b65755129eb8fb21e3b315dda3406233dd17a406058e67cd4a",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Overprints-Contact-Sheet-4K.png"
+    },
+    {
+      "name": "Contact sheet · Master",
+      "file": "Overprints-Contact-Sheet-Master.png",
+      "bytes": 23154992,
+      "sha256": "78b32af52ddaa062b5bf4912026fd6b17602ac27b83667be253a161ae556c0ab",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Overprints-Contact-Sheet-Master.png"
+    },
+    {
+      "name": "Embroidery · Frames 122–129",
+      "file": "Embroidery-Frames-0122-0129.zip",
+      "bytes": 22094953,
+      "sha256": "fde489864e10d20722b7e607fc3eeecaf474c770cd72ea956bee2a9d78397999",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Embroidery-Frames-0122-0129.zip"
+    }
+  ]
+}
