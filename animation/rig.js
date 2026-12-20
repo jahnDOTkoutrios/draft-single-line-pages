@@ -1103,7 +1103,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     camera.updateProjectionMatrix()
   }
   async function beginTrace() {
-    const { traceSession } = await import('./pathtrace.js?v=11')
+    const { traceSession } = await import('./pathtrace.js?v=12')
     return traceSession()
   }
   function traceFrame(session, width, height, signal) {

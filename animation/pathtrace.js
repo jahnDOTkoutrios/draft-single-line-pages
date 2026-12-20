@@ -3,7 +3,7 @@
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
-import { balanceLights, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=3'
+import { balanceLights, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=4'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -171,10 +171,13 @@ export function traceSession() {
       scene.environmentIntensity = source.environmentIntensity
       for (const light of source.children) {
         if (!light.isDirectionalLight) continue
-        // A finite emitter gives suspended material a soft penumbra on the tray.
+        // Only the key casts a live shadow. Narrow that panel in the pen
+        // studio so the nib reads against the sheet. Keep the rim and fill
+        // broad for the rails and normalise power by the emitting area.
         const distance = light.position.distanceTo(light.target.position)
-        const width = distance * (bath ? 0.85 : 0.6),
-          height = distance * (bath ? 0.68 : 0.45)
+        const penKey = source.userData.machine === 'plotter' && light.castShadow
+        const width = distance * (bath ? 0.85 : penKey ? 0.18 : 0.6),
+          height = distance * (bath ? 0.68 : penKey ? 0.135 : 0.45)
         const copy = new RectAreaLight(
           light.color,
           (light.intensity * distance ** 2) / (width * height),
@@ -197,6 +200,7 @@ export function traceSession() {
         let copy = copies.get(part)
         if (!copy) {
           copy = new Mesh(part.geometry, part.material)
+          copy.name = part.name
           copy.matrixAutoUpdate = false
           copies.set(part, copy)
         }

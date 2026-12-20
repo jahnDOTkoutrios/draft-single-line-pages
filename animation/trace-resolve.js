@@ -89,7 +89,7 @@ export function exportGeometry(geometry) {
 
 // A screen-space guide identifies pigment boundaries and curved surfaces.
 // It is used for weights only. Even the darkest shadows still come from rays.
-function makeGuide(source, bath) {
+function makeGuide(source, bath, paper) {
   const guide = new MeshBasicMaterial({
     color: source.color, map: source.map, vertexColors: source.vertexColors,
     side: source.side, alphaTest: source.alphaTest,
@@ -98,12 +98,14 @@ function makeGuide(source, bath) {
   // with white silicone. A single grazing normal must not isolate a pixel.
   const silicone = bath && source.transmission > 0 && source.transmission < 1
   const normalWeight = silicone ? '.075' : '.15'
-  let alpha = '.5 + .5 * n.z'
-  if (bath) {
-    alpha = '.75 + .24 * n.z'
-    if (source.userData.shadowReceiver) alpha = '0.'
-    if (silicone) alpha = '.25 + .08 * n.z'
-  }
+  // Keep the receiver class separate from the pigment in RGB. Reserve
+  // the middle band for plain matte finishes or the bath's silicone.
+  const matte = !bath && source.roughness >= .4 && source.metalness < .3 &&
+    !source.map && !source.normalMap && !source.vertexColors
+  let alpha = '.75 + .24 * n.z'
+  if (matte) alpha = '.32 + .16 * n.z'
+  if (source.userData.shadowReceiver || paper) alpha = '0.'
+  if (silicone) alpha = '.25 + .08 * n.z'
   guide.customProgramCacheKey = () => alpha
   guide.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 guideNormal;\n' + shader.vertexShader.replace(
@@ -147,17 +149,26 @@ const fragment = `
   }
 
   vec3 denoise(ivec2 p, ivec2 limit, vec3 center, vec4 ref) {
-    bool floorPixel = bath && ref.a < .05;
+    bool floorPixel = ref.a < .05;
+    bool matte = !bath && ref.a >= .05 && ref.a < .5;
     bool silicone = isPrint(ref);
     if (stride == 0) return silhouette(p, limit, center, silicone);
-    if (stride == 8 && !floorPixel) return center;
+    if (stride == 8 && !floorPixel && !matte) return center;
 
     vec3 base = sqrt(max(center, vec3(0.)));
     vec4 sum = vec4(0.), nearby = vec4(0.);
     // Use a wider kernel on soft shadows. On the silicone, relax normal
     // rejection only for the first pass, before resolving fine highlights.
     float guideWeight = silicone ? (stride == 1 ? 8. : 260.) : 155.;
-    float sensitivity = floorPixel ? strength * .22 : strength;
+    float sensitivity = strength;
+    if (floorPixel) {
+      // Suppress noise on the sheet without averaging across ink edges.
+      sensitivity *= bath ? .22 : (stride < 4 ? .33 : .65);
+      if (!bath && stride >= 4) guideWeight = 600.;
+    } else if (matte) {
+      sensitivity *= .6;
+      guideWeight = 240.;
+    }
     for (int j = -2; j <= 2; j++) {
       for (int i = -2; i <= 2; i++) {
         ivec2 q = clamp(p + ivec2(i,j) * stride, ivec2(0), limit);
@@ -168,7 +179,7 @@ const fragment = `
         vec3 c = max(texelFetch(map, q, 0).rgb, vec3(0.));
         vec3 dc = sqrt(c) - base;
         float penalty = sensitivity * dot(dc,dc);
-        if (stride == 1) penalty = min(penalty, silicone ? .08 : 3.5);
+        if (stride == 1) penalty = min(penalty, silicone ? .08 : bath ? 3.5 : .8);
         if (silicone && stride == 2) penalty = min(penalty, 1.5);
         float radius2 = float(i*i + j*j);
         sum += vec4(c, 1.) * exp2(-.45 * radius2 - guideWeight * dot(dg,dg) - penalty);
@@ -201,10 +212,9 @@ const fragment = `
     }
   }`
 
-// Edge-aware à trous filter, in linear light. Its support is 2 * (1 + 2 + 4).
-// Gel adds a wider shadow pass and a one-pixel silhouette pass.
+// Each pass reaches two taps either side. The gel silhouette adds one pixel.
 export function tileWindow(x, y, w, h, width, height, bath = false) {
-  const border = bath ? 31 : 14
+  const border = 2 * (1 + 2 + 4 + 8) + (bath ? 1 : 0)
   const left = Math.min(x, border), top = Math.min(y, border)
   const right = Math.min(width - x - w, border), bottom = Math.min(height - y - h, border)
   return { left, top, bottom, tw: w + left + right, th: h + top + bottom }
@@ -213,7 +223,7 @@ export function tileWindow(x, y, w, h, width, height, bath = false) {
 export function createResolve() {
   let guide, scratch
   // The same ground can appear in both kinds of shot during a video.
-  const standardGuides = new Map(), gelGuides = new Map()
+  const standardGuides = new Map(), gelGuides = new Map(), paperGuides = new Map()
   function resolve(target, renderer, quad, scene, camera, samples, bath) {
     if (!guide) {
       guide = target.clone()
@@ -230,7 +240,6 @@ export function createResolve() {
     }
     for (const buffer of [guide, scratch]) buffer.setSize(target.width, target.height)
     const previous = renderer.getRenderTarget()
-    const materials = bath ? gelGuides : standardGuides
     const originals = []
     try {
       for (const mesh of scene.children) {
@@ -242,7 +251,9 @@ export function createResolve() {
           mesh.visible = false
           continue
         }
-        if (!materials.has(src)) materials.set(src, makeGuide(src, bath))
+        const paper = !bath && mesh.name === 'A4_2'
+        const materials = paper ? paperGuides : bath ? gelGuides : standardGuides
+        if (!materials.has(src)) materials.set(src, makeGuide(src, bath, paper))
         mesh.material = materials.get(src)
         mesh.material.color.copy(src.color)
         mesh.material.map = src.map
@@ -253,8 +264,9 @@ export function createResolve() {
       u.bath.value = bath
       // Reuse the accumulation buffer on alternating passes.
       for (const [step, input, output, k] of [
-        [1, target, scratch, .22], [2, scratch, target, 1.2], [4, target, bath ? scratch : null, 5],
-        ...(bath ? [[8, scratch, target, 2.2], [0, target, null, 0]] : []),
+        [1, target, scratch, .22], [2, scratch, target, 1.2], [4, target, scratch, 5],
+        [8, scratch, bath ? target : null, bath ? 2.2 : 1.8],
+        ...(bath ? [[0, target, null, 0]] : []),
       ]) {
         u.finalPass.value = !output
         u.stride.value = step
@@ -276,7 +288,7 @@ export function createResolve() {
     dispose() {
       guide?.dispose()
       scratch?.dispose()
-      for (const cache of [standardGuides, gelGuides])
+      for (const cache of [standardGuides, gelGuides, paperGuides])
         for (const material of cache.values()) material.dispose()
     },
   }

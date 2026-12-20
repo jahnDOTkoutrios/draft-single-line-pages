@@ -71,13 +71,13 @@ test('mid-buffer silicone and cut faces keep only their visible triangles', () =
 })
 
 test('the denoising margin spans all filter taps without extending past image edges', () => {
-  for (const [width, height] of [[4096, 2896], [2160, 3840], [1080, 720]]) {
+  for (const [width, height] of [[4096, 2922], [4096, 2896], [2160, 3840], [1080, 720]]) {
     const cols = Math.ceil(width / 1280), rows = Math.ceil(height / 1280)
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
       const x = Math.floor(width * i / cols), y = Math.floor(height * j / rows)
       const w = Math.floor(width * (i + 1) / cols) - x
       const h = Math.floor(height * (j + 1) / rows) - y
-      for (const [bath, margin] of [[false, 14], [true, 31]]) {
+      for (const [bath, margin] of [[false, 30], [true, 31]]) {
         const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height, bath)
         assert.equal(x - left, Math.max(0, x - margin))
         assert.equal(y - top, Math.max(0, y - margin))
@@ -94,9 +94,14 @@ test('switching gel and standard shots restores guides and outputs only the fina
   const target = { texture: {}, clone: () => ({ texture: {}, setSize() {}, dispose() {} }) }
   const ground = new MeshStandardMaterial()
   ground.userData.shadowReceiver = true
+  const finish = new MeshStandardMaterial({ roughness: .48 })
+  const rail = new MeshStandardMaterial({ metalness: .81 })
   const mesh = { isMesh: true, material: ground }
+  const sheet = { isMesh: true, name: 'A4_2', material: finish }
+  const housing = { isMesh: true, material: finish }
+  const metal = { isMesh: true, material: rail }
   const tank = { isMesh: true, visible: true, material: { transmission: 1 } }
-  const scene = { children: [mesh, tank] }
+  const scene = { children: [mesh, tank, housing, sheet, metal] }
   const uniforms = { map: {} }
   const passes = [], guides = []
   let current = target
@@ -104,7 +109,14 @@ test('switching gel and standard shots restores guides and outputs only the fina
     getRenderTarget: () => current,
     setRenderTarget: buffer => { current = buffer },
     render() {
-      guides.push(mesh.material)
+      guides.push(housing.material)
+      if (guides.length === 2) {
+        const key = part => part.material.customProgramCacheKey()
+        assert.equal(key(sheet), key(mesh))
+        assert.notEqual(key(sheet), key(housing))
+        assert.notEqual(key(metal), key(housing))
+        assert.notEqual(key(metal), key(mesh))
+      }
       assert.equal(tank.visible, false)
     },
   }
@@ -119,9 +131,12 @@ test('switching gel and standard shots restores guides and outputs only the fina
   try {
     for (const bath of [true, false, true]) {
       filter.resolve(target, renderer, quad, scene, {}, 8, bath)
-      assert.deepEqual(passes.splice(0), bath ? [1, 2, 4, 8, 0] : [1, 2, 4])
+      assert.deepEqual(passes.splice(0), bath ? [1, 2, 4, 8, 0] : [1, 2, 4, 8])
       assert.equal(current, target)
       assert.equal(mesh.material, ground)
+      assert.equal(sheet.material, finish)
+      assert.equal(housing.material, finish)
+      assert.equal(metal.material, rail)
       assert.equal(tank.visible, true)
     }
     assert.notEqual(guides[0].customProgramCacheKey(), guides[1].customProgramCacheKey())
@@ -129,6 +144,8 @@ test('switching gel and standard shots restores guides and outputs only the fina
   } finally {
     filter.dispose()
     ground.dispose()
+    finish.dispose()
+    rail.dispose()
   }
 })
 
