@@ -161,6 +161,9 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
     }
     choose(cameras?.mode)
     dialog.showModal()
+    // Safari blocks page-load autofocus in the homepage's embedded frame.
+    // Focus the header on the export shortcut, leaving every action neutral.
+    el('exportHeader').focus({ preventScroll: true })
     if (!frame.lit) rig.readyLighting().then(count => {
       if (count && !session.signal.aborted && dialog.open && !job && !url) showPreview()
     })

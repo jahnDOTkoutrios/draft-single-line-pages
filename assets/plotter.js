@@ -9,7 +9,7 @@ import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
 import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
 import { controls } from './view.js?v=16'
 import { mobileDock } from './dock.js?v=2'
-import { exportDrawing } from './still.js?v=3'
+import { exportDrawing } from './still.js?v=4'
 import { dial, notify } from './dials.js?v=2'
 
 const el = (id) => document.getElementById(id)
