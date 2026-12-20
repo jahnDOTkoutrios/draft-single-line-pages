@@ -11,9 +11,9 @@
     <title>Draft Single Line</title>
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
-    <script type="module" crossorigin src="./assets/plotter.js?v=50"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=51"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css?v=2">
-    <link rel="stylesheet" href="./assets/machines.css?v=28" />
+    <link rel="stylesheet" href="./assets/machines.css?v=29" />
     <link rel="stylesheet" href="./assets/focus.css?v=1" />
     <script type="module" src="./assets/focus.js?v=1"></script>
   </head>
@@ -123,7 +123,9 @@
           </button>
           <div id="pens" role="group" aria-label="Choose a pen" aria-hidden="true" inert></div>
         </div>
-        <button id="colourOpen" type="button" aria-controls="palette" aria-expanded="false" aria-label="Ink colour" hidden></button>
+        <button id="colourOpen" type="button" aria-controls="palette" aria-expanded="false" aria-label="Ink colour" hidden>
+          <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 10.5 5-5 5 5" /></svg>
+        </button>
         <div id="palette" class="unit" role="group" aria-label="Ink colour">
           <div id="pairInk" hidden><label>Left <input type="color" id="leftInk"></label><label>Right <input type="color" id="rightInk"></label></div>
         </div>

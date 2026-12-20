@@ -11,6 +11,12 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
     !document.querySelector('meta[name="plotter-viewport"]')
   main.classList.toggle('legacy-host', !!legacy)
   let compact, wide, frame, parentInset = 0, clippedTop = 0, focusHeight = 0
+  let opening, lastKeyboard = 0
+
+  function endOpening() {
+    clearTimeout(opening)
+    opening = null
+  }
 
   function align() {
     frame = null
@@ -29,11 +35,17 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
     // frames cannot feed their own offset back into the next calculation.
     let covered = embedded ? parentInset : Math.max(0, rect.bottom -
       ((viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight)))
-    if (legacy && touch.matches && active && !covered) {
-      // Older homepage embeds cannot report the keyboard bounds.
-      covered = Math.max(0, main.clientHeight * (wide ? .6 : .47) - clippedTop)
+    const resized = focusHeight - main.clientHeight > 80
+    if (active && (covered > 36 || resized)) {
+      endOpening()
+      if (!resized) lastKeyboard = covered
+    } else if (active && touch.matches && (opening || legacy)) {
+      // Safari may send the first viewport resize only once the keyboard
+      // has landed. Start moving on focus, then follow its measured edge.
+      const estimate = lastKeyboard || focusHeight * (wide ? .6 : legacy ? .47 : .39)
+      covered = Math.max(0, estimate - clippedTop)
     }
-    const keyboard = active && (covered > 36 || focusHeight - main.clientHeight > 80)
+    const keyboard = active && (covered > 36 || resized)
     const bottom = main.clientHeight - covered + main.scrollTop
     const shift = keyboard ? bottom - 10 - entry.offsetTop - entry.offsetHeight : 0
     main.classList.toggle('keyboard', keyboard)
@@ -54,6 +66,7 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
     const phone = w <= 760 || (w > h && h <= 520)
     const landscape = phone && w >= 560 && h <= 520 && w > h
     if (compact !== phone || wide !== landscape) {
+      lastKeyboard = 0
       compact = phone
       wide = landscape
       main.classList.toggle('compact', compact)
@@ -92,9 +105,20 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
   words.addEventListener('focus', () => {
     focusHeight = main.clientHeight
     if (compact) closeTypesetting()
+    if (compact && touch.matches && !legacy) {
+      // Restore the dock if a physical keyboard leaves the viewport intact.
+      endOpening()
+      opening = setTimeout(() => {
+        opening = null
+        schedule()
+      }, 550)
+    }
     schedule()
   })
-  words.addEventListener('blur', schedule)
+  words.addEventListener('blur', () => {
+    endOpening()
+    schedule()
+  })
   main.addEventListener('pointerdown', e => {
     if (e.target === main && compact) words.blur()
   })
