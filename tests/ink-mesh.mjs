@@ -132,3 +132,57 @@ test('ink crossing its own start sits above it with no coplanar caps', () => {
   }
   assert.ok(Math.max(...heights) - Math.min(...heights) > .00001)
 })
+
+test('Shot 13 keeps both sides of the nib through short bevels on 7, 4 and 1', () => {
+  // Actual sampled corners in multiples of the Jumbo radius. The ends
+  // are long straight legs. All intermediate steps are smaller than a nib.
+  const paths = [
+    [[0,0], [5.1,0], [5.09,.04], [1.34,7.89]],
+    [[0,0], [-4.27,4.71], [-4.3,4.76], [-4.3,5.07], [-4.26,5.09], [1.65,5.09]],
+    [[0,0], [2.03,-1.37], [2.09,-1.4], [2.4,-1.4], [2.42,-1.36], [2.42,6.49]],
+  ]
+  for (const tool of ['Jumbo', 'Marker', 'Fineliner']) {
+    const radius = pens[tool].width / 2
+    for (const coords of paths) for (const sign of [-1, 1]) {
+      const path = coords.map(([x,z]) => ({x: x * radius, z: sign * z * radius}))
+      const clip = pass(path, { tool })
+      const timeline = { clips: [clip] }
+      const [whole] = inkMeshes(timeline, 0, null, clip.finish)
+      const steps = clip.points.filter(p => p.ink)
+      let previous = null, sum = 0
+      for (const step of steps) {
+        const time = clip.write + step.time / clip.shot.speed
+        for (const mesh of inkMeshes(timeline, 0, previous, time)) sum += area(mesh)
+        previous = time
+      }
+      assert.ok(Math.abs(area(whole) - sum) < 1e-7)
+      for (const [i, fraction] of [[0, .92], [path.length - 2, .08]]) {
+        const a = path[i], b = path[i + 1]
+        const angle = Math.atan2(b.z - a.z, b.x - a.x)
+        const start = clip.points[clip.points.indexOf(steps[i]) - 1].time
+        const time = clip.write + (start + (steps[i].time - start) * fraction) / clip.shot.speed
+        const [{ positions: p }] = inkMeshes(timeline, 0, null, time)
+        // Project both edges at the moving cut onto the segment normal.
+        for (const side of [-1, 1]) {
+          const center = p.length - 9, edge = center + 6 * side
+          const reach = (p[edge+2] - p[center+2]) * Math.cos(angle) - (p[edge] - p[center]) * Math.sin(angle)
+          assert.ok(Math.abs(reach * side / radius - 1) < .003, tool + ' reach ' + reach / radius)
+        }
+      }
+    }
+  }
+})
+
+test('overlapping strokes retain separation even on a long line of unrelated glyphs', () => {
+  const shot = { color: '#171920', tool: 'Jumbo', speed: 1 }
+  const paths = [line, ...Array.from({ length: 60 }, (_, i) =>
+    line.map(p => ({x:p.x + 2 * (i + 1), z:0}))), line]
+  const travel = movement(shot, { ...line[0], h: .04 }, {}, false, { paths, missing: [], scale: .001 })
+  const clip = { ...travel, shot, write: 0, layerStart: 0, finish: travel.base }
+  const [{positions}] = inkMeshes({clips:[clip]}, 0, null, clip.finish)
+  const heights = new Set()
+  for (let i = 0; i < positions.length; i += 3)
+    if (positions[i] === 0 && positions[i+2] === 0) heights.add(positions[i+1])
+  assert.equal(heights.size, 2)
+  assert.ok(Math.min(...heights) + .00007 < Math.max(...heights))
+})

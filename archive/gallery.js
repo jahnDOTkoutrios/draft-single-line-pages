@@ -5,7 +5,7 @@ const slider = document.querySelector('#shot')
 const number = n => String(n).padStart(2, '0')
 const mb = bytes => Math.max(1, Math.round(bytes / 1e6))
 const downloads = new Map()
-const finished = new Set()
+const finished = new Map()
 
 function compare() {
   const shot = slider.valueAsNumber
@@ -18,7 +18,7 @@ function compare() {
     const file = `${name}-Shot-${number(shot)}.png`
     link.hidden = !finished.has(file)
     link.setAttribute('aria-label', `Download ${name.slice(3).replaceAll('-', ' ')} shot ${shot} in 4K`)
-    if (!link.hidden) link.href = `https://github.com/${repo}/releases/download/${renders}/${file}`
+    if (!link.hidden) link.href = finished.get(file)
   }
 }
 
@@ -34,11 +34,12 @@ function addRow(section, item, first = false) {
 }
 
 async function init() {
-  const catalog = await (await fetch('catalog.json')).json()
+  const catalog = await (await fetch('catalog.json?v=2')).json()
+  for (const still of catalog.stills ?? []) finished.set(still.file, still.url)
   for (const scene of catalog.scenes) {
     const base = scene.file.slice(0, -4)
     const card = document.createElement('article')
-    card.innerHTML = `<a class="frame" href="previews/${base}.jpg"><img src="previews/${base}.jpg" alt="${scene.name} · Open all 16 shots"></a>
+    card.innerHTML = `<a class="frame" href="previews/${base}.jpg?v=${scene.sha256.slice(0, 8)}"><img src="previews/${base}.jpg?v=${scene.sha256.slice(0, 8)}" alt="${scene.name} · Open all 16 shots"></a>
       <div class="meta">${scene.name}
         <div class="downloads"><a hidden>4K ↓</a><a aria-label="Download ${scene.name} scene package" href="${scene.url}">ZIP ${mb(scene.bytes)} MB ↓</a></div>
       </div>`
@@ -64,7 +65,7 @@ async function init() {
     const release = await res.json()
     for (const asset of release.assets) {
       if (asset.state !== 'uploaded') continue
-      finished.add(asset.name)
+      if (!finished.has(asset.name)) finished.set(asset.name, asset.browser_download_url)
       if (asset.name === '01-Pen-Plotter.mp4') {
         addRow('films', {name:'Pen Plotter · Full Cycles film', file:asset.name,
           size:'1920 × 1080', seconds:'40.71', bytes:asset.size,

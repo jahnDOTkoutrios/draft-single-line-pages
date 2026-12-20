@@ -2,7 +2,7 @@
 
 [Compare the shots](https://jahndotkoutrios.github.io/draft-single-line-pages/archive/) · [All releases](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases)
 
-Git stores the gallery, sequences, previews and catalog. GitHub Releases stores the original media and scene packages, so cloning the site stays lightweight. The catalog records the fixed Edition 01 downloads. The gallery also reads the current render release on load. If GitHub limits public requests, use the direct release link.
+Git stores the gallery, sequences, previews and catalog. GitHub Releases stores the original media and scene packages, so cloning the site stays lightweight. The catalog lists current scene packages, earlier versions under studies and revised 4K stills. Revised stills take precedence over the original render queue. The gallery also reads the current render release on load. If GitHub limits public requests, use the direct release link.
 
 ## Publish another edition
 

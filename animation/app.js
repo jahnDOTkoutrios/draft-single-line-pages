@@ -2605,7 +2605,7 @@ function exportsUI() {
       if (blender) {
         message.textContent = 'Preparing scene…'
         info.textContent = ''
-        const { renderGLB } = await import('./blender.js?v=3')
+        const { renderGLB } = await import('./blender.js?v=4')
         running.signal.throwIfAborted()
         const capture = rig.captureFrames()
         const blob = await renderGLB({

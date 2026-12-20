@@ -36,10 +36,54 @@ function simplify(points, tolerance) {
   return out
 }
 
+// A sampled bevel can be shorter than the two inside mitres combined.
+// Drop the reversed edge from the inset, intersect the next pair of offset
+// lines and fan the original centre samples and outside arcs around that
+// corner. This keeps both straight runs at full width up to their meeting.
+function insideCorners(line, edges) {
+  const stack = [], corners = []
+  function intersection(before, after) {
+    const a = edges[before], b = edges[after]
+    const cross = a.x * b.z - a.z * b.x
+    const sign = Math.sign(cross)
+    if (Math.abs(cross) < 1e-6 || a.x * b.x + a.z * b.z < -0.92) return null
+    const p = line[before + 1], q = line[after]
+    const x = p.x + sign * a.x * a.r, z = p.z + sign * a.z * a.r
+    const t = ((q.x - x) * b.x + (q.z - z) * b.z + sign * b.r) / cross
+    // Reject distant mitres at hairpins. Use the bounded join below.
+    if (Math.abs(t) > 3 * Math.max(a.r, b.r)) return null
+    return { before, after, sign, x: x - t * a.z, z: z + t * a.x }
+  }
+  for (let i = 1; i < edges.length; i++) {
+    let next = intersection(i - 1, i)
+    while (next && stack.length) {
+      const prev = stack.at(-1)
+      if (!prev || prev.sign !== next.sign) break
+      const edge = edges[next.before]
+      if ((next.x - prev.x) * edge.z >= (next.z - prev.z) * edge.x) break
+      const merged = intersection(prev.before, i)
+      if (!merged || merged.sign !== next.sign) break
+      stack.pop()
+      next = merged
+    }
+    stack.push(next)
+  }
+  for (const join of stack) {
+    if (!join || join.after === join.before + 1) continue
+    for (let i = join.before + 1; i <= join.after; i++) {
+      // Keep a sliver of travel so the shared edge has nonzero area.
+      const k = 0.999 * join.sign
+      corners[i] = { x: k * (join.x - line[i].x), z: k * (join.z - line[i].z), join }
+    }
+  }
+  return corners
+}
+
 // On the inside of a tight bend the two edge rays may intersect before
 // reaching the nominal nib width. Shorten both rays just shy of the crossing
 // to keep the ribbon from doubling back and inking a triangle twice.
 function trimJoin(a, b, dx, dz, sign) {
+  if (a.join && a.join === b.join) return
   const cross = sign * (a.x * b.z - a.z * b.x)
   if (cross <= 0) return
   const u = Math.max(0, Math.min(1, 0.96 * (b.z * dx - b.x * dz) / cross))
@@ -65,22 +109,28 @@ function stroke(clip, points, pen) {
     }
     sections.push({ x: p.x, z: p.z, time: p.time, left, right })
   }
-  let prev
+  const edges = []
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1], b = line[i]
     const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz)
-    if (!len) continue
-    const x = -dz / len, z = dx / len
+    const x = len ? -dz / len : 0, z = len ? dx / len : 0
     const r = tool === 'Broad nib' ? radius * (0.27 + 0.73 * Math.abs(z - x) * Math.SQRT1_2)
       : tool === 'Pencil' ? radius * 0.9 : radius
+    edges.push({ x, z, r, len })
+  }
+  const corners = insideCorners(line, edges)
+  let prev
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i], { x, z, r, len } = edges[i - 1]
+    if (!len) continue
     if (!prev) add(a, { x: x * r, z: z * r })
     else {
       // Bisect the corner. Limit the inner join on very short segments
       // and use a circular fan on the outside of a sharp turn.
       const cross = prev.x * z - prev.z * x, dot = prev.x * x + prev.z * z
       const k = (prev.r + r) / (2 * Math.max(0.25, 1 + dot))
-      const inner = { x: (prev.x + x) * k, z: (prev.z + z) * k }
-      if (dot > 0.94) add(a, inner)
+      const inner = corners[i - 1] ?? { x: (prev.x + x) * k, z: (prev.z + z) * k }
+      if (dot > 0.94 && !corners[i - 1]) add(a, inner)
       else {
         const angle = Math.atan2(cross, dot), count = Math.ceil(Math.abs(angle) / 0.3)
         const start = Math.atan2(prev.z, prev.x)
@@ -97,27 +147,47 @@ function stroke(clip, points, pen) {
     if (len > 6 * radius) {
       const margin = 3 * radius / len
       const fullWidth = t => {
-        add({ x: a.x + dx * t, z: a.z + dz * t, time: mix(a.time, b.time, t) }, { x: x * r, z: z * r })
+        add({ x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), time: mix(a.time, b.time, t) }, { x: x * r, z: z * r })
       }
       if (prev) fullWidth(margin)
       if (i < line.length - 1) fullWidth(1 - margin)
     }
-    prev = { x, z, r }
+    prev = edges[i - 1]
   }
   if (!prev) return null
   add(line.at(-1), { x: prev.x * prev.r, z: prev.z * prev.r })
-  return { sections, pen, start: sections[0].time, time: sections.at(-1).time }
+  const padding = radius + (tool === doublePen ? Math.hypot(nibOffset.x, nibOffset.z) : 0)
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
+  for (const p of line) {
+    x0 = Math.min(x0, p.x - padding)
+    x1 = Math.max(x1, p.x + padding)
+    z0 = Math.min(z0, p.z - padding)
+    z1 = Math.max(z1, p.z + padding)
+  }
+  return { sections, pen, start: sections[0].time, time: sections.at(-1).time, x0, x1, z0, z1 }
 }
 
 function strokes(clip) {
   const out = []
+  let levels = 1
   for (let i = 1; i < clip.points.length; i++) {
     if (!clip.points[i].ink) continue
     const start = i - 1, pen = penAt(clip, clip.points[start].time)
     while (clip.points[i + 1]?.ink && penAt(clip, clip.points[i].time) === pen) i++
     const run = stroke(clip, clip.points.slice(start, i + 1), pen)
-    if (run) out.push(run)
+    if (!run) continue
+    // Nearby transparent strokes need enough separation for Cycles to
+    // resolve both hits. Distant glyphs can reuse the same height.
+    run.level = 0
+    for (const prev of out) {
+      if (run.x0 > prev.x1 || prev.x0 > run.x1 || run.z0 > prev.z1 || prev.z0 > run.z1) continue
+      run.level = Math.max(run.level, prev.level + 1)
+    }
+    levels = Math.max(levels, run.level + 1)
+    out.push(run)
   }
+  // Limit the relief of an entire pass to 32 microns, even on dense lines.
+  for (const run of out) run.spacing = Math.min(0.00008, 0.00032 / levels)
   return out
 }
 
@@ -131,6 +201,13 @@ function after(entries, time) {
   return lo
 }
 
+// Converting a frame to local pen time can put it a few ulps past a
+// corner. Both adjacent frames must use the exact same side of its fan.
+function snap(sections, time) {
+  const i = after(sections, time + 1e-9)
+  return i && Math.abs(sections[i - 1].time - time) <= 1e-9 ? sections[i - 1].time : time
+}
+
 function cut(a, b, time) {
   const t = (time - a.time) / (b.time - a.time)
   const lerp = (u, v) => ({ x: mix(u.x, v.x, t), z: mix(u.z, v.z, t) })
@@ -139,13 +216,16 @@ function cut(a, b, time) {
 
 function ribbon(mesh, run, from, to, side) {
   const { sections, pen } = run
+  from = snap(sections, from)
+  to = snap(sections, to)
+  if (from >= run.time || to <= run.start || to <= from) return
   const x = side * nibOffset.x, z = side * nibOffset.z
   const color = rgb(side === 1 ? pen.color2 ?? secondInk : pen.color)
   // Approximate the profile of the overlapping transparent dabs in sequence.js.
   const [centre, mid, edge] = [1, 0.7, 0.18].map(coverage =>
     color.map(c => linear((0.08 + 0.84 * c) ** (pens[pen.tool].flow * coverage))))
   function cap(p, sign) {
-    const cx = p.x + x, cz = p.z + z, y = mesh.y + p.time * mesh.rise
+    const cx = p.x + x, cz = p.z + z, y = mesh.y + (p.time - run.start) * mesh.rise
     const center = mesh.vertex(cx, y, cz, centre)
     for (let j = 0; j <= 10; j++) {
       const angle = Math.PI * j / 10, c = Math.cos(angle) * sign, s = Math.sin(angle) * sign
@@ -157,7 +237,7 @@ function ribbon(mesh, run, from, to, side) {
   }
   let last
   function section(p) {
-    const cx = p.x + x, cz = p.z + z, y = mesh.y + p.time * mesh.rise
+    const cx = p.x + x, cz = p.z + z, y = mesh.y + (p.time - run.start) * mesh.rise
     const i = mesh.vertex(cx - p.right.x, y, cz - p.right.z, edge)
     mesh.vertex(cx - 0.75 * p.right.x, y, cz - 0.75 * p.right.z, mid)
     mesh.vertex(cx, y, cz, centre)
@@ -251,11 +331,11 @@ export function inkMeshes(timeline, clipIndex, previousTime, currentTime) {
       }
       // Separate successive end caps even when a tool changes at the
       // very same sample, and give the second tip its own surface.
-      mesh.y = up + (i - first) * 0.00008 + j / marks.length * 0.00003
-      mesh.rise = 0.00004 / clip.base
+      mesh.y = up + (i - first) * 0.00032 + mark.level * mark.spacing
+      mesh.rise = mark.spacing * 0.5 / (mark.time - mark.start)
       if (mark.pen.tool === doublePen) {
         ribbon(mesh, mark, from, to, -1)
-        mesh.y += 0.000005
+        mesh.y += mark.spacing * 0.25
         ribbon(mesh, mark, from, to, 1)
       } else ribbon(mesh, mark, from, to, 0)
     }

@@ -1,5 +1,5 @@
 import { glbFile } from './glb.js?v=3'
-import { inkMeshes, inkSheet } from './ink-mesh.js?v=2'
+import { inkMeshes, inkSheet } from './ink-mesh.js?v=3'
 import { paperRenderer } from './sequence.js?v=19'
 import { machines } from './machines.js?v=35'
 

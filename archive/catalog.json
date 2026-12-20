@@ -3,9 +3,9 @@
     {
       "name": "Pen Plotter",
       "file": "01-Pen-Plotter.zip",
-      "bytes": 17764828,
-      "sha256": "8ab7ea6db335e8f530f1cdd76a561d1ab9ba9457fb1287f116a78e9d89166a78",
-      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/01-Pen-Plotter.zip"
+      "bytes": 17807632,
+      "sha256": "6d58ebe54cb73fd26313628a75bb2ca4f42a8738b74fea2f2dbca114b0355c27",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-pen-strokes-v2/01-Pen-Plotter.zip"
     },
     {
       "name": "CNC Mill",
@@ -168,6 +168,22 @@
       "bytes": 22094953,
       "sha256": "fde489864e10d20722b7e607fc3eeecaf474c770cd72ea956bee2a9d78397999",
       "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/studio-studies-v1/Embroidery-Frames-0122-0129.zip"
+    },
+    {
+      "name": "Pen Plotter · Original scene",
+      "file": "01-Pen-Plotter.zip",
+      "bytes": 17764828,
+      "sha256": "8ab7ea6db335e8f530f1cdd76a561d1ab9ba9457fb1287f116a78e9d89166a78",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/01-Pen-Plotter.zip"
+    }
+  ],
+  "stills": [
+    {
+      "name": "Pen Plotter · Shot 13",
+      "file": "01-Pen-Plotter-Shot-13.png",
+      "bytes": 7425643,
+      "sha256": "89d3e4a07e20a7b2376de67204e6c2c1d53bcfd991264ac9ceb947ae6a1fcf07",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-pen-strokes-v2/01-Pen-Plotter-Shot-13.png"
     }
   ]
 }

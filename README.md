@@ -12,7 +12,7 @@ Each ZIP includes the editable Blender 5 scene, animated GLB, importer, Studio s
 
 | Machine | Preview | Blender & sources |
 | --- | --- | ---: |
-| Pen Plotter | [16 shots](archive/previews/01-Pen-Plotter.jpg) | [ZIP · 18 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/01-Pen-Plotter.zip) |
+| Pen Plotter | [16 shots](archive/previews/01-Pen-Plotter.jpg) | [ZIP · 18 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-pen-strokes-v2/01-Pen-Plotter.zip) |
 | CNC Mill | [16 shots](archive/previews/02-CNC-Mill.jpg) | [ZIP · 132 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/02-CNC-Mill.zip) |
 | 3D Printer | [16 shots](archive/previews/03-3D-Printer.jpg) | [ZIP · 46 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/03-3D-Printer.zip) |
 | Embroidery | [16 shots](archive/previews/04-Embroidery.jpg) | [ZIP · 23 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/04-Embroidery.zip) |
@@ -20,6 +20,10 @@ Each ZIP includes the editable Blender 5 scene, animated GLB, importer, Studio s
 | Gel Printer | [16 shots](archive/previews/06-Gel-Printer.jpg) | [ZIP · 165 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/06-Gel-Printer.zip) |
 
 [**4K stills and Pen Plotter film**](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-renders-v1) · Finished frames appear by machine and shot number. The gallery links each available 3840 × 2160 PNG. The full Pen Plotter MP4 appears after the final 977-frame check.
+
+### Pen Plotter · revised strokes
+
+The Pen Plotter ZIP above includes the corrected Blender scene and all 16 updated previews. [Compare the corners](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-pen-strokes-v2/Comparison.png) or [download the revised Shot 13 in 4K](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-pen-strokes-v2/01-Pen-Plotter-Shot-13.png). The [original ZIP](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/01-Pen-Plotter.zip) and original stills remain available.
 
 ### Gel Printer · colour blend
 
