@@ -1,0 +1,106 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderGLB } from '../animation/blender.js'
+import { Group, Mesh, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute,
+  OrthographicCamera, PerspectiveCamera } from '../animation/vendor.js'
+
+async function inspect(blob) {
+  assert.equal(blob.type, 'model/gltf-binary')
+  const buffer = await blob.arrayBuffer()
+  const [magic, version, length, size, kind] = new Uint32Array(buffer, 0, 5)
+  assert.deepEqual([magic, version, length, kind], [0x46546c67, 2, buffer.byteLength, 0x4e4f534a])
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, size)))
+  assert.deepEqual([...new Uint32Array(buffer, 20 + size, 2)], [length - size - 28, 0x004e4942])
+  const start = 28 + size
+  const get = i => {
+    const {bufferView, componentType} = doc.accessors[i]
+    const {byteOffset, byteLength} = doc.bufferViews[bufferView]
+    const Type = {5126: Float32Array, 5123: Uint16Array, 5125: Uint32Array}[componentType]
+    assert.equal(byteOffset % 4, 0)
+    return [...new Type(buffer, start + byteOffset, byteLength / Type.BYTES_PER_ELEMENT)]
+  }
+  return { doc, get }
+}
+
+function scene() {
+  const model = new Group()
+  const g = new BufferGeometry()
+  g.setAttribute('position', new Float32BufferAttribute([0,0,0, 10,0,0, 0,10,0, 10,10,0], 3))
+  g.setIndex([0,1,2, 1,3,2, 100,101,102]) // unused stock outside the draw range
+  g.setDrawRange(0, 3)
+  const part = new Mesh(g, new MeshStandardMaterial())
+  model.add(part)
+  const camera = new OrthographicCamera(-1, 1, 2, -2, 0.01, 30)
+  const settings = {
+    width: 540, height: 960, fps: 24, duration: 0.16, offset: 2, upper: 2.159999,
+    timeline: { clips: [{ machine: 'gel', layerStart: 0 }] },
+    signal: new AbortController().signal, progress() {},
+  }
+  return {model, part, camera, settings}
+}
+
+test('GLB follows video timestamps, shot end, projection changes and camera moves in metres', async () => {
+  const {model, camera, settings} = scene()
+  const attached = new PerspectiveCamera(60, 9/16, 0.005, 60)
+  const times = []
+  const {doc, get} = await inspect(await renderGLB({ ...settings, sample(seconds, aspect) {
+    assert.equal(aspect, 9/16)
+    const frame = times.push(seconds) - 1
+    camera.top = 2 + frame
+    camera.position.x = frame * 10
+    return {model, camera: frame < 2 ? camera : attached, index: 0, scene: frame < 2 ? 0 : 1}
+  }}))
+  assert.deepEqual(times, [2, 2 + 1/24, 2 + 2/24, settings.upper])
+  const animation = doc.animations[0], cuts = doc.asset.extras.draft.cameras
+  assert.deepEqual(cuts.map(c => [c.first,c.projection]), [[0,'orthographic'],[2,'perspective']])
+  assert.deepEqual(cuts[0].values, [.4,.1*6])
+  assert.ok(Math.abs(cuts[1].values[1] - Math.PI/3) < 1e-8)
+  const move = animation.channels.find(c => c.target.path === 'translation')
+  assert.deepEqual(get(animation.samplers[move.sampler].output), [0,0,0, 1,0,0])
+})
+
+test('growing prints export just new triangles and hide each block after a material or tool change', async () => {
+  const {model, part, camera, settings} = scene()
+  let frame = 0
+  const {doc, get} = await inspect(await renderGLB({ ...settings, sample() {
+    if (frame === 1) part.geometry.setDrawRange(0, 6)
+    if (frame === 2) part.material.color.setHex(0xff0000)
+    if (frame === 3) part.visible = false
+    frame++
+    return {model, camera, index: 0, scene: 0}
+  }}))
+  const nodes = doc.nodes.filter(n => n.mesh !== undefined)
+  assert.deepEqual(nodes.map(n => n.extras.draftVisible), [[0,1],[1,1],[2,2]])
+  const primitives = doc.meshes.map(m => m.primitives[0])
+  assert.deepEqual(primitives.map(p => get(p.indices).length), [3,3,6])
+  assert.deepEqual(get(primitives[0].attributes.POSITION), [0,0,0,1,0,0,0,1,0])
+  assert.equal(doc.materials.length, 2)
+  const {channels,samplers} = doc.animations[0]
+  for (const {target, sampler} of channels) {
+    if (target.path === 'scale') assert.equal(samplers[sampler].interpolation, 'STEP')
+  }
+  const hold = channels.find(c => c.target.path === 'translation')
+  assert.deepEqual(get(samplers[hold.sampler].input), [0, 3/24])
+})
+
+test('deforming parts are captured at each change, shared parts reuse the mesh', async () => {
+  const {model, part, camera, settings} = scene()
+  model.add(part.clone())
+  let frame = 0
+  const {doc, get} = await inspect(await renderGLB({ ...settings, sample() {
+    part.geometry.setDrawRange(0, 9)
+    part.geometry.setIndex([0,1,2, 1,3,2])
+    if (frame++ === 2) {
+      part.geometry.attributes.position.setX(0, 10)
+      part.geometry.attributes.position.needsUpdate = true
+    }
+    return {model, camera, index: 0, scene: 0}
+  }}))
+  assert.equal(doc.meshes.length, 2)
+  assert.deepEqual(doc.meshes.map(m => get(m.primitives[0].attributes.POSITION)[0]), [0,1])
+})
+
+test('cancelled scene export stops before sampling the timeline', async () => {
+  const {settings} = scene()
+  await assert.rejects(renderGLB({ ...settings, signal: AbortSignal.abort(), sample: assert.fail }), {name:'AbortError'})
+})

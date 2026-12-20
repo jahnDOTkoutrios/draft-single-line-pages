@@ -992,18 +992,37 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     if (machine) useMachine(machine)
     return baked?.ready() ?? Promise.resolve(0)
   }
+  function poseFrame(parts, shot, point, focus, lens, ratio, quick) {
+    if (parts.extrude) point = { ...point, h: point.h + parts.extrude(shot, point) }
+    const moved = parts.pose(shot, point)
+    parts.update?.(shot, point, quick)
+    positionCamera(lens, shot, point, focus, ratio)
+    return { point, moved }
+  }
+  // Keep the export off the live canvas. Using a separate assembly avoids
+  // swapping geometry mid-export when the preview's baked lighting loads.
+  // No meshes are uploaded to the GPU, and Blender lights them from scratch.
+  function captureFrames() {
+    let assembly, machine
+    const fixed = ortho.clone(), attached = mount.clone()
+    return (shot, point, focus, ratio) => {
+      if (!assembly || machine !== shot.machine) {
+        machine = shot.machine
+        assembly = buildBed(bed, 'ultra', machine)
+      }
+      const lens = shot.camera === 'Pen mount' ? attached : fixed
+      poseFrame(assembly.rig, shot, point, focus, lens, ratio, false)
+      return { model: assembly.model, camera: lens }
+    }
+  }
   function render(shot, point, focus, paint = true, detail = null) {
-    const machine = shot.machine || 'plotter'
-    useMachine(machine)
-    if (rig.extrude) point = { ...point, h: point.h + rig.extrude(shot, point) }
-    baked?.position.set(point.x, point.h, point.z)
-    const moved = rig.pose(shot, point)
-    rig.update?.(shot, point, preview)
-    if (context && moved) renderer.shadowMap.needsUpdate = true
-    rig.ink(point, detail, preview, paint)
-    renderedPoint = point
+    useMachine(shot.machine || 'plotter')
     camera = shot.camera === 'Pen mount' ? mount : ortho
-    positionCamera(camera, shot, point, focus, aspect)
+    const pose = poseFrame(rig, shot, point, focus, camera, aspect, preview)
+    renderedPoint = pose.point
+    baked?.position.set(renderedPoint.x, renderedPoint.h, renderedPoint.z)
+    if (context && pose.moved) renderer.shadowMap.needsUpdate = true
+    rig.ink(renderedPoint, detail, preview, paint)
     if (studio) studio.render(model, camera)
     else if (context) renderer.render(scene, camera)
     else renderer.render(scene, camera, detail)
@@ -1186,7 +1205,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     }
   }
   return {
-    resize, setBed, prepareGel, render, beginTrace, traceFrame, stillFrame, renderStill, hardware: !!context,
+    resize, setBed, prepareGel, render, captureFrames, beginTrace, traceFrame, stillFrame, renderStill, hardware: !!context,
     supportsStudio, beginStudio, endStudio, readyLighting, enableLighting: baked && (value => baked.enable(value)),
   }
 }
