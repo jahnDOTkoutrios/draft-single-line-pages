@@ -106,11 +106,6 @@ export function traceSession() {
       model.updateWorldMatrix(true, true)
       scene.clear()
       const bath = source.userData.machine === 'gel'
-      scene.background.setHex(bath ? 0xffffff : 0xe9e9e9)
-      // The white sweep is backlit, so it stays neutral beneath the blue rim.
-      ground.material.color.setHex(bath ? 0xb9bdbf : 0xcacac7)
-      ground.material.emissive.setHex(bath ? 0xeeeeee : 0x000000)
-      ground.material.emissiveIntensity = bath ? 1.5 : 1
       if (!surfaceOnly) scene.add(ground)
       scene.environment = source.environment
       scene.environmentIntensity = source.environmentIntensity

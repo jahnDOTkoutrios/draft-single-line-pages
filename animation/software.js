@@ -411,9 +411,9 @@ export function softwareRenderer(canvas, paper) {
     'Ball nose': 0.025,
     'V-bit': 0.02,
   }
-  let backgroundLuma = 233
+  const backgroundPixel = 0xffe9e9e9
+  const backgroundLuma = backgroundPixel & 255
   function render(scene, camera, detail = paper.detail, surfaceOnly = false) {
-    backgroundLuma = scene.userData.machine === 'gel' ? 255 : 233
     if (
       fast &&
       scene.userData.machine === 'plotter' &&
@@ -439,7 +439,7 @@ export function softwareRenderer(canvas, paper) {
     const lift = Math.max(0, nib.y - 0.326)
     const radius = (nibRadius[tool] || 0.018) + 0.55 * lift
     const detailLayer = detail?.canvas && detail.size > 0 ? detail : null
-    bytes.fill(layer ? 0 : scene.userData.machine === 'gel' ? 0xffffffff : 0xffe9e9e9)
+    bytes.fill(layer ? 0 : backgroundPixel)
     depth.fill(Infinity)
     view.set(0, 0, 1).transformDirection(camera.matrixWorld)
     right.set(1, 0, 0).transformDirection(camera.matrixWorld)

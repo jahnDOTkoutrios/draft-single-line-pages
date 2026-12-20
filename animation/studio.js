@@ -181,8 +181,6 @@ export function studioSession(scene, renderer) {
   const shadowType = renderer.shadowMap.type
   const oldError = renderer.debug.onShaderError
   const oldClear = renderer.getClearColor(new Color())
-  // Match the white browser canvas after the studio's HDR output pass.
-  const whiteSweep = new Color().setRGB(3, 3, 3)
   const output = new OutputPass()
   output.renderToScreen = true
   const frustum = { value: [1, 1] }
@@ -206,7 +204,6 @@ export function studioSession(scene, renderer) {
   return {
     render(model, camera) {
       const icy = scene.userData.machine === 'gel'
-      renderer.setClearColor(icy ? whiteSweep : 0xeeeeec)
       // setBed restores the selected machine's lights, including on cuts
       // between the cool bath and the regular studio.
       if (!icy) {

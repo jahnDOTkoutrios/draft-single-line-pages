@@ -725,7 +725,7 @@ export async function makeRig(canvas, paper) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
   const renderer = context
     ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
-    : (await import('./software.js?v=13')).softwareRenderer(canvas, paper)
+    : (await import('./software.js?v=14')).softwareRenderer(canvas, paper)
   if (context) renderer.setClearColor(0xe9e9e9, 1)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
@@ -758,7 +758,7 @@ export async function makeRig(canvas, paper) {
   const supportsStudio = !!context && renderer.extensions.has('EXT_color_buffer_float')
   async function beginStudio() {
     if (!supportsStudio) throw new Error('Studio needs WebGL 2 with floating-point colour buffers.')
-    const { studioSession } = await import('./studio.js?v=3')
+    const { studioSession } = await import('./studio.js?v=4')
     studio = studioSession(scene, renderer)
   }
   function endStudio() {
@@ -769,7 +769,6 @@ export async function makeRig(canvas, paper) {
   let preview = false
   function setBed(next, quality = 'high', machine = 'plotter') {
     scene.userData.machine = machine
-    if (context) renderer.setClearColor(machine === 'gel' ? 0xffffff : 0xe9e9e9, 1)
     if (model) {
       scene.remove(model)
       model.traverse((part) => {
@@ -921,7 +920,7 @@ export async function makeRig(canvas, paper) {
     return camera
   }
   async function beginTrace() {
-    const { traceSession } = await import('./pathtrace.js?v=5')
+    const { traceSession } = await import('./pathtrace.js?v=6')
     return traceSession()
   }
   function traceFrame(session, width, height, signal) {

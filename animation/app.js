@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=20'
+import { makeRig, cameras } from './rig.js?v=21'
 import {
   detailRenderer,
   penAt,
