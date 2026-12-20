@@ -783,7 +783,7 @@ main.compact.keyboard #dock {
 @media (prefers-reduced-motion: no-preference) {
   main.compact { --slide: .36s cubic-bezier(.22,.7,.25,1); }
   main.compact #entry { transition: transform var(--slide); }
-  main.compact.wide #entry { transition: transform var(--slide), width var(--slide); }
+  main.compact.wide #entry { transition: transform var(--slide), width var(--slide), left var(--slide); }
   main.compact #stage { transition: opacity .48s var(--wake), translate var(--slide), scale var(--slide); }
   main.compact #dock { transition: opacity .16s, translate .2s, visibility 0s; }
   main.compact.keyboard #dock { transition-delay: 0s, 0s, .16s; }
@@ -804,7 +804,11 @@ main.compact.wide #entry {
   bottom: var(--bottom);
   transform: translateY(var(--lift, 0px));
 }
-main.compact.wide.keyboard #entry { width: var(--row); }
+/* The lifted field can share a line with Studio and Terminal in landscape. */
+main.compact.wide.keyboard #entry {
+  --row: min(780px, 100% - 2 * (var(--side) + var(--control) + var(--space)));
+  width: var(--row);
+}
 main.compact.wide.keyboard #stage {
   scale: var(--fit, 1);
   translate: 0 calc((var(--lift) - var(--bottom) - var(--control)) / 2);

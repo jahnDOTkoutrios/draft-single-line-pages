@@ -8,7 +8,7 @@ import { bed, work } from './work.js?v=13'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=17'
-import { mobileDock } from './dock.js?v=3'
+import { mobileDock } from './dock.js?v=4'
 import { exportDrawing } from './still.js?v=5'
 import { dial, notify } from './dials.js?v=3'
 

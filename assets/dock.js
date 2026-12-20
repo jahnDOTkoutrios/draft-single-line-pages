@@ -1,3 +1,13 @@
+export function editorLift(entry, bottom, top, iphone, installed) {
+  // iOS can draw its input toolbar and Safari's compact address pill
+  // inside the reported visual viewport. Keep a gap above both, bounded
+  // by the visible top when the phone is sideways or the page has panned.
+  const toolbar = iphone ? 58 : 0
+  const address = iphone && !installed ? 40 : 0
+  const target = bottom - toolbar - address - 10 - entry.offsetHeight
+  return Math.max(top, target) - entry.offsetTop
+}
+
 // The homepage extends its iframe under Safari's bars. Measure the main
 // panel, which always occupies the visible area inside the safe insets.
 export function mobileDock(resizeView, colours, closeTypesetting) {
@@ -6,6 +16,9 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
   const words = get('words'), entry = get('entry'), draw = get('draw')
   const viewport = window.visualViewport
   const embedded = window.parent !== window
+  const iphone = /iPhone|iPod/.test(navigator.userAgent)
+  const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches ||
+    !!document.querySelector('meta[name="plotter-bleed"][content="installed"]')
   const touch = matchMedia('(any-pointer: coarse)')
   const legacy = embedded && document.querySelector('meta[name="plotter-downloads"]') &&
     !document.querySelector('meta[name="plotter-viewport"]')
@@ -47,7 +60,8 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
     }
     const keyboard = active && (covered > 36 || resized)
     const bottom = main.clientHeight - covered + main.scrollTop
-    const shift = keyboard ? bottom - 10 - entry.offsetTop - entry.offsetHeight : 0
+    const top = main.scrollTop + (embedded ? clippedTop : Math.max(0, (viewport?.offsetTop ?? 0) - rect.top))
+    const shift = keyboard ? editorLift(entry, bottom, top, iphone, installed) : 0
     main.classList.toggle('keyboard', keyboard)
     main.style.setProperty('--lift', Math.round(shift) + 'px')
     if (wide && keyboard) {
