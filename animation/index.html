@@ -7,10 +7,10 @@
     <title>Draft Single Line · Animation Studio</title>
     <meta name="description" content="Animate a pen plotter, CNC mill, 3D printer or embroidery machine and export your sequence as a video." />
     <link rel="icon" href="../mark.svg" />
-    <link rel="stylesheet" href="style.css?v=8" />
+    <link rel="stylesheet" href="style.css?v=9" />
     <link rel="stylesheet" href="../assets/focus.css?v=1" />
     <script type="module" src="../assets/focus.js?v=1"></script>
-    <script type="module" src="app.js?v=31"></script>
+    <script type="module" src="app.js?v=32"></script>
   </head>
   <body>
     <header>
@@ -512,8 +512,14 @@ Machine</button>
               </div>
               <div id="studioFormRow" class="line" hidden>
                 <label for="studioForm">Nozzle</label>
-                <div class="select">
-                  <select id="studioForm"></select>
+                <div class="nozzleSteps">
+                  <button type="button" id="prevNozzle" aria-label="Previous nozzle" aria-describedby="studioForm">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+                  </button>
+                  <output id="studioForm"></output>
+                  <button type="button" id="nextNozzle" aria-label="Next nozzle" aria-describedby="studioForm">
+                    <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                  </button>
                 </div>
               </div>
               <div class="line slider" id="processSetting" hidden>

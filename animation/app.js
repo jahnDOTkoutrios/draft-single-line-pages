@@ -867,11 +867,13 @@ function syncMachine(preserve) {
       id === 'plotter' ? 'Park pen after writing' : 'Park head after pass'
     el('paper').parentElement.lastChild.textContent = 'Frame ' + m.surface
   }
-  el('studioFormRow').hidden = el('studioForm').disabled = id !== 'gel'
+  el('studioFormRow').hidden = id !== 'gel'
   if (id === 'gel') {
-    const nozzle = shot.gelForm ?? defaultGelForm
-    el('studioForm').value = nozzle
-    el('studioForm').setAttribute('aria-description', gelProfiles[nozzle].label)
+    const nozzle = gelProfiles[shot.gelForm ?? defaultGelForm]
+    if (el('studioForm').value !== nozzle.name) {
+      el('studioForm').value = nozzle.name
+      el('studioForm').setAttribute('aria-description', nozzle.label)
+    }
   }
   el('studioBath').hidden = id !== 'gel'
   el('studioBath').textContent = shot.drained ? 'Refill gel' : 'Drain gel'
@@ -2078,9 +2080,6 @@ function setup() {
   }
   el('bed').add(new Option('Match frame', 'Auto'))
   el('bed').add(new Option('Custom', 'Custom'))
-  for (const [id, nozzle] of Object.entries(gelProfiles)) {
-    el('studioForm').add(new Option(nozzle.name, id))
-  }
   for (const [name, title] of Object.entries(names)) {
     const button = document.createElement('button')
     button.dataset.ratio = name
@@ -2220,7 +2219,22 @@ function bind() {
     rebuild()
     seek(Math.min(clipEnd(clip()), time))
   }
-  el('studioForm').onchange = e => changeShot('gelForm', e.target.value)
+  const nozzles = Object.keys(gelProfiles)
+  function stepNozzle(direction) {
+    const current = nozzles.indexOf(selected().gelForm ?? defaultGelForm)
+    changeShot('gelForm', nozzles[(current + direction + nozzles.length) % nozzles.length])
+  }
+  el('prevNozzle').onclick = () => stepNozzle(-1)
+  el('nextNozzle').onclick = () => stepNozzle(1)
+  el('studioFormRow').onkeydown = event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    // Let Space activate the focused button without also starting playback.
+    if (event.key === ' ') return event.stopPropagation()
+    const directions = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }
+    if (!Object.hasOwn(directions, event.key)) return
+    event.preventDefault()
+    stepNozzle(directions[event.key])
+  }
   el('studioBath').onclick = () => changeShot('drained', !selected().drained)
   el('fresh').onchange = () => changeShot('fresh', el('fresh').checked)
   el('paper').onchange = () => {

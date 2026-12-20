@@ -619,6 +619,8 @@ main:not(.compact) #pens { left: 50%; translate: -50% 0; }
 }
 #stage #drainGel { cursor: pointer; border-radius: 30%; }
 #stage .hardware:focus-visible { outline: 2px solid #007ad4; }
+/* The nozzle name above the dial already indicates keyboard focus. */
+#stage #gelForm:focus-visible { outline-color: transparent; }
 main:has(#words:focus, #typesetting:not([inert]), #machineMenu:not([inert]), #pens:not([inert]), #colourOpen[aria-expanded=true]) .hardware {
   pointer-events: none;
 }
