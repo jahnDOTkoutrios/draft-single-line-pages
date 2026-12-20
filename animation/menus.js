@@ -1,4 +1,4 @@
-import { toolArt as penIcons } from './tool-art.js'
+import { toolArt as penIcons } from './tool-art.js?v=3'
 
 // Keep the real form controls for labels, validation, live playback and saved files.
 // Only their pickers are replaced. Pointer input lands on the surrounding pill.
@@ -24,6 +24,7 @@ const styles = `
 .hasPicker.open, #inspector .hasPicker.open { color:#007ba9; box-shadow:var(--shadow) }
 .hasPicker #penArt { left:15px; width:24px }
 .hasPicker #penArt svg, .draftPicker.pens svg { height:30px; width:24px; transform:rotate(30deg) }
+:is(.hasPicker #penArt, .draftPicker.pens, #inkStops, .clip) svg:has(.doubleNib) { transform:rotate(-30deg) }
 .hasPicker #tool { padding-left:47px; height:max(41px, var(--ui)) }
 .hasPicker #camera { padding-left:39px }
 .hasPicker > select:first-child { padding-left:15px }

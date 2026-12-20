@@ -3,8 +3,8 @@ import { defaultGelForm } from './gel-profiles.js'
 // The same five positions in each tool rack have analogous weights. A round
 // trip through all machines therefore preserves even mid-shot tool changes.
 export const doublePen = 'Double fineliner'
-// Offset from the holder centre along a 30° line in the paper plane.
-const nibAngle = Math.PI / 6
+// Positive z points down the sheet, so the right nib sits above the left.
+const nibAngle = -Math.PI / 6
 export const nibOffset = { x: 0.036 * Math.cos(nibAngle), z: 0.036 * Math.sin(nibAngle) }
 export const gelParkHeight = 1.09
 export const secondInk = '#f93732'

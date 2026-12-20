@@ -587,8 +587,7 @@ main.editing #lighting,
 #pairInk input::-webkit-color-swatch-wrapper { padding: 0; }
 #pairInk input::-webkit-color-swatch { border: 0; border-radius: 50%; }
 #pairInk input::-moz-color-swatch { border: 0; border-radius: 50%; }
-#stylus:has(~ #palette #pairInk:not([hidden])) #tool,
-#pens button[value="Double fineliner"] .tool { transform: rotate(30deg); }
+#stylus :is(#tool, .tool):has(.doubleNib) { transform: rotate(-30deg); }
 /* Keep the selectors in place as machine names change and the six
    swatches give way to the double fineliner's two ink controls. */
 #dock > #models #machineOpen { width: var(--machine-width); }

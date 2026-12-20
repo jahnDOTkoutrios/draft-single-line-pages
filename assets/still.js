@@ -1,5 +1,5 @@
 import { nextView } from './view.js?v=16'
-import { paperRenderer } from '../animation/sequence.js?v=15'
+import { paperRenderer } from '../animation/sequence.js?v=16'
 
 const el = id => document.getElementById(id)
 const filenames = { angled: '3d', top: 'overhead', follow: 'follow', attached: 'mounted' }

@@ -1,4 +1,4 @@
-import { penIcons } from './pens.js'
+import { penIcons } from './pens.js?v=2'
 
 // Carbide cutters use the same 24 × 32 frame as the pens. The two
 // longitudinal highlights and black collet stay fixed for bare metal.

@@ -1,4 +1,4 @@
-import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=34'
+import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=35'
 import { markSurface, prepareMarks, drawMark } from './process.js'
 import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=5'
 import { gelValue } from './gel-profiles.js'
