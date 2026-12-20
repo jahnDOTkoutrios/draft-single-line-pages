@@ -1,5 +1,6 @@
-import { machines, machineOf, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=30'
+import { machines, machineOf, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=31'
 import { markSurface, prepareMarks, drawMark } from './process.js'
+import { gelBounds, gelMovement } from './gel-print.js'
 import { font } from './draft.js'
 
 export const pens = {
@@ -64,7 +65,7 @@ function lettering(shot, bed) {
       }
       const key =
         shot.alternate && font.strokes[char + '.' + shot.alternate] ? char + '.' + shot.alternate : char
-      const [x0, y0, x1, y1] = font.bounds[key]
+      const [x0, y0, x1, y1] = shot.machine === 'gel' ? gelBounds(key) : font.bounds[key]
       left = Math.min(left, cursor + x0)
       right = Math.max(right, cursor + x1)
       top = Math.min(top, baseline + y0)
@@ -76,7 +77,7 @@ function lettering(shot, bed) {
     width = Math.max(width, right - left)
     rows.push({ glyphs, center: (left + right) / 2, baseline })
   }
-  const paths = []
+  const paths = [], solidGlyphs = []
   if (!rows.length) return { paths, missing }
   const availW = bed.width - 0.24,
     availH = bed.depth - 0.7
@@ -86,6 +87,10 @@ function lettering(shot, bed) {
   const startZ = -bed.depth / 2 + 0.51 + ((availH - (bottom - top) * scale) * shot.y) / 100
   for (const { glyphs, center, baseline } of rows) {
     for (const { key, cursor } of glyphs) {
+      if (shot.machine === 'gel') {
+        solidGlyphs.push({ key, x: midX+(cursor-center)*scale, z: startZ+(baseline-top)*scale })
+        continue
+      }
       for (const path of font.strokes[key]) {
         paths.push(
           trace(path).map((p) => ({
@@ -96,7 +101,7 @@ function lettering(shot, bed) {
       }
     }
   }
-  return { paths, missing, scale }
+  return { paths, missing, scale, glyphs: solidGlyphs }
 }
 
 const lift = 0.048
@@ -185,6 +190,7 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
       }
     }
   }
+  const bodies = machine === 'gel' ? gelMovement(drawing, step, points) : null
   layer = passes - 1
   if (shot.park) travel(park)
   if (sewing) {
@@ -203,7 +209,7 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
         }
       }
   }
-  return { points, base: seconds, scale: drawing.scale, missing: [...drawing.missing], swap, machine, rows }
+  return { points, base: seconds, scale: drawing.scale, missing: [...drawing.missing], swap, machine, rows, bodies }
 }
 
 // Absolute time samples keep pen lift, ink and camera cuts identical on seek and export.
@@ -472,7 +478,7 @@ export function paperRenderer(paper, longSide) {
     lastT = 0
   return function paint(timeline, index, tip) {
     // The mill owns a cut mesh. Never draw those tool paths as ink.
-    if (['drill', 'mirror'].includes(timeline.clips[index].machine)) {
+    if (['drill', 'mirror', 'gel'].includes(timeline.clips[index].machine)) {
       last = null
       return false
     }
@@ -548,7 +554,7 @@ export function detailRenderer(software) {
   return function detail(timeline, index, tip, pose, quality, viewport) {
     const mounted = pose.camera === 'Pen mount'
     const follow = pose.camera === 'Follow pen'
-    if (['drill', 'mirror'].includes(timeline.clips[index].machine)) return null
+    if (['drill', 'mirror', 'gel'].includes(timeline.clips[index].machine)) return null
     if (quality === 'draft' || (!mounted && (!follow || pose.zoom < 145))) return null
     const cap = software ? (quality === 'ultra' ? 2560 : 1600) : quality === 'ultra' ? 4096 : 2560
     const resolution = Math.min(cap, Math.max(768, Math.round(viewport * (quality === 'ultra' ? 2.1 : 1.55))))

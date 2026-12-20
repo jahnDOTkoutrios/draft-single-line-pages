@@ -57,6 +57,16 @@ export const machines = {
     tools: ['Ray', 'Fork', 'Comb', 'Fan', 'Reverse'],
     description: 'Tilting optical tiles',
   },
+  gel: {
+    label: 'Gel printer',
+    model: 'XY-013',
+    action: 'Inject',
+    noun: 'Finish',
+    color: 'Silicone',
+    surface: 'bath',
+    tools: ['Satin silicone', 'Matte silicone', 'Polished silicone', 'Soft rubber', 'Pearl silicone'],
+    description: 'Solid Draft letters suspended in gel',
+  },
 }
 export const machineOf = (shot) => shot.machine || 'plotter'
 export const toolsFor = (shot) => machines[machineOf(shot)].tools

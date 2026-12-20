@@ -125,6 +125,11 @@ export function machineSound() {
         }
         break
       }
+      case 'gel':
+        motor(79 + speed * 47, 0.016)
+        body(down ? 83 : 54, down ? 0.035 : 0.014)
+        friction(390 + speed * 90, 0.025)
+        break
       case 'printer':
         motor(148 + speed * 92, 0.02 + speed * 0.009)
         body(91 + speed * 39, 0.034)

@@ -1,5 +1,9 @@
 import { font } from '../animation/draft.js'
-import { clamp, trace } from '../animation/sequence.js?v=7'
+import { clamp, trace } from '../animation/sequence.js?v=11'
+
+import { gelBounds } from '../animation/gel-print.js'
+let filled = false
+export function useFilledType(value) { filled = value }
 
 const words = document.querySelector('#words')
 const sets = new Set()
@@ -30,7 +34,7 @@ function measure(text) {
           break
         }
       }
-      const [x0, y0, x1, y1] = font.bounds[key]
+      const [x0, y0, x1, y1] = filled ? gelBounds(key) : font.bounds[key]
       cells.push({ key, x })
       left = Math.min(left, x + x0)
       right = Math.max(right, x + x1)
@@ -120,6 +124,16 @@ export function layout(text, anchor, size) {
     x: anchor ? clamp(anchor.x, -1.38, 1.38 - width) : -width / 2,
     z: anchor ? clamp(anchor.z, -0.55, 0.87 - height) : 0.16 - height / 2,
   }
+  function solidGlyphs() {
+    const glyphs = []
+    let z = origin.z
+    for (const row of box.rows) {
+      for (const cell of row.cells)
+        glyphs.push({ key: cell.key, x: origin.x+width/2+(cell.x-row.center)*scale, z: z-row.top*scale })
+      z += (row.height+195)*scale
+    }
+    return glyphs
+  }
   function paths() {
     const result = []
     let z = origin.z
@@ -136,7 +150,7 @@ export function layout(text, anchor, size) {
     }
     return result
   }
-  return { origin, width, height, scale, paths, lines: box.rows.map((row) => row.text) }
+  return { origin, width, height, scale, paths, solidGlyphs, lines: box.rows.map((row) => row.text) }
 }
 
 export function typesetting(edit, size) {

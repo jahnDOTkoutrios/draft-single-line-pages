@@ -509,3 +509,29 @@ main.editing #studio {
 #exportProgress::backdrop { background: #0006; }
 #exportProgress label { display: grid; gap: 10px; }
 #exportProgress button { margin-top: 12px; }
+
+#drainGel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  min-height: 42px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 22px;
+  background: #f9f9f5;
+  color: #293d37;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 3px 14px #25342b12;
+}
+#drainGel::before {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: #478780;
+}
+#dock:has([aria-expanded='true']) #drainGel { visibility: hidden; }

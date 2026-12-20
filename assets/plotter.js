@@ -1,11 +1,11 @@
-import { machineSound } from './sound.js?v=4'
-import { makeRig } from '../animation/rig.js?v=15'
-import { clamp, paperRenderer } from '../animation/sequence.js?v=10'
-import { machines, doublePen } from '../animation/machines.js'
-import { machineArt, toolArt } from '../animation/tool-art.js'
-import { layout, readText, typesetting } from './type.js?v=2'
-import { bed, work } from './work.js?v=4'
-import { controls } from './view.js?v=7'
+import { machineSound } from './sound.js?v=5'
+import { makeRig } from '../animation/rig.js?v=16'
+import { clamp, paperRenderer } from '../animation/sequence.js?v=11'
+import { machines, doublePen } from '../animation/machines.js?v=31'
+import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
+import { layout, readText, typesetting, useFilledType } from './type.js?v=3'
+import { bed, work } from './work.js?v=5'
+import { controls } from './view.js?v=8'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -37,7 +37,7 @@ const textControls = typesetting(edit, () => size)
 const view = controls(
   canvas,
   request,
-  { box: guide, place, play, clear, tools: () => tools.open(true) },
+  { box: guide, place, play, clear, toggleGel, tools: () => tools.open(true) },
   reduced,
 )
 
@@ -57,12 +57,20 @@ function frame(now) {
     Math.sqrt((rig.hardware ? 4600000 : 1300000) / (canvas.clientWidth * canvas.clientHeight)),
   )
   rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving)
+  if (machine === 'gel') {
+    const target = active.drained ? 0 : 1
+    active.gelLevel ??= 1
+    const delta = target - active.gelLevel
+    active.gelLevel += Math.sign(delta) * Math.min(Math.abs(delta), reduced ? 1 : dt*1.25)
+    if (active.gelLevel !== target) request()
+  }
   const point = active.advance(dt, reduced)
   sound.motion(machine, point, moving && active.running && !el('stage').inert, dt)
   const index = timeline.clips.length - 1
   const dirty = paint(timeline, index, point)
   const shot = {
     ...view.pose(dt),
+    gelLevel: active.gelLevel,
     machine,
     tool,
     color2: active.color2,
@@ -112,7 +120,7 @@ document.addEventListener('keydown', async event => {
   busy.showModal()
   try {
     let sheet
-    if (!['drill', 'mirror'].includes(shot.machine)) {
+    if (!['drill', 'mirror', 'gel'].includes(shot.machine)) {
       sheet = document.createElement('canvas')
       paperRenderer(sheet, 4096)(shot.timeline, shot.index, point)
     }
@@ -405,7 +413,7 @@ function updateTools() {
   el('stylus').style.setProperty('--paint2', active.color2)
   el('stylus').style.setProperty('--paint', color)
   el('tool').innerHTML = art(tool)
-  el('pen-name').textContent = tool
+  el('pen-name').textContent = active.machine === 'gel' ? tool.split(' ')[0] : tool
   for (const item of el('pens').children) item.setAttribute('aria-pressed', String(item.value === tool))
   for (const item of el('palette').querySelectorAll('button'))
     item.setAttribute('aria-pressed', String(item.value === color))
@@ -445,6 +453,9 @@ function choose(id) {
   const fresh = !surfaces.has(id)
   if (fresh) surfaces.set(id, work(id, active?.color ?? palette.Blue))
   active = surfaces.get(id)
+  useFilledType(id === 'gel')
+  el('drainGel').hidden = id !== 'gel'
+  el('drainGel').textContent = active.drained ? 'Refill gel' : 'Drain gel'
   const model = machines[id]
   last = null
   place(null)
@@ -489,6 +500,13 @@ function choose(id) {
   refresh()
   if (fresh && !draw.disabled) start()
 }
+function toggleGel() {
+  if (active?.machine !== 'gel') return
+  active.drained = !active.drained
+  el('drainGel').textContent = active.drained ? 'Refill gel' : 'Drain gel'
+  request()
+}
+el('drainGel').onclick = toggleGel
 el('cutDepth').oninput = (e) => {
   active.setDepth(+e.target.value)
   el('depth').querySelector('output').value = active.cutDepth.toFixed(1) + ' mm'

@@ -1,7 +1,7 @@
 // Export-only dependency bundle: three-gpu-pathtracer 0.0.24, three-mesh-bvh
 // 0.9.8 and Three.js r185. Keep the interactive canvas free while accumulating.
-import { WebGLRenderer, WebGLPathTracer } from './pathtracer-deps.js'
-import { Scene, Color, Mesh, DirectionalLight, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry } from './vendor.js?v=6'
+import { WebGLRenderer, WebGLPathTracer, RectAreaLight } from './pathtracer-deps.js'
+import { Scene, Color, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry } from './vendor.js?v=6'
 
 const yieldFrame = () => new Promise(resolve => setTimeout(resolve, 0))
 
@@ -47,10 +47,13 @@ export function traceSession() {
       scene.environmentIntensity = source.environmentIntensity
       for (const light of source.children) {
         if (!light.isDirectionalLight) continue
-        const copy = new DirectionalLight(light.color, light.intensity)
+        // A finite emitter gives suspended material a soft penumbra on the tray.
+        const distance = light.position.distanceTo(light.target.position)
+        const width = distance * 0.60, height = distance * 0.45
+        const copy = new RectAreaLight(light.color, light.intensity * distance ** 2 / (width * height), width, height)
         copy.position.copy(light.position)
-        copy.target.position.copy(light.target.position)
-        scene.add(copy, copy.target)
+        copy.lookAt(light.target.position)
+        scene.add(copy)
       }
       model.traverseVisible(part => {
         if (!part.isMesh || part.name === 'PaperDetail' || !part.geometry.drawRange.count) return

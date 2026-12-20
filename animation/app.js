@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=15'
+import { makeRig, cameras } from './rig.js?v=16'
 import {
   detailRenderer,
   penAt,
@@ -16,9 +16,9 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js?v=10'
-import { toolArt as penIcons, machineArt } from './tool-art.js'
-import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js'
+} from './sequence.js?v=11'
+import { toolArt as penIcons, machineArt } from './tool-art.js?v=2'
+import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=31'
 import { study, crossCuts } from './study.js'
 import { videoFormat, renderVideo } from './export.js?v=7'
 
@@ -410,6 +410,7 @@ function normalizeProject(value) {
     if (Number.isFinite(item.cutDepth)) result.cutDepth = clamp(item.cutDepth, 0.3, 2.5)
     if (Number.isFinite(item.spread)) result.spread = clamp(item.spread, 6, 32)
     if (Number.isFinite(item.stitchPitch)) result.stitchPitch = clamp(item.stitchPitch, 0.8, 9)
+    if (item.drained === true) result.drained = true
     result.fresh = item.fresh === true
     result.paper = item.paper === true
     result.keys = importKeys(result, item.keys)
@@ -579,6 +580,7 @@ function draw(seconds) {
       layerStart: section.layerStart,
       speed: section.shot.speed,
       machine: section.machine,
+      drained: section.shot.drained,
       seconds,
     },
     point,
@@ -855,6 +857,8 @@ function syncMachine(preserve) {
       }
     }
   }
+  el('studioBath').hidden = id !== 'gel'
+  el('studioBath').textContent = shot.drained ? 'Refill gel' : 'Drain gel'
   if (setting) {
     const value = shot[setting.key] ?? setting.value
     slider('processRange', value)
@@ -1992,6 +1996,7 @@ function add(duplicate) {
         spread: selected().spread,
         stitchPitch: selected().stitchPitch,
         layers: selected().layers,
+        drained: selected().drained,
         tool: selected().tool,
         color: selected().color,
         color2: selected().color2,
@@ -2192,6 +2197,7 @@ function bind() {
     rebuild()
     seek(Math.min(clipEnd(clip()), time))
   }
+  el('studioBath').onclick = () => changeShot('drained', !selected().drained)
   el('fresh').onchange = () => changeShot('fresh', el('fresh').checked)
   el('paper').onchange = () => {
     pause()

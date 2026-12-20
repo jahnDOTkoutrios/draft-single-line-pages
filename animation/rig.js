@@ -1,7 +1,8 @@
 import { machinePlate } from './mill.js?v=3'
-import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=30'
+import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=31'
 import { drill } from './drill.js'
 import { printer } from './printer.js?v=3'
+import { gel } from './gel.js'
 import { mirror, armSize } from './mirror.js'
 import { sewing } from './sewing.js'
 import { filament } from './filament.js'
@@ -499,7 +500,7 @@ function plaque({ parent, x, y, z, width, height, machine, dark }) {
   ctx.fillRect(366, h * 0.19, 2, h * 0.62)
   ctx.font = '32px Draft,monospace'
   ctx.fillText(label.toUpperCase(), 398, h * 0.53, 300)
-  ctx.fillStyle = { printer: '#ed591c', drill: '#ed591c', sewing: '#323941', mirror: '#1239a9' }[machine]
+  ctx.fillStyle = { printer: '#ed591c', drill: '#ed591c', sewing: '#323941', mirror: '#1239a9', gel: '#428e83' }[machine]
   ctx.fillRect(728, h * 0.5 - 20, 40, 40)
   const map = printedSurface(c, 8)
   map.flipY = true
@@ -519,7 +520,7 @@ function machineParts(model, paper, bed, detail, machine) {
   group.position.y = 0.326
   model.add(group)
   const base = { model, bed, group, detail, plaque }
-  const move = { drill, printer, sewing, mirror }[machine](base)
+  const move = { drill, printer, sewing, mirror, gel }[machine](base)
   let dial = model.getObjectByName('Feed_dial')
   if (!dial) {
     const graphite = new THREE.MeshStandardMaterial({ color: 0x343632, roughness: 0.43 })
@@ -538,7 +539,7 @@ function machineParts(model, paper, bed, detail, machine) {
     dial.rotation[dial.userData.axis || 'y'] = -0.95 * Math.max(-2, Math.min(2, Math.log2(shot.speed || 1)))
     move(shot, point)
   }
-  if (machine === 'mirror')
+  if (machine === 'mirror' || machine === 'gel')
     return {
       update,
       setPreview() {},
@@ -915,7 +916,7 @@ export async function makeRig(canvas, paper) {
       model.updateMatrixWorld(true)
       if (surfaceOnly) {
         scene.traverseVisible(part => {
-          if (part.isMesh && !['A4_2', 'Filament', 'MachinedPlate', 'Mirrors'].includes(part.name))
+          if (part.isMesh && !['A4_2', 'Filament', 'MachinedPlate', 'Mirrors', 'GelPrint', 'BathTray'].includes(part.name))
             hidden.push(part)
         })
         for (const part of hidden) part.visible = false

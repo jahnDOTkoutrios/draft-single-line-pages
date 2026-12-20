@@ -1,5 +1,5 @@
-import { movement, position } from '../animation/sequence.js?v=7'
-import { machines, secondInk } from '../animation/machines.js'
+import { movement, position } from '../animation/sequence.js?v=11'
+import { machines, secondInk } from '../animation/machines.js?v=31'
 
 export const bed = { width: 2.97, depth: 2.1 }
 const park = { x: 1.425, z: -0.585, h: 0.048, bed }
@@ -43,7 +43,7 @@ export function work(machine, color) {
     const clips = state.timeline.clips
     const from = current().points.at(-1)
     if (!state.drawing) clips.length = 0
-    state.drawing = { paths: box.paths(), scale: box.scale, missing: [] }
+    state.drawing = { paths: machine === 'gel' ? [] : box.paths(), glyphs: machine === 'gel' ? box.solidGlyphs() : [], scale: box.scale, missing: [] }
     const next = pass(options(), state.drawing, from)
     const previous = clips.at(-1)
     if (previous) next.write = previous.write + previous.points.at(-1).time

@@ -1,6 +1,6 @@
 import { Raycaster, Plane, Vector3 } from '../animation/vendor.js?v=6'
-import { clamp } from '../animation/sequence.js?v=7'
-import { bed } from './work.js'
+import { clamp } from '../animation/sequence.js?v=11'
+import { bed } from './work.js?v=5'
 
 export function controls(canvas, request, actions, reduced) {
   const dial = document.querySelector('#speed')
@@ -41,7 +41,8 @@ export function controls(canvas, request, actions, reduced) {
     machine = model
     knob = model.getObjectByName('Feed_dial')
     dial.hidden = !knob
-    targets = []
+    const drain = model.getObjectByName('Drain_key')
+    targets = drain ? [drain] : []
     if (model.getObjectByName('Steel_nib')) {
       const tools = model.getObjectByName('Steel_nib').parent
       targets = [...tools.children, model.getObjectByName('Key'), model.getObjectByName('Key001')].filter(
@@ -207,6 +208,7 @@ export function controls(canvas, request, actions, reduced) {
       return
     if (mode === 'follow' || mode === 'attached') return toggleView()
     const hit = target(e)
+    if (hit?.name === 'Drain_key') return actions.toggleGel()
     if (hit)
       return hit.name === 'Key' ? actions.play() : hit.name === 'Key001' ? actions.clear() : actions.tools()
     // Only raycast the complete machine on a tap, never during an orbit.

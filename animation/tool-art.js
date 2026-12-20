@@ -48,6 +48,8 @@ function stitch(path, weight) {
 
 export const toolArt = {
   ...penIcons,
+  ...Object.fromEntries(['Satin silicone','Matte silicone','Polished silicone','Soft rubber','Pearl silicone']
+    .map((finish,i) => [finish, '<path d="M9 2h6v12l-2 4v7h-2v-7l-2-4z" fill="#9ea8a7"/><path d="M7 3h10v5H7z" fill="#77968e"/>' + stitch('M5 28q7-4 14 0',2+i*0.5)])),
   'End mill':
     shank +
     '<path d="M8 13h8v17H8z" fill="#bdc3ca"/><path d="M8 12q7 2 8 7-7-2-8-7m0 6q7 2 8 7-7-2-8-7m0 6q6 2 8 6h-6z" fill="#41464d"/><path d="M8 30h8" stroke="#21252b" stroke-width="1.5"/>',
@@ -82,6 +84,7 @@ export const toolArt = {
 
 // One silhouette per machine, legible even when a timeline clip has no room for a label.
 export const machineArt = {
+  gel: '<path d="M3 13v11h26V13M4 23V5h16v6m-2-5v5h4V6m-2 5v6M4 15q5-2 10 0t14 0"/><path d="M14 20q4-3 9-1"/>',
   plotter:
     '<rect x="2" y="4" width="28" height="20" rx="2"/>' +
     '<path d="M2 11h15m7 0h6M17 8h7v6h-7zM20.5 14v4.5H9"/>',
