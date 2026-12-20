@@ -1,5 +1,5 @@
-import { movement, position } from '../animation/sequence.js?v=11'
-import { machines, secondInk } from '../animation/machines.js?v=31'
+import { movement, position } from '../animation/sequence.js?v=12'
+import { machines, secondInk } from '../animation/machines.js?v=32'
 
 export const bed = { width: 2.97, depth: 2.1 }
 const park = { x: 1.425, z: -0.585, h: 0.048, bed }
@@ -18,6 +18,7 @@ export function work(machine, color) {
     color,
     tool: machines[machine].tools[0],
     color2: secondInk,
+    gelForm: 'strand',
     cutDepth: 1.6,
     paused: false,
     running: false,
@@ -26,7 +27,7 @@ export function work(machine, color) {
   }
   function options() {
     const { tool, color, color2, cutDepth } = state
-    return { machine, tool, color, color2, cutDepth, speed: 1, park: true, changes: [] }
+    return { machine, tool, color, color2, cutDepth, gelForm: state.gelForm, speed: 1, park: true, changes: [] }
   }
   function current() {
     return state.timeline.clips.at(-1)

@@ -1,5 +1,7 @@
 import * as T from './vendor.js?v=6'
-import { penAt } from './sequence.js?v=11'
+// The existing Three.js engine bundle also supplies the glTF physical material.
+import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
+import { penAt } from './sequence.js?v=12'
 
 const finishes = {
   'Satin silicone': [0.34, 0],
@@ -39,8 +41,17 @@ function deposits(root) {
         geo.setAttribute('normal', attributes.normal)
         geo.setIndex(shape.indices.slice(offset, body.cuts[end - 1].end))
         const [roughness, metalness] = finishes[tool] || finishes['Satin silicone']
-        const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ color, roughness, metalness }))
-        mesh.position.set(glyph.x, 0.326 + 0.235, glyph.z)
+        const mesh = new T.Mesh(
+          geo,
+          new MeshPhysicalMaterial({
+            color,
+            roughness,
+            metalness,
+            clearcoat: 0.22,
+            clearcoatRoughness: 0.31,
+          }),
+        )
+        mesh.position.set(glyph.x, 0.326 + body.elevation, glyph.z)
         mesh.scale.set(scale, height, scale)
         mesh.name = 'GelPrint'
         mesh.castShadow = mesh.receiveShadow = true
@@ -81,24 +92,24 @@ function deposits(root) {
   }
 }
 
-export function gel({ model, bed, group, plaque }) {
+export function gel({ model, bed, group, plaque, detail }) {
   model.getObjectByName('A4').visible = false
   const w = bed.width,
     d = bed.depth,
     half = w / 2,
     front = d / 2,
     floor = 0.326,
-    tank = 0.71
+    tank = 1.075
   const mat = (color, roughness = 0.45, metalness = 0) =>
     new T.MeshStandardMaterial({ color, roughness, metalness })
-  const shell = mat(0xe4e1d6),
-    trim = mat(0x363b38),
-    dark = mat(0x202723)
-  const steel = mat(0xc3cecb, 0.22, 0.84),
-    aqua = mat(0x428e83),
-    ochre = mat(0xd67a3d)
-  const tray = mat(0xe0e8e3, 0.29),
-    seal = mat(0x788881)
+  const shell = mat(0xf5f9ff, 0.24, 0.18),
+    trim = mat(0x425060),
+    dark = mat(0x273342)
+  const steel = mat(0xd3e0ed, 0.21, 0.86),
+    aqua = mat(0x43bce2),
+    switchBlue = mat(0x227ca8)
+  const tray = mat(0xdae6f4, 0.25, 0.18),
+    seal = mat(0x9caec0)
   function piece(parent, geo, finish, x, y, z, name) {
     const mesh = new T.Mesh(geo, finish)
     mesh.position.set(x, y, z)
@@ -120,9 +131,9 @@ export function gel({ model, bed, group, plaque }) {
     canvas.width = 512
     canvas.height = 96
     const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#e4e1d6'
+    ctx.fillStyle = '#f5f9ff'
     ctx.fillRect(0, 0, 512, 96)
-    ctx.fillStyle = '#303833'
+    ctx.fillStyle = '#334759'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = '48px Draft, monospace'
@@ -133,7 +144,7 @@ export function gel({ model, bed, group, plaque }) {
     tag.rotation.x = -Math.PI / 2
   }
   box(model, 0, 0.11, 0, w + 0.86, 0.19, d + 0.83, 0.07, dark)
-  box(model, 0, 0.235, 0, w + 0.95, 0.19, d + 0.88, 0.07, shell)
+  box(model, 0, 0.235, 0, w + 0.95, 0.19, d + 0.88, 0.032, shell)
   box(model, 0, floor - 0.007, 0, w + 0.13, 0.037, d + 0.13, 0.018, seal)
   box(model, 0, floor + 0.008, 0, w + 0.054, 0.014, d + 0.054, 0.006, tray, 'BathTray')
   plaque({
@@ -144,10 +155,17 @@ export function gel({ model, bed, group, plaque }) {
     width: 0.88,
     height: 0.104,
     machine: 'gel',
+    dark: true,
   })
 
-  const glass = mat(0xb7d7d2, 0.14)
+  // A recessed, illuminated reveal floats the upper deck over its plinth.
+  const lightGuide = mat(0xbdefff, 0.2)
+  lightGuide.emissive.setHex(0x4398ac)
+  lightGuide.emissiveIntensity = 0.36
+  box(model, 0, 0.151, front + 0.414, w + 0.52, 0.009, 0.016, 0.004, lightGuide)
+  const glass = mat(0xa2c7ee, 0.14)
   Object.assign(glass, { transparent: true, opacity: 0.12, depthWrite: false, name: 'Diffuser' })
+  glass.userData.opticalMedium = 'acrylic'
   for (const sign of [-1, 1]) {
     const side = box(model, sign * (half + 0.037), floor + tank / 2, 0, 0.023, tank, d + 0.102, 0.008, glass)
     const wall = box(model, 0, floor + tank / 2, sign * (front + 0.037), w + 0.054, tank, 0.023, 0.008, glass)
@@ -163,9 +181,23 @@ export function gel({ model, bed, group, plaque }) {
   const bath = new T.Group()
   bath.position.y = floor + 0.02
   model.add(bath)
-  const fluid = mat(0x8acbc8, 0.16)
-  Object.assign(fluid, { transparent: true, opacity: 0.17, depthWrite: false, name: 'Diffuser' })
-  box(bath, 0, 0.302, 0, w + 0.044, 0.604, d + 0.044, 0.009, fluid).renderOrder = 2
+  const fluid = detail.refract
+    ? new MeshPhysicalMaterial({
+        color: 0xf3faff,
+        transmission: 0.95,
+        ior: 1.345,
+        thickness: 0.074,
+        attenuationColor: 0x93c6ec,
+        attenuationDistance: 0.64,
+        roughness: 0.045,
+      })
+    : mat(0x95c6ee, 0.16)
+  if (!detail.refract)
+    Object.assign(fluid, { transparent: true, opacity: 0.17, depthWrite: false, name: 'Diffuser' })
+  fluid.userData.opticalMedium = 'gel'
+  const volume = box(bath, 0, 0.302, 0, w + 0.044, 0.604, d + 0.044, 0.009, fluid)
+  volume.castShadow = false
+  volume.renderOrder = 2
   // A shallow meniscus lifts the free surface at each wall.
   const surface = new T.PlaneGeometry(w + 0.04, d + 0.04, 42, 30)
   surface.rotateX(-Math.PI / 2)
@@ -177,12 +209,16 @@ export function gel({ model, bed, group, plaque }) {
     pos.setY(i, 0.013 * Math.exp(-edge * 38) + 0.0025 * Math.sin(13 * x + 5 * z) * Math.cos(8 * z))
   }
   surface.computeVertexNormals()
-  const skin = fluid.clone()
-  skin.opacity = 0.18
-  skin.roughness = 0.09
-  piece(bath, surface, skin, 0, 0.605, 0).renderOrder = 3
+  const skin = mat(0xb7d8ed, 0.09)
+  Object.assign(skin, {
+    transparent: true,
+    opacity: detail.refract ? 0.075 : 0.18,
+    depthWrite: false,
+    name: 'Diffuser',
+  })
+  piece(bath, surface, skin, 0, 0.605, 0, 'GelMeniscus').renderOrder = 3
   // Sparse trapped microbubbles make the liquid level visible against the tray.
-  const bubbleMat = mat(0xe1f6ef, 0.17, 0.16)
+  const bubbleMat = mat(0xf2fbff, 0.17, 0.16)
   Object.assign(bubbleMat, { transparent: true, opacity: 0.36, depthWrite: false, name: 'Diffuser' })
   for (let i = 1; i <= 25; i++) {
     const fract = (x) => x - Math.floor(x)
@@ -201,14 +237,14 @@ export function gel({ model, bed, group, plaque }) {
   }
   for (let i = 0; i <= 12; i++) {
     const len = i % 3 ? 0.041 : 0.085
-    box(model, -half + 0.09 + len / 2, floor + 0.07 + i * 0.047, front + 0.05, len, 0.006, 0.002, 0, seal)
+    box(model, -half + 0.09 + len / 2, floor + 0.07 + i * 0.075, front + 0.05, len, 0.006, 0.002, 0, seal)
   }
 
   // Rear-mounted Cartesian slide leaves three sides of the vessel open.
   const railZ = -front - 0.23,
-    railY = 1.42
+    railY = 1.79
   for (const s of [-1, 1]) {
-    box(model, s * (half + 0.13), 0.86, railZ, 0.17, 1.14, 0.21, 0.033, shell)
+    box(model, s * (half + 0.13), 1.045, railZ, 0.17, 1.51, 0.21, 0.033, shell)
     box(model, s * (half + 0.13), railY, railZ, 0.21, 0.21, 0.27, 0.04, trim)
   }
   box(model, 0, railY, railZ, w + 0.29, 0.14, 0.19, 0.022, shell)
@@ -233,7 +269,8 @@ export function gel({ model, bed, group, plaque }) {
   cylinder(group, 0, 0.52, 0, 0.068, 0.047, 0.105, aqua)
   cylinder(group, 0, 0.23, 0, 0.011, 0.006, 0.46, steel)
   cylinder(group, 0, 0.46, 0, 0.039, 0.012, 0.05, steel)
-  const cartridge = cylinder(group, 0, 0.7, 0, 0.063, 0.063, 0.27, mat(0x379ba9, 0.28))
+  const quill = cylinder(saddle, 0, 0, 0, 0.036, 0.036, 1, steel)
+  const cartridge = cylinder(group, 0, 0.7, 0, 0.063, 0.063, 0.27, mat(0x1397d2, 0.28))
   for (const h of [0.575, 0.845]) cylinder(group, 0, h, 0, 0.077, 0.077, 0.032, trim)
   cylinder(group, 0, 0.94, 0, 0.023, 0.023, 0.17, steel)
   cylinder(group, 0, 1.035, 0, 0.072, 0.072, 0.027, shell)
@@ -291,16 +328,16 @@ export function gel({ model, bed, group, plaque }) {
   const drainX = half - 0.86,
     drainZ = front + 0.263
   box(model, drainX, 0.337, drainZ, 0.222, 0.028, 0.133, 0.018, trim)
-  const drain = box(model, drainX, 0.365, drainZ, 0.192, 0.046, 0.11, 0.019, ochre, 'Drain_key')
+  const drain = box(model, drainX, 0.365, drainZ, 0.192, 0.046, 0.11, 0.019, switchBlue, 'Drain_key')
   label('DRAIN', 0.19, 0.041, drainX, 0.332, drainZ + 0.11)
   const lamp = cylinder(model, drainX - 0.17, 0.337, drainZ, 0.018, 0.018, 0.012, aqua.clone())
   const print = deposits(model)
   return (shot, point) => {
     const fill = shot.gelLevel ?? (shot.drained ? 0 : 1)
     bath.visible = fill > 0.005
-    bath.scale.y = Math.max(0.001, fill)
+    bath.scale.y = 1.59 * Math.max(0.001, fill)
     drain.position.y = 0.349 + 0.016 * fill
-    lamp.material.color.setHex(fill > 0.5 ? 0x419783 : 0xc48142)
+    lamp.material.color.setHex(fill > 0.5 ? 0x38c6ff : 0x879baa)
     saddle.position.x = point.x
     const reach = point.z - railZ
     for (const arm of [boom, slide]) {
@@ -308,6 +345,9 @@ export function gel({ model, bed, group, plaque }) {
       arm.scale.z = reach
     }
     headbox.position.z = point.z
+    const coupling = 0.326 + point.h + 0.85
+    quill.position.set(0, (coupling + railY) / 2, point.z)
+    quill.scale.y = Math.max(0.002, Math.abs(railY - coupling))
     if (point.z !== lastZ || point.h !== lastH) {
       hose(point.z, 0.326 + point.h + 1.049)
       lastZ = point.z

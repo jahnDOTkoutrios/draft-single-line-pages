@@ -1,9 +1,24 @@
 // Export-only dependency bundle: three-gpu-pathtracer 0.0.24, three-mesh-bvh
 // 0.9.8 and Three.js r185. Keep the interactive canvas free while accumulating.
-import { WebGLRenderer, WebGLPathTracer, RectAreaLight } from './pathtracer-deps.js'
+import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry } from './vendor.js?v=6'
 
-const yieldFrame = () => new Promise(resolve => setTimeout(resolve, 0))
+const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+function copyPixels(gl, output, x, y, width, height) {
+  const rgba = new Uint8Array(width * height * 4)
+  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
+  // The export scene has an opaque background even when the bath is empty.
+  if (gl.isContextLost() || (rgba[3] === 0 && !rgba.some((v, i) => i % 4 === 3 && v)))
+    throw new Error('The graphics device could not read the rendered image.')
+  const tile = output.createImageData(width, height),
+    stride = width * 4
+  for (let line = 0; line < height; line++) {
+    const start = (height - 1 - line) * stride
+    tile.data.set(rgba.subarray(start, start + stride), line * stride)
+  }
+  output.putImageData(tile, x, y)
+}
 
 export function traceSession() {
   const renderer = new WebGLRenderer({ preserveDrawingBuffer: true, antialias: false })
@@ -14,12 +29,16 @@ export function traceSession() {
   renderer.compileAsync = (...args) => {
     const pending = compile(...args)
     compiling.add(pending)
-    pending.then(() => compiling.delete(pending), () => compiling.delete(pending))
+    pending.then(
+      () => compiling.delete(pending),
+      () => compiling.delete(pending),
+    )
     return pending
   }
   let tracer
   try {
-    if (!renderer.extensions.has('EXT_color_buffer_float')) throw new Error('Path tracing requires floating-point WebGL 2 render targets.')
+    if (!renderer.extensions.has('EXT_color_buffer_float'))
+      throw new Error('Path tracing requires floating-point WebGL 2 render targets.')
     tracer = new WebGLPathTracer(renderer)
   } catch (error) {
     renderer.dispose()
@@ -33,15 +52,58 @@ export function traceSession() {
   tracer.textureSize.set(2048, 2048)
   const scene = new Scene()
   scene.background = new Color(0xe9e9e9)
-  const ground = new Mesh(new PlaneGeometry(160, 160), new MeshStandardMaterial({ color: 0xcacac7, roughness: 1 }))
+  const ground = new Mesh(
+    new PlaneGeometry(160, 160),
+    new MeshStandardMaterial({ color: 0xcacac7, roughness: 1 }),
+  )
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.003
   const copies = new WeakMap()
+  const opticalMaterials = new Map()
+  function materialFor(part) {
+    const source = part.material
+    if (part.name === 'GelPrint') {
+      const key = [source.color.getHex(), source.roughness, source.metalness].join('/')
+      if (!opticalMaterials.has(key))
+        opticalMaterials.set(
+          key,
+          new MeshStandardMaterial({
+            color: source.color,
+            roughness: source.roughness,
+            metalness: source.metalness,
+          }),
+        )
+      return opticalMaterials.get(key)
+    }
+    const medium = source.userData.opticalMedium
+    if (!medium) return source
+    if (!opticalMaterials.has(medium)) {
+      const liquid = medium === 'gel'
+      opticalMaterials.set(
+        medium,
+        new MeshPhysicalMaterial({
+          color: 0xffffff,
+          transmission: 1,
+          ior: liquid ? 1.345 : 1.49,
+          roughness: liquid ? 0.055 : 0.035,
+          metalness: 0,
+          thickness: 0,
+          attenuationColor: liquid ? 0xb9dcf4 : 0xe9f7ff,
+          attenuationDistance: Infinity,
+        }),
+      )
+    }
+    return opticalMaterials.get(medium)
+  }
   return {
     async frame(source, model, camera, width, height, samples, signal, progress, surfaceOnly = false) {
       signal?.throwIfAborted()
       model.updateWorldMatrix(true, true)
       scene.clear()
+      const bath = source.userData.machine === 'gel'
+      scene.background.setHex(bath ? 0xffffff : 0xe9e9e9)
+      ground.material.color.setHex(bath ? 0xffffff : 0xcacac7)
+      ground.material.emissive.setHex(bath ? 0x757575 : 0x000000)
       if (!surfaceOnly) scene.add(ground)
       scene.environment = source.environment
       scene.environmentIntensity = source.environmentIntensity
@@ -49,14 +111,26 @@ export function traceSession() {
         if (!light.isDirectionalLight) continue
         // A finite emitter gives suspended material a soft penumbra on the tray.
         const distance = light.position.distanceTo(light.target.position)
-        const width = distance * 0.60, height = distance * 0.45
-        const copy = new RectAreaLight(light.color, light.intensity * distance ** 2 / (width * height), width, height)
+        const width = distance * 0.6,
+          height = distance * 0.45
+        const copy = new RectAreaLight(
+          light.color,
+          (light.intensity * distance ** 2) / (width * height),
+          width,
+          height,
+        )
         copy.position.copy(light.position)
         copy.lookAt(light.target.position)
         scene.add(copy)
       }
-      model.traverseVisible(part => {
-        if (!part.isMesh || part.name === 'PaperDetail' || !part.geometry.drawRange.count) return
+      model.traverseVisible((part) => {
+        if (
+          !part.isMesh ||
+          part.name === 'PaperDetail' ||
+          part.name === 'GelMeniscus' ||
+          !part.geometry.drawRange.count
+        )
+          return
         let copy = copies.get(part)
         if (!copy) {
           copy = new Mesh(part.geometry, part.material)
@@ -68,35 +142,64 @@ export function traceSession() {
         // Dynamic deposits and cuts reserve spare triangles beyond drawRange.
         if (geom.index && geom.drawRange.count < geom.index.count) {
           copy.geometry = geom.clone()
-          copy.geometry.setIndex(Array.from(geom.index.array.subarray(geom.drawRange.start, geom.drawRange.start + geom.drawRange.count)))
+          copy.geometry.setIndex(
+            Array.from(
+              geom.index.array.subarray(geom.drawRange.start, geom.drawRange.start + geom.drawRange.count),
+            ),
+          )
         }
-        copy.material = part.material
+        copy.material = materialFor(part)
         copy.matrix.copy(part.matrixWorld)
         scene.add(copy)
       })
-      renderer.setSize(width, height, false)
       renderer.toneMapping = NeutralToneMapping
-      // Accumulate across the complete image. Tiling the ray work keeps input
-      // responsive and gives every pixel the same lighting sample sequence.
-      tracer.tiles.set(Math.ceil(width / 768), Math.ceil(height / 768))
-      tracer.setScene(scene, camera.clone())
-      const step = 1 / (tracer.tiles.x * tracer.tiles.y)
-      while (tracer.samples < samples) {
-        signal?.throwIfAborted()
-        if (renderer.getContext().isContextLost()) throw new Error('Path tracing lost its graphics context.')
-        tracer.renderToCanvas = tracer.samples + step >= samples - 1e-6
-        tracer.renderSample()
-        progress?.(tracer.samples / samples)
-        await yieldFrame()
-      }
       const image = document.createElement('canvas')
       image.width = width
       image.height = height
-      image.getContext('2d').drawImage(renderer.domElement, 0, 0)
+      const output = image.getContext('2d', { willReadFrequently: true })
+      const view = camera.clone()
+      tracer.setScene(scene, view)
+      // Bound the floating-point accumulation targets even for a 4K bath.
+      // Camera view offsets address the original image, preserving pixel pitch
+      // and the projection at every join. Build the BVH once per frame.
+      const cols = Math.ceil(width / 1280),
+        rows = Math.ceil(height / 1280)
+      const gl = renderer.getContext()
+      for (let row = 0; row < rows; row++)
+        for (let col = 0; col < cols; col++) {
+          const x = Math.floor((col * width) / cols),
+            y = Math.floor((row * height) / rows)
+          const w = Math.floor(((col + 1) * width) / cols) - x,
+            h = Math.floor(((row + 1) * height) / rows) - y
+          renderer.setSize(w, h, false)
+          view.setViewOffset(width, height, x, y, w, h)
+          tracer.setCamera(view)
+          tracer.tiles.set(Math.ceil(w / 512), Math.ceil(h / 512))
+          tracer.renderToCanvas = false
+          while (tracer.samples < samples) {
+            signal?.throwIfAborted()
+            if (gl.isContextLost()) throw new Error('Path tracing lost its graphics context.')
+            tracer.renderSample()
+            progress?.((row * cols + col + tracer.samples / samples) / (cols * rows))
+            await yieldFrame()
+          }
+          // Present after the final sample, then synchronise the readback. A
+          // cross-context drawImage can silently return transparent pixels under
+          // GPU memory pressure, even with a valid drawing buffer size.
+          tracer.pausePathTracing = true
+          tracer.renderToCanvas = true
+          try {
+            tracer.renderSample()
+          } finally {
+            tracer.pausePathTracing = false
+          }
+          copyPixels(gl, output, x, y, w, h)
+        }
       return image
     },
     async dispose() {
       await Promise.allSettled(compiling)
+      for (const material of opticalMaterials.values()) material.dispose()
       ground.geometry.dispose()
       ground.material.dispose()
       tracer.dispose()

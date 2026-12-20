@@ -1,9 +1,9 @@
 import { font } from '../animation/draft.js'
-import { clamp, trace } from '../animation/sequence.js?v=11'
+import { clamp, trace } from '../animation/sequence.js?v=12'
 
-import { gelBounds } from '../animation/gel-print.js'
-let filled = false
-export function useFilledType(value) { filled = value }
+import { gelBounds } from '../animation/gel-print.js?v=2'
+let gelForm = null
+export function setGelForm(value) { gelForm = value }
 
 const words = document.querySelector('#words')
 const sets = new Set()
@@ -34,7 +34,7 @@ function measure(text) {
           break
         }
       }
-      const [x0, y0, x1, y1] = filled ? gelBounds(key) : font.bounds[key]
+      const [x0, y0, x1, y1] = gelForm ? gelBounds(key, gelForm) : font.bounds[key]
       cells.push({ key, x })
       left = Math.min(left, x + x0)
       right = Math.max(right, x + x1)

@@ -518,8 +518,8 @@ main.editing #studio {
   padding: 0 17px;
   border: 0;
   border-radius: 22px;
-  background: #f9f9f5;
-  color: #293d37;
+  background: white;
+  color: #233947;
   font: inherit;
   cursor: pointer;
   box-shadow: 0 3px 14px #25342b12;
@@ -532,6 +532,14 @@ main.editing #studio {
   height: 7px;
   margin-right: 9px;
   border-radius: 50%;
-  background: #478780;
+  background: #2da4cc;
 }
 #dock:has([aria-expanded='true']) #drainGel { visibility: hidden; }
+#gelFormRow select {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: #edf2f6;
+}

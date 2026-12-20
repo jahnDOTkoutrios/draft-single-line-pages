@@ -65,7 +65,7 @@ export const machines = {
     color: 'Silicone',
     surface: 'bath',
     tools: ['Satin silicone', 'Matte silicone', 'Polished silicone', 'Soft rubber', 'Pearl silicone'],
-    description: 'Solid Draft letters suspended in gel',
+    description: 'Sculpted silicone suspended in gel',
   },
 }
 export const machineOf = (shot) => shot.machine || 'plotter'
@@ -76,6 +76,7 @@ export function convert(shot, target) {
   for (const entry of [shot, ...shot.changes]) {
     entry.tool = after[Math.max(0, before.indexOf(entry.tool))] ?? after[0]
   }
+  if (target === 'gel') shot.gelForm ??= 'strand'
   shot.machine = target
 }
 export function cameraName(view, model) {

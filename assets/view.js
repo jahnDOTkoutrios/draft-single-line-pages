@@ -1,6 +1,6 @@
 import { Raycaster, Plane, Vector3 } from '../animation/vendor.js?v=6'
-import { clamp } from '../animation/sequence.js?v=11'
-import { bed } from './work.js?v=5'
+import { clamp } from '../animation/sequence.js?v=12'
+import { bed } from './work.js?v=6'
 
 export function controls(canvas, request, actions, reduced) {
   const dial = document.querySelector('#speed')
@@ -16,6 +16,7 @@ export function controls(canvas, request, actions, reduced) {
   const views = ['angled', 'top', 'follow', 'attached']
   const labels = ['3D', 'flat', 'tool-follow', 'tool-mounted']
   let mode = 'angled'
+  let bathView = false
   let camera,
     yaw = 0,
     tilt = 0,
@@ -42,6 +43,7 @@ export function controls(canvas, request, actions, reduced) {
     knob = model.getObjectByName('Feed_dial')
     dial.hidden = !knob
     const drain = model.getObjectByName('Drain_key')
+    bathView = !!drain
     targets = drain ? [drain] : []
     if (model.getObjectByName('Steel_nib')) {
       const tools = model.getObjectByName('Steel_nib').parent
@@ -124,7 +126,7 @@ export function controls(canvas, request, actions, reduced) {
     if (value) {
       // Finish any view transition before mapping touches to the work surface.
       yaw = tilt = 0
-      if (mode === 'follow' || mode === 'attached') setView('top')
+      if (bathView || mode === 'follow' || mode === 'attached') setView('top')
       blend = Number(mode === 'top')
     }
   }
@@ -291,7 +293,7 @@ export function controls(canvas, request, actions, reduced) {
     const r = 1 - blend * blend * (3 - 2 * blend)
     return {
       yaw: ((width < height ? 15 : 20) + yaw) * r,
-      tilt: 90 + ((width < height ? 52 : 45) + tilt - 90) * r,
+      tilt: 90 + ((bathView ? 39 : width < height ? 52 : 45) + tilt - 90) * r,
       zoom,
       viewport,
     }

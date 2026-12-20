@@ -1,8 +1,8 @@
 import { machinePlate } from './mill.js?v=3'
-import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=31'
+import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=32'
 import { drill } from './drill.js'
 import { printer } from './printer.js?v=3'
-import { gel } from './gel.js'
+import { gel } from './gel.js?v=2'
 import { mirror, armSize } from './mirror.js'
 import { sewing } from './sewing.js'
 import { filament } from './filament.js'
@@ -82,6 +82,10 @@ function lighting(scene, renderer) {
   const sky = new THREE.HemisphereLight(hdr ? 5395544 : 9606295, hdr ? 10328725 : 14144980, Math.PI)
   scene.add(key, rim, fill, sky)
   return function setLighting(width, depth, quality, quick) {
+    const icy = scene.userData.machine === 'gel'
+    key.color.setHex(icy ? 0xf6fbff : 16776699)
+    fill.color.setHex(icy ? 0xe7f5ff : 16448767)
+    scene.environmentIntensity = icy ? 0.52 : 0.36
     const mapWidth = Math.min(quality.environment, mobile ? 512 : 1024)
     if (hdr && scene.environment?.image.width !== mapWidth) {
       scene.environment?.dispose()
@@ -500,7 +504,7 @@ function plaque({ parent, x, y, z, width, height, machine, dark }) {
   ctx.fillRect(366, h * 0.19, 2, h * 0.62)
   ctx.font = '32px Draft,monospace'
   ctx.fillText(label.toUpperCase(), 398, h * 0.53, 300)
-  ctx.fillStyle = { printer: '#ed591c', drill: '#ed591c', sewing: '#323941', mirror: '#1239a9', gel: '#428e83' }[machine]
+  ctx.fillStyle = { printer: '#ed591c', drill: '#ed591c', sewing: '#323941', mirror: '#1239a9', gel: '#419dc3' }[machine]
   ctx.fillRect(728, h * 0.5 - 20, 40, 40)
   const map = printedSurface(c, 8)
   map.flipY = true
@@ -698,7 +702,7 @@ export async function makeRig(canvas, paper) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
   const renderer = context
     ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
-    : (await import('./software.js?v=11')).softwareRenderer(canvas, paper)
+    : (await import('./software.js?v=12')).softwareRenderer(canvas, paper)
   if (context) renderer.setClearColor(0xe9e9e9, 1)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
@@ -731,7 +735,7 @@ export async function makeRig(canvas, paper) {
   const supportsStudio = !!context && renderer.extensions.has('EXT_color_buffer_float')
   async function beginStudio() {
     if (!supportsStudio) throw new Error('Studio needs WebGL 2 with floating-point colour buffers.')
-    const { studioSession } = await import('./studio.js')
+    const { studioSession } = await import('./studio.js?v=2')
     studio = studioSession(scene, renderer)
   }
   function endStudio() {
@@ -742,6 +746,7 @@ export async function makeRig(canvas, paper) {
   let preview = false
   function setBed(next, quality = 'high', machine = 'plotter') {
     scene.userData.machine = machine
+    if (context) renderer.setClearColor(machine === 'gel' ? 0xffffff : 0xe9e9e9, 1)
     if (model) {
       scene.remove(model)
       model.traverse((part) => {
@@ -755,7 +760,7 @@ export async function makeRig(canvas, paper) {
     }
     bed = next
     currentQuality = quality
-    const detail = { ...qualityLevels[quality], full: !!context }
+    const detail = { ...qualityLevels[quality], full: !!context, refract: supportsStudio }
     if (!context) {
       // Spend the software renderer's triangle budget on the nib, where it
       // matters at macro distances. Leave the chassis at its original density.
@@ -846,7 +851,7 @@ export async function makeRig(canvas, paper) {
       const travel = (bed.depth * x + bed.width * z) / 2
       const penTop =
         (travel + 0.13) * Math.sin(tilt) +
-        (machine === 'printer' ? 2.65 : machine === 'drill' ? 1.56 : machine === 'sewing' ? 1.65 : machine === 'mirror' ? 0.97 : 1.89) *
+        (machine === 'gel' ? 2.36 : machine === 'printer' ? 2.65 : machine === 'drill' ? 1.56 : machine === 'sewing' ? 1.65 : machine === 'mirror' ? 0.97 : 1.89) *
           Math.cos(tilt)
       let top = Math.max(railTop, penTop)
       let frameWidth = extentX,
@@ -875,7 +880,7 @@ export async function makeRig(canvas, paper) {
       camera.bottom = -halfHeight
       camera.left = -halfHeight * aspect
       camera.right = halfHeight * aspect
-      if (follow) camera.position.set(focus.x, 0.44, focus.z)
+      if (follow) camera.position.set(focus.x, machine === 'gel' ? 0.326 + point.h : 0.44, focus.z)
       else if (shot.paper) camera.position.set(0, 0.326, 0.16)
       else {
         camera.position.set(0, 0, 0)
@@ -892,7 +897,7 @@ export async function makeRig(canvas, paper) {
     return camera
   }
   async function beginTrace() {
-    const { traceSession } = await import('./pathtrace.js')
+    const { traceSession } = await import('./pathtrace.js?v=2')
     return traceSession()
   }
   function traceFrame(session, width, height, signal) {

@@ -1,10 +1,16 @@
 // Sweep a rounded solid through each filled Draft contour. The same ordered
 // strips drive both the metering needle and the mesh reveal during playback.
+import { strand } from './gel-strand.js'
+import { font } from './draft.js'
 import { outlines } from './gel-outlines.js'
 
 const forms = new Map()
 const bounds = new Map()
-export function gelBounds(key) {
+export function gelBounds(key, mode = 'solid') {
+  if (mode === 'strand') {
+    const [x0, z0, x1, z1] = font.bounds[key]
+    return [x0 - 85, z0 - 85, x1 + 85, z1 + 85]
+  }
   if (!bounds.has(key)) {
     const points = outlines[key].flat()
     const xs = points.map((p) => p[0]),
@@ -42,7 +48,7 @@ function form(key, pitch) {
       for (const e of edges) {
         const px = x - e.x,
           pz = z - e.z
-        const crossesRow = (pz >= 0) !== (pz >= e.dz)
+        const crossesRow = pz >= 0 !== pz >= e.dz
         if (crossesRow && px < (pz * e.dx) / e.dz) winding += Math.sign(e.dz)
         const t = Math.max(0, Math.min(1, (px * e.dx + pz * e.dz) / e.length))
         const vx = px - t * e.dx,
@@ -144,7 +150,7 @@ function form(key, pitch) {
         next = corners[(i + 1) % 3]
       const inside = grid[v].d > 0
       if (inside) polygon.push(v)
-      if (inside !== (grid[next].d > 0)) polygon.push(crossing(v, next))
+      if (inside !== grid[next].d > 0) polygon.push(crossing(v, next))
     }
     for (let i = 1; i + 1 < polygon.length; i++) {
       const [u, v, w] = [polygon[0], polygon[i], polygon[i + 1]]
@@ -178,23 +184,33 @@ function form(key, pitch) {
   return value
 }
 
-export function gelMovement(drawing, step, points) {
+export function gelMovement(drawing, step, points, mode, trace) {
   const bodies = []
   for (const glyph of drawing.glyphs || []) {
     const scale = drawing.scale
     const pitch = scale > 0.001 ? 7 : 12
-    const shape = form(glyph.key, pitch)
-    const height = Math.min(scale * 1.8, 0.17 / 85)
-    const body = { shape, glyph, scale, height, cuts: [] }
+    const solid = mode === 'solid'
+    const shape = solid ? form(glyph.key, pitch) : strand(glyph.key, trace)
+    const height = solid ? Math.min(scale * 2.45, 0.22 / 85) : Math.min(scale * 1.6, 0.27 / 150)
+    const box = font.bounds[glyph.key]
+    const centerZ = glyph.z + ((box[1] + box[3]) * scale) / 2
+    // Put neighbouring letters on the same rising plane, including multiple
+    // lines, while keeping custom tall beds inside the physical bath.
+    const slope = (0.34 * height) / scale
+    const elevation = solid ? 0.34 : 0.46 - 0.21 * Math.tanh((centerZ * slope) / 0.21)
+    const body = { shape, glyph, scale, height, elevation, cuts: [] }
     bodies.push(body)
     for (const strip of shape.strips) {
       for (const [i, p] of strip.entries()) {
         const pos = { x: glyph.x + p.x * scale, z: glyph.z + p.z * scale }
         const tip = points.at(-1),
           distance = Math.hypot(pos.x - tip.x, pos.z - tip.z)
-        const h = 0.235 + p.y * height
+        const h = elevation + p.y * height
         if (!i) step(pos, h + 0.026, 0.003 + distance * 0.32)
-        step(pos, h, ((0.002 + (!i ? 0 : distance * 0.72)) * pitch) / 14, true)
+        const duration = solid
+          ? ((0.002 + (!i ? 0 : distance * 0.72)) * pitch) / 14
+          : 0.003 + Math.hypot(distance, h - points.at(-1).h) * 1.6
+        step(pos, h, duration, true)
         body.cuts.push({ time: points.at(-1).time, end: p.end })
       }
     }

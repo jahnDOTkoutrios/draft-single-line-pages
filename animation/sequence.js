@@ -1,6 +1,6 @@
-import { machines, machineOf, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=31'
+import { machines, machineOf, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=32'
 import { markSurface, prepareMarks, drawMark } from './process.js'
-import { gelBounds, gelMovement } from './gel-print.js'
+import { gelBounds, gelMovement } from './gel-print.js?v=2'
 import { font } from './draft.js'
 
 export const pens = {
@@ -65,7 +65,7 @@ function lettering(shot, bed) {
       }
       const key =
         shot.alternate && font.strokes[char + '.' + shot.alternate] ? char + '.' + shot.alternate : char
-      const [x0, y0, x1, y1] = shot.machine === 'gel' ? gelBounds(key) : font.bounds[key]
+      const [x0, y0, x1, y1] = shot.machine === 'gel' ? gelBounds(key,shot.gelForm || 'strand') : font.bounds[key]
       left = Math.min(left, cursor + x0)
       right = Math.max(right, cursor + x1)
       top = Math.min(top, baseline + y0)
@@ -190,7 +190,7 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
       }
     }
   }
-  const bodies = machine === 'gel' ? gelMovement(drawing, step, points) : null
+  const bodies = machine === 'gel' ? gelMovement(drawing, step, points, shot.gelForm, trace) : null
   layer = passes - 1
   if (shot.park) travel(park)
   if (sewing) {

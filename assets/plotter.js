@@ -1,11 +1,11 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=16'
-import { clamp, paperRenderer } from '../animation/sequence.js?v=11'
-import { machines, doublePen } from '../animation/machines.js?v=31'
+import { makeRig } from '../animation/rig.js?v=17'
+import { clamp, paperRenderer } from '../animation/sequence.js?v=12'
+import { machines, doublePen } from '../animation/machines.js?v=32'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
-import { layout, readText, typesetting, useFilledType } from './type.js?v=3'
-import { bed, work } from './work.js?v=5'
-import { controls } from './view.js?v=8'
+import { layout, readText, typesetting, setGelForm } from './type.js?v=4'
+import { bed, work } from './work.js?v=6'
+import { controls } from './view.js?v=9'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -22,6 +22,7 @@ const palette = {
   Green: '#00896a',
   Violet: '#9e55f6',
 }
+const bathBlue = '#129dd5'
 const surfaces = new Map()
 const paper = document.createElement('canvas')
 const paint = paperRenderer(paper, matchMedia('(pointer:coarse)').matches ? 1400 : 2100)
@@ -392,7 +393,7 @@ for (const [name, color] of Object.entries(palette)) {
   item.setAttribute('aria-label', name)
   item.style.setProperty('--colour', color)
   item.onclick = () => {
-    active.change({ color })
+    active.change({ color: item.value })
     updateTools()
   }
   el('palette').append(item)
@@ -451,9 +452,19 @@ async function switchMachine(id) {
 function choose(id) {
   if (!rig || active?.machine === id) return
   const fresh = !surfaces.has(id)
-  if (fresh) surfaces.set(id, work(id, active?.color ?? palette.Blue))
+  const blue = id === 'gel' ? bathBlue : palette.Blue
+  const inherited = active?.color
+  const swatch = el('palette').querySelector('[aria-label="Blue"]')
+  swatch.value = blue
+  swatch.style.setProperty('--colour', blue)
+  if (fresh) {
+    const color = !inherited || [bathBlue, palette.Blue].includes(inherited) ? blue : inherited
+    surfaces.set(id, work(id, color))
+  }
   active = surfaces.get(id)
-  useFilledType(id === 'gel')
+  setGelForm(id === 'gel' ? active.gelForm : null)
+  el('gelFormRow').hidden = id !== 'gel'
+  el('gelForm').value = active.gelForm
   el('drainGel').hidden = id !== 'gel'
   el('drainGel').textContent = active.drained ? 'Refill gel' : 'Drain gel'
   const model = machines[id]
@@ -499,6 +510,11 @@ function choose(id) {
   updateTools()
   refresh()
   if (fresh && !draw.disabled) start()
+}
+el('gelForm').onchange = e => {
+  active.gelForm = e.target.value
+  setGelForm(active.gelForm)
+  edit()
 }
 function toggleGel() {
   if (active?.machine !== 'gel') return

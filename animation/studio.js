@@ -204,6 +204,9 @@ export function studioSession(scene, renderer) {
   }
   return {
     render(model, camera) {
+      const icy = scene.userData.machine === 'gel'
+      renderer.setClearColor(icy ? 0xffffff : 0xeeeeec)
+      panel.color.setHex(icy ? 0xf6fbff : 0xfffaf2)
       const { width, height } = renderer.domElement
       const { right, left, far, near } = key.shadow.camera
       frustum.value[0] = right - left
