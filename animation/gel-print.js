@@ -1,7 +1,8 @@
 // Sweep a rounded solid through each filled Draft contour. The same ordered
 // strips drive both the metering needle and the mesh reveal during playback.
-import { strand } from './gel-strand.js'
 import { font } from './draft.js'
+import { strand } from './gel-strand.js'
+import { roundShape } from './gel-round.js'
 import { outlines } from './gel-outlines.js'
 import { defaultGelForm, gelProfiles, gelValue, wholeText } from './gel-profiles.js?v=2'
 import { sweep, swept, sweepBounds } from './gel-sweep.js?v=2'
@@ -125,88 +126,15 @@ function solidField(key, pitch) {
   return { grid, cols, rows }
 }
 
-// Small, overlapping sweeps keep a crossing that comes later in a glyph
-// from cutting a hole in the previously deposited stroke. Neighbouring
-// runs share their endpoint and use a common grid and radius there.
-function roundField(strip, pitch) {
-  const radius = beadRadius(gelProfiles.round.setting.max)
-  const xs = strip.map(p => p.x), zs = strip.map(p => p.z)
-  const left = Math.floor((Math.min(...xs) - radius) / pitch) * pitch
-  const back = Math.floor((Math.min(...zs) - radius) / pitch) * pitch
-  const right = Math.max(...xs) + radius, front = Math.max(...zs) + radius
-  const cols = Math.ceil((right - left) / pitch) + 3
-  const rows = Math.ceil((front - back) / pitch) + 3
-  const startX = left - 1.08 * pitch,
-    startZ = back - 1.08 * pitch
-  const grid = Array.from({ length: cols * rows }, (_, i) => ({
-    x: startX + (i % cols) * pitch,
-    z: startZ + Math.floor(i / cols) * pitch,
-    distance: Infinity,
-    owner: null,
-  }))
-  const reach = radius + pitch * 3
-  for (let i = 1; i < strip.length; i++) {
-    const a = strip[i - 1],
-      b = strip[i]
-    const dx = b.x - a.x,
-      dz = b.z - a.z
-    const length2 = dx * dx + dz * dz
-    const minX = Math.max(0, Math.floor((a.x - reach - startX) / pitch))
-    const maxX = Math.min(cols - 1, Math.ceil((a.x + reach - startX) / pitch))
-    const minZ = Math.max(0, Math.floor((a.z - reach - startZ) / pitch))
-    const maxZ = Math.min(rows - 1, Math.ceil((a.z + reach - startZ) / pitch))
-    for (let j = minZ; j <= maxZ; j++)
-      for (let k = minX; k <= maxX; k++) {
-        const cell = grid[j * cols + k]
-        const x = cell.x - a.x,
-          z = cell.z - a.z
-        const t = Math.max(0, Math.min(1, (x * dx + z * dz) / (length2 || 1)))
-        const vx = t * dx - x,
-          vz = t * dz - z
-        const r = a.radius + (b.radius - a.radius) * t
-        const distance = vx * vx + vz * vz + (radius * radius - r * r)
-        if (distance >= cell.distance) continue
-        cell.distance = distance
-        cell.nx = vx
-        cell.nz = vz
-        cell.owner = t < 0.5 ? a : b
-      }
-  }
-  for (let i = 0; i < grid.length; i++) {
-    const p = grid[i]
-    p.d = radius - Math.sqrt(Math.max(0, p.distance))
-    if (p.d <= 0) continue
-    p.y = p.ny = Math.sqrt(radius * radius - p.distance)
-    p.nx = (grid[i - 1].distance - grid[i + 1].distance) / (4 * pitch)
-    p.nz = (grid[i - cols].distance - grid[i + cols].distance) / (4 * pitch)
-  }
-  return { grid, cols, rows }
-}
-
 function form(key, pitch, mode, thickness, trace, radii) {
   if (mode === 'strand') return strand(key, trace)
   const round = mode === 'round'
   const cacheKey = [key, pitch, mode, round ? thickness : 0].join('/')
   if (!radii && forms.has(cacheKey)) return forms.get(cacheKey)
-  const value = { pos: [], normal: [], indices: [], strips: [] }
-  if (round) {
-    let index = 0
-    for (const path of font.strokes[key]) {
-      const strip = trace(path).map(p => ({
-        x: p.x, z: p.y, y: 0, faces: [], radius: radii ? radii[index++] : beadRadius(thickness),
-      }))
-      // trace() samples every five font units. Cap each run separately
-      // but keep a single uninterrupted motion and time for each sample.
-      for (let i = 0; i < strip.length - 1; i += 64)
-        meshField(roundField(strip.slice(i, i + 65), pitch), value, true)
-      for (const p of strip) {
-        for (const index of p.faces) value.indices.push(index)
-        p.end = value.indices.length
-        delete p.faces
-      }
-      value.strips.push(strip)
-    }
-  } else meshField(solidField(key, pitch), value, false)
+  const value = round
+    ? roundShape(key, trace, beadRadius(thickness), radii)
+    : { pos: [], normal: [], indices: [], strips: [] }
+  if (!round) meshField(solidField(key, pitch), value)
   if (radii) return value
   // Thickness previews can generate many variants. Active clips retain
   // their own references after a shape leaves the cache.
@@ -215,7 +143,7 @@ function form(key, pitch, mode, thickness, trace, radii) {
   return value
 }
 
-function meshField({ grid, cols, rows }, { pos, normal, indices, strips }, round) {
+function meshField({ grid, cols, rows }, { pos, normal, indices, strips }) {
   const edgeCache = new Map(),
     vertexCache = new Map()
   function crossing(a, b) {
@@ -253,20 +181,16 @@ function meshField({ grid, cols, rows }, { pos, normal, indices, strips }, round
   function face(a, b, c) {
     const corners = [a, b, c],
       polygon = []
-    let target = indices
     for (let i = 0; i < 3; i++) {
       const v = corners[i],
         next = corners[(i + 1) % 3]
       const inside = grid[v].d > 0
-      if (inside) {
-        if (round && target === indices) target = grid[v].owner.faces
-        polygon.push(v)
-      }
+      if (inside) polygon.push(v)
       if (inside !== grid[next].d > 0) polygon.push(crossing(v, next))
     }
     for (let i = 1; i + 1 < polygon.length; i++) {
       const [u, v, w] = [polygon[0], polygon[i], polygon[i + 1]]
-      target.push(vertex(u, 1), vertex(v, 1), vertex(w, 1), vertex(w, -1), vertex(v, -1), vertex(u, -1))
+      indices.push(vertex(u, 1), vertex(v, 1), vertex(w, 1), vertex(w, -1), vertex(v, -1), vertex(u, -1))
     }
   }
   for (let j = 0; j < rows - 1; j++) {
@@ -277,7 +201,6 @@ function meshField({ grid, cols, rows }, { pos, normal, indices, strips }, round
         before = indices.length
       face(a, a + cols, a + 1)
       face(a + 1, a + cols, a + cols + 1)
-      if (round) continue
       if (before === indices.length) {
         run = null
         continue
@@ -302,7 +225,7 @@ export function changeBead(body, time, thickness, trace) {
   const { cuts, scale, glyph } = body
   const start = cuts.findIndex(cut => cut.time > time)
   if (start < 0) return body
-  const radii = body.radii?.slice() ?? new Float64Array(cuts.length).fill(body.bead / scale)
+  const radii = body.radii?.slice() ?? new Float64Array(cuts.length).fill(body.shape.strips[0][0].radius)
   const initial = radii[Math.max(0, start - 1)]
   const target = beadRadius(thickness)
   for (let i = start; i < cuts.length; i++) {

@@ -1,6 +1,6 @@
-import { movement, position } from '../animation/sequence.js?v=18'
+import { movement, position } from '../animation/sequence.js?v=19'
 import { setCutDepth } from './cut-depth.js'
-import { adjustGel, gelSlots, remainingGel } from './gel-settings.js?v=2'
+import { adjustGel, gelSlots, remainingGel } from './gel-settings.js?v=3'
 import { machines, secondInk, gelParkHeight } from '../animation/machines.js?v=34'
 import { defaultGelForm, gelProfiles, gelValue, wholeText } from '../animation/gel-profiles.js?v=2'
 

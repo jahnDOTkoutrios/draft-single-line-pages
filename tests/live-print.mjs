@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { work } from '../assets/work.js'
 import { penAt, position } from '../animation/sequence.js'
-import { changeBead, gelMovement, gelShape } from '../animation/gel-print.js?v=7'
+import { changeBead, gelMovement, gelShape } from '../animation/gel-print.js?v=8'
 
 const letters = {
   scale: 0.0014,

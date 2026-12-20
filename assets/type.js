@@ -1,6 +1,6 @@
 import { font } from '../animation/draft.js'
-import { clamp, trace } from '../animation/sequence.js?v=18'
-import { gelBounds, gelSpacing } from '../animation/gel-print.js?v=7'
+import { clamp, trace } from '../animation/sequence.js?v=19'
+import { gelBounds, gelSpacing } from '../animation/gel-print.js?v=8'
 import { textFootprint } from '../animation/gel-sweep.js?v=2'
 
 let gelForm = null

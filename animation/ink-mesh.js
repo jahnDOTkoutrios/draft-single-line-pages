@@ -1,6 +1,6 @@
 // The live paper texture changes every frame. In Blender keep one clean
 // sheet and reveal only the new strokes or needle contacts on each frame.
-import { penAt, pens, position } from './sequence.js?v=18'
+import { penAt, pens, position } from './sequence.js?v=19'
 import { doublePen, nibOffset, secondInk } from './machines.js?v=35'
 import { prepareMarks } from './process.js'
 import { BufferGeometry, Float32BufferAttribute } from './vendor.js?v=6'

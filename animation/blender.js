@@ -1,6 +1,6 @@
 import { glbFile } from './glb.js'
 import { inkMeshes, inkSheet } from './ink-mesh.js'
-import { paperRenderer } from './sequence.js?v=18'
+import { paperRenderer } from './sequence.js?v=19'
 import { machines } from './machines.js?v=35'
 
 // Use only referenced vertices. Cutters and growing prints reserve capacity

@@ -3,8 +3,9 @@ import * as T from './vendor.js?v=6'
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
 import { gelKey, siliconeTint } from './gel-light.js?v=2'
 import { crest, outlet, solidFront, strandEnds, wetFoot } from './gel-flow.js?v=5'
+import { roundTip } from './gel-round.js'
 import { defaultGelForm } from './gel-profiles.js?v=2'
-import { penAt } from './sequence.js?v=18'
+import { penAt } from './sequence.js?v=19'
 
 const finishes = {
   // Roughness, metallic component, satin sheen, clear coating.
@@ -118,6 +119,27 @@ function closure(parent, geometry) {
   mesh.castShadow = mesh.receiveShadow = true
   parent.add(mesh)
   return mesh
+}
+
+function showRoundTip(piece, ring) {
+  const { pos, normal, indices } = roundTip(ring)
+  let wall = piece.wall
+  if (!wall) {
+    const geo = new T.BufferGeometry()
+    geo.setIndex(indices)
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+    geo.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
+    wall = piece.wall = closure(piece.mesh, geo)
+  } else {
+    const { position, normal: surface } = wall.geometry.attributes
+    position.array.set(pos)
+    surface.array.set(normal)
+    position.needsUpdate = surface.needsUpdate = true
+  }
+  const geo = wall.geometry
+  geo.setAttribute('color', absorption(geo.attributes.normal, 1, geo.attributes.color))
+  geo.computeBoundingSphere()
+  wall.visible = true
 }
 
 // Keep one reusable buffer per printed colour. The exposed scan line
@@ -353,6 +375,16 @@ function deposits(root) {
         const done = Math.min(end, lo)
         mesh.visible = done > start
         mesh.geometry.setDrawRange(0, mesh.visible ? cuts[done - 1].end - offset : 0)
+        if (shape.tips) {
+          // A stopped pass remains on the bed after the live nozzle leaves.
+          // Only the colour owning the last deposited ring should close it.
+          const ring = lo > start && lo <= end ? shape.tips[lo - 1] : null
+          if (piece.tip === ring) continue
+          piece.tip = ring
+          if (ring) showRoundTip(piece, ring)
+          else if (piece.wall) piece.wall.visible = false
+          continue
+        }
         if (piece.front || clip.shot.gelForm === 'strand') {
           const progress = lo > start && lo < cuts.length ? cuts[lo - 1].end : 0
           if (progress === piece.progress) continue
