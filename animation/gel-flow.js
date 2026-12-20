@@ -80,9 +80,14 @@ export function crest(shape) {
 }
 
 export function outlet(clip, tip) {
-  const body = clip?.bodies?.[0]
+  const body = clip?.bodies?.findLast(b => b.start <= tip.index)
   if (!body) return { h: tip.h }
-  const { scale, height, shape, bead } = body
+  const { scale, height, shape } = body
+  let bead = body.bead
+  if (body.radii) {
+    const next = body.cuts.findIndex(cut => cut.time >= tip.time)
+    bead = body.radii.at(next) * scale
+  }
   const rim = shape.courses ? lip * height : 0
   const strand = clip.shot.gelForm === 'strand'
   const gap = clamp(0.018 + scale * 36, 0.027, 0.095)
@@ -112,7 +117,7 @@ export function outlet(clip, tip) {
   const lag = radius * (shape.courses ? .48 : .22) * (a.ink ? 1 : smoothstep(t, 0, 1))
   const inward = shape.courses ? scale * lip * .82 : 0
   return {
-    h, radius, release,
+    h, radius, release, bead, rim,
     x: -ux * lag + uz * inward,
     z: -uz * lag - ux * inward,
     depth: h - (retract ? a.h : tip.h) - (bead || (strand ? 49 * height : 0)),

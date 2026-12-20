@@ -511,11 +511,16 @@ export function machinePlate({ model, bed, detail }) {
         i < timeline.clips.length && (timeline.clips[i].layerStart ?? layerStart) === layerStart;
         i++
       ) {
-        const s = timeline.clips[i].shot
-        const rack = [s, ...(s.changes || [])]
-        if (rack.some((v) => v.tool === 'V-bit'))
-          resolution = Math.max(resolution, Math.ceil(24 / (s.cutDepth || 1.6)))
-        if (rack.some((v) => v.tool === 'Fine mill')) resolution = Math.max(resolution, 28)
+        const clip = timeline.clips[i]
+        const rack = [clip.shot, ...(clip.shot.changes || [])]
+        if (rack.some(v => v.tool === 'V-bit')) {
+          // A live pass can contain several depths. Preserve shallow grooves
+          // even after the operator switches to a deeper cut.
+          for (const { b, tool } of sweeps(clip))
+            if (tool === 'V-bit')
+              resolution = Math.max(resolution, Math.ceil(24 / Math.max(0.3, -b.h * 100)))
+        }
+        if (rack.some(v => v.tool === 'Fine mill')) resolution = Math.max(resolution, 28)
       }
       if (resolution !== n) {
         n = resolution

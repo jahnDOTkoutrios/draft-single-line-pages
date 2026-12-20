@@ -1,6 +1,6 @@
 import { Raycaster, Plane, Vector3 } from '../animation/vendor.js?v=6'
-import { clamp } from '../animation/sequence.js?v=14'
-import { bed } from './work.js?v=8'
+import { clamp } from '../animation/sequence.js?v=15'
+import { bed } from './work.js?v=9'
 
 export function controls(canvas, request, actions, reduced) {
   const hardware = [...document.querySelectorAll('#stage .hardware')]

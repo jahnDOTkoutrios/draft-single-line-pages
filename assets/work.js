@@ -1,4 +1,6 @@
-import { movement, position } from '../animation/sequence.js?v=14'
+import { movement, position } from '../animation/sequence.js?v=15'
+import { setCutDepth } from './cut-depth.js'
+import { adjustGel, gelSlots, remainingGel } from './gel-settings.js'
 import { machines, secondInk, gelParkHeight } from '../animation/machines.js?v=34'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js'
 
@@ -39,7 +41,12 @@ export function work(machine, color) {
   function current() {
     return state.timeline.clips.at(-1)
   }
+  function replace(clip) {
+    state.timeline = { bed, clips: [...state.timeline.clips.slice(0, -1), clip] }
+  }
+  let slots, pending, pace
   function clear() {
+    slots = pending = null
     state.running = state.paused = false
     state.drawing = null
     state.time = 0
@@ -54,20 +61,37 @@ export function work(machine, color) {
       missing: [],
     }
   }
-  // Changing the nozzle edits only the latest pass. Keep earlier
-  // layers, colour changes and the playback fraction on the new path.
-  function reshape(box) {
+  // The portion already printed becomes a normal earlier pass. Keep its
+  // original time base so colour and material changes stay where they were.
+  function continueGel() {
+    const { count, time } = pending
+    pending = null
     const clip = current()
-    if (!state.drawing || (!state.running && state.time < clip.base)) return
-    const fraction = state.running ? state.time / clip.base : 1
-    state.drawing = drawingFor(box)
-    const shot = { ...clip.shot, ...nozzle() }
-    const next = pass(shot, state.drawing, clip.points[0])
-    next.write = clip.write
+    const tip = position(clip, clip.write + time)
     const clips = state.timeline.clips.slice(0, -1)
-    clips.push(next)
-    state.timeline = { bed, clips }
-    state.time = fraction * next.base
+    if (count) {
+      const points = clip.points.slice(0, tip.index + 1)
+      if (time > points.at(-1).time) points.push(tip)
+      clips.push({ ...clip, points, bodies: clip.bodies.slice(0, count) })
+    }
+    slots = slots.slice(count)
+    const shot = options()
+    state.drawing = remainingGel(slots, shot)
+    const next = pass(shot, state.drawing, tip)
+    next.write = clip.write + time
+    state.time -= time
+    state.timeline = { bed, clips: [...clips, next] }
+  }
+  function reshape() {
+    if (!state.running || machine !== 'gel') return
+    const result = adjustGel(current(), state.time, state)
+    if (result.clip !== current()) replace(result.clip)
+    pending = result.boundary
+    if (pending && pending.time <= state.time) {
+      continueGel()
+      return
+    }
+    if (!result.live) return pending ? 'next letter' : 'next print'
   }
   function start(box) {
     if (state.running) stop()
@@ -75,7 +99,12 @@ export function work(machine, color) {
     const from = current().points.at(-1)
     if (!state.drawing) clips.length = 0
     state.drawing = drawingFor(box)
-    const next = pass(options(), state.drawing, from)
+    const shot = options()
+    if (machine === 'gel') slots = gelSlots(state.drawing, shot, bed)
+    pending = null
+    const next = pass(shot, state.drawing, from)
+    // Keep playback speed stable when the remaining letters become a new pass.
+    pace = Math.max(1, next.base / 26)
     const previous = clips.at(-1)
     if (previous) next.write = previous.write + previous.points.at(-1).time
     clips.push(next)
@@ -85,6 +114,7 @@ export function work(machine, color) {
     state.time = 0
   }
   function stop() {
+    slots = pending = null
     // Editing text interrupts a pass. Preserve only the portion already made.
     const clip = current()
     const tip = position(clip, clip.write + state.time)
@@ -100,31 +130,30 @@ export function work(machine, color) {
     Object.assign(state, values)
     if (!state.running) return
     const previous = current()
-    const shot = previous.shot
     const at = state.time / previous.base
-    shot.changes = shot.changes.filter((change) => change.at < at)
-    shot.changes.push({ at, tool: state.tool, color: state.color, color2: state.color2 })
-    const clips = state.timeline.clips
-    clips[clips.length - 1] = { ...pass(shot, state.drawing, previous.points[0]), write: previous.write }
-    state.timeline = { bed, clips }
+    const changes = previous.shot.changes.filter(change => change.at < at)
+    changes.push({ at, tool: state.tool, color: state.color, color2: state.color2 })
+    const shot = { ...previous.shot, changes }
+    // A material or cutter swap must not rebuild a variable-width bead,
+    // a partly completed stack of layers or the earlier Z profile.
+    if (machine === 'gel' || machine === 'drill') replace({ ...previous, shot, cuts: undefined })
+    else replace({ ...pass(shot, state.drawing, previous.points[0]), write: previous.write })
   }
   function setDepth(value) {
     state.cutDepth = value
-    const clip = current()
-    // Keep the head in place while adjusting the depth of the latest cut.
-    for (const point of clip.points) {
-      if (point.h < 0) point.h = -value / 100
-    }
-    clip.shot.cutDepth = value
-    delete clip.cuts
-    state.timeline = { ...state.timeline }
+    if (state.running) replace(setCutDepth(current(), state.time, value))
   }
   function advance(dt, instant) {
-    const clip = current()
+    let clip = current()
     if (state.running && !state.paused) {
       state.time = instant
         ? clip.base
-        : Math.min(clip.base, state.time + dt * state.speed * Math.max(1, clip.base / 26))
+        : Math.min(clip.base, state.time + dt * state.speed * pace)
+      if (pending && state.time >= pending.time) {
+        continueGel()
+        clip = current()
+        state.time = instant ? clip.base : Math.min(state.time, clip.base)
+      }
       if (state.time >= clip.base) state.running = false
     }
     const tip = position(clip, clip.write + state.time)

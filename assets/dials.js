@@ -1,4 +1,4 @@
-import { clamp } from '../animation/sequence.js?v=14'
+import { clamp } from '../animation/sequence.js?v=15'
 
 let shown, timer
 export function notify(element) {

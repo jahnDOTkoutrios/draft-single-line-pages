@@ -2,9 +2,9 @@ import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
 import { gelKey, siliconeTint } from './gel-light.js?v=2'
-import { crest, outlet, wetFoot } from './gel-flow.js'
+import { crest, outlet, wetFoot } from './gel-flow.js?v=2'
 import { defaultGelForm } from './gel-profiles.js'
-import { penAt } from './sequence.js?v=14'
+import { penAt } from './sequence.js?v=15'
 
 const finishes = {
   // Roughness, metallic component, satin sheen, clear coating.
@@ -256,11 +256,10 @@ function deposits(root) {
       finish(stream.material, tool, color)
       stream.position.set(tip.x, 0.326 + flow.h, tip.z)
       stream.visible = true
-      const body = live.bodies[0]
-      if (body.bead || body.shape.courses) {
-        const radius = body.bead || flow.radius * .97
+      if (flow.bead || flow.rim) {
+        const radius = flow.bead || flow.radius * .97
         finish(bead.material, tool, color)
-        if (body.bead) bead.position.set(tip.x, 0.326 + flow.h - flow.depth - radius, tip.z)
+        if (flow.bead) bead.position.set(tip.x, 0.326 + flow.h - flow.depth - radius, tip.z)
         else bead.position.set(tip.x + flow.x, 0.326 + flow.h - flow.depth, tip.z + flow.z)
         bead.scale.setScalar(radius * (1 - flow.release))
         bead.visible = true
@@ -647,7 +646,7 @@ export function gel({ model, bed, group, plaque, detail }) {
   const print = deposits(model)
   return (shot, point) => {
     const clip = shot.timeline?.clips[shot.index]
-    const form = shot.gelForm ?? clip?.shot.gelForm ?? defaultGelForm
+    const form = shot.printingForm ?? shot.gelForm ?? clip?.shot.gelForm ?? defaultGelForm
     const flow = outlet(clip, point)
     group.position.y = floor + flow.h
     setNozzle(form, point.roll)

@@ -1,14 +1,14 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=24'
-import { clamp, paperRenderer } from '../animation/sequence.js?v=14'
+import { makeRig } from '../animation/rig.js?v=25'
+import { clamp, paperRenderer } from '../animation/sequence.js?v=15'
 import { machines, doublePen } from '../animation/machines.js?v=34'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
-import { layout, readText, typesetting, setGelForm } from './type.js?v=7'
-import { bed, work } from './work.js?v=8'
+import { layout, readText, typesetting, setGelForm } from './type.js?v=8'
+import { bed, work } from './work.js?v=9'
 import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
 import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
-import { controls } from './view.js?v=13'
-import { dial, notify } from './dials.js'
+import { controls } from './view.js?v=14'
+import { dial, notify } from './dials.js?v=2'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -53,7 +53,7 @@ function frame(now) {
   if (exporting || !rig || !active || document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
   const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
   last = now
-  const { running, machine, timeline, color, tool, speed } = active
+  const { running, machine, color, tool, speed } = active
   const moving = running && !active.paused
   const ratio = Math.min(
     2.25,
@@ -68,7 +68,10 @@ function frame(now) {
     active.gelLevel += Math.sign(delta) * Math.min(Math.abs(delta), reduced ? 1 : dt*1.25)
     if (active.gelLevel !== target) request()
   }
+  const previous = active.timeline
   const point = active.advance(dt, reduced)
+  const { timeline } = active
+  if (machine === 'gel' && (timeline !== previous || (running && !active.running))) syncGelForm()
   sound.motion(machine, point, moving && active.running && !el('stage').inert, dt)
   const index = timeline.clips.length - 1
   const dirty = paint(timeline, index, point)
@@ -76,6 +79,7 @@ function frame(now) {
     ...view.pose(dt),
     gelLevel: active.gelLevel,
     gelForm: active.gelForm,
+    printingForm: active.running ? timeline.clips[index].shot.gelForm : active.gelForm,
     drained: active.drained,
     cutDepth: active.cutDepth,
     machine,
@@ -219,7 +223,6 @@ function start() {
   place(null)
   const { text } = readText()
   active.start(layout(text, anchor, size))
-  if (active.machine === 'gel') active.lastPrint = text
   last = null
   status.textContent = machines[active.machine].action + ' ' + text
   refresh()
@@ -515,14 +518,14 @@ const forms = Object.keys(gelProfiles)
 const nozzle = dial(el('gelForm'), sound, index => {
   active.gelForm = forms[index]
   syncGelForm()
-  reshape()
+  reshape(el('gelForm'))
 })
 const amount = dial(el('gelThickness'), sound, value => {
   const { setting } = gelProfiles[active.gelForm]
   if (!setting) return
   active[setting.key] = value
   setGelForm(active.gelForm, value)
-  reshape()
+  reshape(el('gelThickness'))
 })
 const depth = dial(el('cutDepth'), sound, value => {
   active.setDepth(value)
@@ -559,9 +562,9 @@ function syncGelForm() {
   }
   setGelForm(gelForm, gelValue(active))
 }
-function reshape() {
-  const { text } = readText()
-  if (!draw.disabled && active.lastPrint === text) active.reshape(layout(text, anchor, size))
+function reshape(control) {
+  const when = active.reshape()
+  if (when) control.dataset.readout += ' · ' + when
   refresh()
 }
 function syncDrain() {
