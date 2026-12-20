@@ -89,11 +89,22 @@ export function exportGeometry(geometry) {
 
 // A screen-space guide identifies pigment boundaries and curved surfaces.
 // It is used for weights only. Even the darkest shadows still come from rays.
-function makeGuide(source) {
+function makeGuide(source, bath) {
   const guide = new MeshBasicMaterial({
     color: source.color, map: source.map, vertexColors: source.vertexColors,
     side: source.side, alphaTest: source.alphaTest,
   })
+  // Reserve independent guide ranges for the tray and the print, even
+  // with white silicone. A single grazing normal must not isolate a pixel.
+  const silicone = bath && source.transmission > 0 && source.transmission < 1
+  const normalWeight = silicone ? '.075' : '.15'
+  let alpha = '.5 + .5 * n.z'
+  if (bath) {
+    alpha = '.75 + .24 * n.z'
+    if (source.userData.shadowReceiver) alpha = '0.'
+    if (silicone) alpha = '.25 + .08 * n.z'
+  }
+  guide.customProgramCacheKey = () => alpha
   guide.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 guideNormal;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
@@ -102,7 +113,7 @@ function makeGuide(source) {
     shader.fragmentShader = 'varying vec3 guideNormal;\n' + shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `vec3 n = guideNormal / max(length(guideNormal), 1e-5);
-       gl_FragColor = vec4(.70 * sqrt(max(diffuseColor.rgb, vec3(0.))) + .15 * (1. + n), .5 + .5 * n.z);`,
+       gl_FragColor = vec4(.70 * sqrt(max(diffuseColor.rgb, vec3(0.))) + ${normalWeight} * (1. + n), ${alpha});`,
     )
   }
   return guide
@@ -113,34 +124,74 @@ const fragment = `
   uniform sampler2D guide;
   uniform int stride;
   uniform float strength;
-  varying vec2 vUv;
+  uniform bool bath;
+  uniform bool finalPass;
+  bool isPrint(vec4 g) {
+    return bath && g.a > .1 && g.a < .4;
+  }
 
-  void main() {
-    ivec2 size = textureSize(map, 0);
-    ivec2 p = ivec2(gl_FragCoord.xy);
-    vec4 center = texelFetch(map, p, 0);
-    vec4 ref = texelFetch(guide, p, 0);
-    vec3 base = sqrt(max(center.rgb, vec3(0.)));
-    vec3 sum = vec3(0.);
-    float total = 0.;
-    for (int j = -2; j <= 2; j++) {
-      for (int i = -2; i <= 2; i++) {
-        ivec2 q = clamp(p + ivec2(i,j) * stride, ivec2(0), size - 1);
-        vec4 dg = texelFetch(guide, q, 0) - ref;
-        vec3 c = max(texelFetch(map, q, 0).rgb, vec3(0.));
-        vec3 dc = sqrt(c) - base;
-        // Limit the influence of a lone bright or dark path on its own
-        // weight. The independent guide still protects a one-pixel stroke.
-        float distance2 = dot(dc,dc);
-        float penalty = strength * distance2;
-        if (stride == 1) penalty = min(penalty, 3.5);
-        float w = exp2(-.45 * float(i*i + j*j) - 155. * dot(dg,dg) - penalty);
-        sum += w * c;
-        total += w;
+  // The guide is single-sampled. Smooth the silhouette at pixel scale
+  // after denoising, without softening the chassis or its lettering.
+  vec3 silhouette(ivec2 p, ivec2 limit, vec3 center, bool printPixel) {
+    vec3 sum = 4. * center;
+    float total = 4.;
+    const ivec2 crossTap[4] = ivec2[4](ivec2(-1,0), ivec2(1,0), ivec2(0,-1), ivec2(0,1));
+    for (int i = 0; i < 4; i++) {
+      ivec2 q = clamp(p + crossTap[i], ivec2(0), limit);
+      if (printPixel || isPrint(texelFetch(guide, q, 0))) {
+        sum += texelFetch(map, q, 0).rgb;
+        total += 1.;
       }
     }
-    vec3 result = sum / total;
-    if (stride == 4) {
+    return sum / total;
+  }
+
+  vec3 denoise(ivec2 p, ivec2 limit, vec3 center, vec4 ref) {
+    bool floorPixel = bath && ref.a < .05;
+    bool silicone = isPrint(ref);
+    if (stride == 0) return silhouette(p, limit, center, silicone);
+    if (stride == 8 && !floorPixel) return center;
+
+    vec3 base = sqrt(max(center, vec3(0.)));
+    vec4 sum = vec4(0.), nearby = vec4(0.);
+    // Use a wider kernel on soft shadows. On the silicone, relax normal
+    // rejection only for the first pass, before resolving fine highlights.
+    float guideWeight = silicone ? (stride == 1 ? 8. : 260.) : 155.;
+    float sensitivity = floorPixel ? strength * .22 : strength;
+    for (int j = -2; j <= 2; j++) {
+      for (int i = -2; i <= 2; i++) {
+        ivec2 q = clamp(p + ivec2(i,j) * stride, ivec2(0), limit);
+        vec4 neighbor = texelFetch(guide, q, 0);
+        vec4 dg = neighbor - ref;
+        // Don't borrow light from the tray or a different pigment.
+        if (silicone && (!isPrint(neighbor) || dot(dg.rgb,dg.rgb) > .0324)) continue;
+        vec3 c = max(texelFetch(map, q, 0).rgb, vec3(0.));
+        vec3 dc = sqrt(c) - base;
+        float penalty = sensitivity * dot(dc,dc);
+        if (stride == 1) penalty = min(penalty, silicone ? .08 : 3.5);
+        if (silicone && stride == 2) penalty = min(penalty, 1.5);
+        float radius2 = float(i*i + j*j);
+        sum += vec4(c, 1.) * exp2(-.45 * radius2 - guideWeight * dot(dg,dg) - penalty);
+        if (silicone && stride == 4)
+          nearby += vec4(c, 1.) * exp2(-.18 * radius2 - 6. * dot(dg,dg));
+      }
+    }
+    vec3 result = sum.rgb / sum.a;
+    // At grazing angles a small cluster of dark paths can survive both
+    // fine passes. Estimate local fill independently of the centre colour.
+    if (silicone && stride == 4) {
+      vec3 ambient = nearby.rgb / nearby.a;
+      float ratio = dot(result, vec3(.33)) / max(1e-5, dot(ambient, vec3(.33)));
+      result = mix(ambient, result, smoothstep(.68, .94, ratio));
+    }
+    return result;
+  }
+
+  void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec4 center = texelFetch(map, p, 0);
+    vec3 result = denoise(p, textureSize(map, 0) - 1, center.rgb, texelFetch(guide, p, 0));
+    if (finalPass) {
       #if defined(TONE_MAPPING)
         result = toneMapping(result);
       #endif
@@ -151,8 +202,9 @@ const fragment = `
   }`
 
 // Edge-aware à trous filter, in linear light. Its support is 2 * (1 + 2 + 4).
-const border = 14
-export function tileWindow(x, y, w, h, width, height) {
+// Gel adds a wider shadow pass and a one-pixel silhouette pass.
+export function tileWindow(x, y, w, h, width, height, bath = false) {
+  const border = bath ? 31 : 14
   const left = Math.min(x, border), top = Math.min(y, border)
   const right = Math.min(width - x - w, border), bottom = Math.min(height - y - h, border)
   return { left, top, bottom, tw: w + left + right, th: h + top + bottom }
@@ -160,8 +212,9 @@ export function tileWindow(x, y, w, h, width, height) {
 
 export function createResolve() {
   let guide, scratch
-  const materials = new Map()
-  function resolve(target, renderer, quad, scene, camera, samples) {
+  // The same ground can appear in both kinds of shot during a video.
+  const standardGuides = new Map(), gelGuides = new Map()
+  function resolve(target, renderer, quad, scene, camera, samples, bath) {
     if (!guide) {
       guide = target.clone()
       guide.depthBuffer = true
@@ -170,12 +223,14 @@ export function createResolve() {
       scratch.texture.type = HalfFloatType
       quad.material.fragmentShader = fragment
       Object.assign(quad.material.uniforms, {
+        bath: { value: false }, finalPass: { value: false },
         guide: { value: guide.texture }, stride: { value: 1 }, strength: { value: 1 },
       })
       quad.material.needsUpdate = true
     }
     for (const buffer of [guide, scratch]) buffer.setSize(target.width, target.height)
     const previous = renderer.getRenderTarget()
+    const materials = bath ? gelGuides : standardGuides
     const originals = []
     try {
       for (const mesh of scene.children) {
@@ -187,7 +242,7 @@ export function createResolve() {
           mesh.visible = false
           continue
         }
-        if (!materials.has(src)) materials.set(src, makeGuide(src))
+        if (!materials.has(src)) materials.set(src, makeGuide(src, bath))
         mesh.material = materials.get(src)
         mesh.material.color.copy(src.color)
         mesh.material.map = src.map
@@ -195,10 +250,13 @@ export function createResolve() {
       renderer.setRenderTarget(guide)
       renderer.render(scene, camera)
       const u = quad.material.uniforms
-      // The accumulation is finished, so use its buffer for the middle pass.
+      u.bath.value = bath
+      // Reuse the accumulation buffer on alternating passes.
       for (const [step, input, output, k] of [
-        [1, target, scratch, .22], [2, scratch, target, 1.2], [4, target, null, 5],
+        [1, target, scratch, .22], [2, scratch, target, 1.2], [4, target, bath ? scratch : null, 5],
+        ...(bath ? [[8, scratch, target, 2.2], [0, target, null, 0]] : []),
       ]) {
+        u.finalPass.value = !output
         u.stride.value = step
         u.strength.value = k * samples
         u.map.value = input.texture
@@ -218,7 +276,8 @@ export function createResolve() {
     dispose() {
       guide?.dispose()
       scratch?.dispose()
-      for (const material of materials.values()) material.dispose()
+      for (const cache of [standardGuides, gelGuides])
+        for (const material of cache.values()) material.dispose()
     },
   }
 }

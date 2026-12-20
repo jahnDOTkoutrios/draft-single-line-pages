@@ -3,7 +3,7 @@
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
-import { balanceLights, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=2'
+import { balanceLights, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=3'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -85,6 +85,7 @@ export function traceSession() {
     new PlaneGeometry(160, 160),
     new MeshStandardMaterial({ color: 0xcacac7, roughness: 1 }),
   )
+  ground.material.userData.shadowReceiver = true
   ground.rotation.x = -Math.PI / 2
   ground.position.y = -0.003
   const copies = new WeakMap()
@@ -128,6 +129,7 @@ export function traceSession() {
         const tray = source.clone()
         tray.emissive.setHex(0x485d70)
         tray.roughness = 0.62
+        tray.userData.shadowReceiver = true
         opticalMaterials.set(source, tray)
       }
       return opticalMaterials.get(source)
@@ -216,7 +218,7 @@ export function traceSession() {
       const cols = Math.ceil(width / 1280),
         rows = Math.ceil(height / 1280)
       tracer.renderToCanvasCallback = (target, renderer, quad) =>
-        filter.resolve(target, renderer, quad, scene, view, samples)
+        filter.resolve(target, renderer, quad, scene, view, samples, bath)
       tracer.setScene(scene, view)
       const gl = renderer.getContext()
       for (let row = 0; row < rows; row++)
@@ -226,7 +228,7 @@ export function traceSession() {
           const w = Math.floor(((col + 1) * width) / cols) - x,
             h = Math.floor(((row + 1) * height) / rows) - y
           // Sample across tile boundaries, then read back only the interior.
-          const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height)
+          const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height, bath)
           origin?.set(x - left, height - y - h - bottom)
           renderer.setSize(tw, th, false)
           view.setViewOffset(width, height, x - left, y - top, tw, th)

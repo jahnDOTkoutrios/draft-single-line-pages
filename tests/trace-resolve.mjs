@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BufferGeometry, Color, Float32BufferAttribute } from '../animation/vendor.js'
+import { BufferGeometry, Color, Float32BufferAttribute, MeshStandardMaterial } from '../animation/vendor.js'
 import { tracedSilicone } from '../animation/pathtrace.js'
-import { balanceLights, exportGeometry, tileWindow, transmissionShader } from '../animation/trace-resolve.js'
+import { balanceLights, createResolve, exportGeometry, tileWindow, transmissionShader } from '../animation/trace-resolve.js'
 
 test('the pinned tracer handles exit rays and applies the diffuse fraction once', () => {
   const bundle = readFileSync(new URL('../animation/pathtracer-deps.js', import.meta.url), 'utf8')
@@ -77,13 +77,58 @@ test('the denoising margin spans all filter taps without extending past image ed
       const x = Math.floor(width * i / cols), y = Math.floor(height * j / rows)
       const w = Math.floor(width * (i + 1) / cols) - x
       const h = Math.floor(height * (j + 1) / rows) - y
-      const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height)
-      assert.equal(x - left, Math.max(0, x - 14))
-      assert.equal(y - top, Math.max(0, y - 14))
-      assert.equal(x - left + tw, Math.min(width, x + w + 14))
-      assert.equal(y - top + th, Math.min(height, y + h + 14))
-      assert.equal(th - h - top, bottom)
+      for (const [bath, margin] of [[false, 14], [true, 31]]) {
+        const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height, bath)
+        assert.equal(x - left, Math.max(0, x - margin))
+        assert.equal(y - top, Math.max(0, y - margin))
+        assert.equal(x - left + tw, Math.min(width, x + w + margin))
+        assert.equal(y - top + th, Math.min(height, y + h + margin))
+        assert.equal(th - h - top, bottom)
+      }
     }
+  }
+})
+
+test('switching gel and standard shots restores guides and outputs only the final pass', () => {
+  const filter = createResolve()
+  const target = { texture: {}, clone: () => ({ texture: {}, setSize() {}, dispose() {} }) }
+  const ground = new MeshStandardMaterial()
+  ground.userData.shadowReceiver = true
+  const mesh = { isMesh: true, material: ground }
+  const tank = { isMesh: true, visible: true, material: { transmission: 1 } }
+  const scene = { children: [mesh, tank] }
+  const uniforms = { map: {} }
+  const passes = [], guides = []
+  let current = target
+  const renderer = {
+    getRenderTarget: () => current,
+    setRenderTarget: buffer => { current = buffer },
+    render() {
+      guides.push(mesh.material)
+      assert.equal(tank.visible, false)
+    },
+  }
+  const quad = {
+    material: { uniforms },
+    render() {
+      assert.notEqual(current?.texture, uniforms.map.value)
+      assert.equal(uniforms.finalPass.value, current === null)
+      passes.push(uniforms.stride.value)
+    },
+  }
+  try {
+    for (const bath of [true, false, true]) {
+      filter.resolve(target, renderer, quad, scene, {}, 8, bath)
+      assert.deepEqual(passes.splice(0), bath ? [1, 2, 4, 8, 0] : [1, 2, 4])
+      assert.equal(current, target)
+      assert.equal(mesh.material, ground)
+      assert.equal(tank.visible, true)
+    }
+    assert.notEqual(guides[0].customProgramCacheKey(), guides[1].customProgramCacheKey())
+    assert.equal(guides[0], guides[2])
+  } finally {
+    filter.dispose()
+    ground.dispose()
   }
 })
 
