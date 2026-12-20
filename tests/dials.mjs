@@ -55,6 +55,17 @@ test('the same dial switches between signed angles and widths, and a cancelled p
   assert.equal(element['aria-valuemax'], '140')
 })
 
+test('menu choices and the matching dial share stops and skip repeated values', () => {
+  const { element, events, sync, key } = knob()
+  sync(gelProfiles.twist.setting, 35)
+  sync.select(-45)
+  sync.select(-45)
+  sync.select(-44)
+  assert.deepEqual(events, [['clicks', 1], ['value', -45]])
+  key('ArrowRight')
+  assert.equal(element.dataset.readout, 'Angle -40°')
+})
+
 test('changing another control retires the previous readout', () => {
   const a = knob(), b = knob()
   a.sync(gelProfiles.extrude.setting, 100)

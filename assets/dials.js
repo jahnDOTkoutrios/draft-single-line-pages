@@ -86,5 +86,10 @@ export function dial(element, sound, apply) {
     element.classList.remove('turning')
     drag = null
   }
+  // Picking an exact stop in the menu makes one click, like tapping the dial.
+  sync.select = value => {
+    const next = stops.indexOf(value)
+    if (next >= 0 && next !== index) turn(next, true)
+  }
   return sync
 }

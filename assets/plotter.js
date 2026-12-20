@@ -2,7 +2,7 @@ import { machineSound } from './sound.js?v=5'
 import { makeRig } from '../animation/rig.js?v=40'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=20'
 import { machines, doublePen } from '../animation/machines.js?v=36'
-import { machineArt, toolArt } from '../animation/tool-art.js?v=4'
+import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=5'
 import { layout, readText, typesetting, setGelForm } from './type.js?v=12'
 import { bed, work } from './work.js?v=13'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
@@ -10,7 +10,7 @@ import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?
 import { controls } from './view.js?v=17'
 import { mobileDock } from './dock.js?v=3'
 import { exportDrawing } from './still.js?v=5'
-import { dial, notify } from './dials.js?v=2'
+import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
@@ -306,7 +306,14 @@ function picker(button, menu) {
     if (on) for (const other of pickers) if (other !== open) other(false)
     button.setAttribute('aria-expanded', String(on))
     menu.inert = !on && !button.hidden
-    if (menu.id === 'pens') menu.setAttribute('aria-hidden', String(!on))
+    if (menu.id === 'pens') {
+      menu.setAttribute('aria-hidden', String(!on))
+      if (on && active.machine === 'gel') {
+        const list = el('toolOptions')
+        const selected = list.querySelector('[aria-pressed=true]')
+        list.scrollTop = selected.offsetTop - (list.clientHeight - selected.offsetHeight) / 2
+      }
+    }
   }
   const expanded = () => button.getAttribute('aria-expanded') === 'true'
   function close() {
@@ -345,8 +352,11 @@ const tools = picker(el('pen'), el('pens'))
 const colours = picker(el('colourOpen'), el('palette'))
 mobileDock(view.resize, colours, textControls.close)
 const icon = (id) => '<svg viewBox="0 0 32 28" aria-hidden="true">' + machineArt[id] + '</svg>'
-const art = (tool) =>
-  '<svg viewBox="0 0 24 32" aria-hidden="true"><g stroke="none">' + toolArt[tool] + '</g></svg>'
+function toolIcon(key) {
+  return active.machine === 'gel'
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + nozzleArt[key] + '</svg>'
+    : '<svg viewBox="0 0 24 32" aria-hidden="true"><g stroke="none">' + toolArt[key] + '</g></svg>'
+}
 for (const [id, model] of Object.entries(machines)) {
   const row = document.createElement('button')
   row.dataset.model = id
@@ -393,9 +403,10 @@ function updateTools() {
   for (const item of el('palette').querySelectorAll('button')) item.hidden = paired || active.machine === 'drill'
   el('stylus').style.setProperty('--paint2', active.color2)
   el('stylus').style.setProperty('--paint', color)
-  el('tool').innerHTML = art(tool)
-  el('pen-name').textContent = tool
-  for (const item of el('pens').children) item.setAttribute('aria-pressed', String(item.value === tool))
+  const key = active.machine === 'gel' ? active.gelForm : tool
+  el('tool').innerHTML = toolIcon(key)
+  el('pen-name').textContent = active.machine === 'gel' ? gelProfiles[key].name : tool
+  for (const item of el('toolOptions').children) item.setAttribute('aria-pressed', String(item.value === key))
   for (const item of el('palette').querySelectorAll('button'))
     item.setAttribute('aria-pressed', String(item.value === color))
   request()
@@ -464,21 +475,29 @@ function choose(id, incoming) {
   el('colourOpen').hidden = id === 'drill' || !document.querySelector('main').classList.contains('compact')
   colours.open(false)
   el('clear').setAttribute('aria-label', 'Clear ' + model.surface)
-  const prompt = 'Choose ' + model.noun.toLowerCase()
+  const gel = id === 'gel'
+  const prompt = gel ? 'Choose a nozzle' : 'Choose ' + model.noun.toLowerCase()
+  el('stylus').classList.toggle('nozzles', gel)
   el('pen').setAttribute('aria-description', prompt)
   el('pens').setAttribute('aria-label', prompt)
-  el('pens').replaceChildren()
-  model.tools.forEach((tool, i) => {
+  const options = el('toolOptions')
+  options.replaceChildren()
+  const choices = gel ? forms : model.tools
+  choices.forEach((tool, i) => {
     const row = document.createElement('button')
     row.value = tool
     row.style.setProperty('--n', i)
-    row.innerHTML = '<span class="tool">' + art(tool) + '</span>' + tool
+    if (gel) row.setAttribute('aria-description', gelProfiles[tool].label)
+    row.innerHTML = '<span class="tool">' + toolIcon(tool) + '</span>' + (gel ? gelProfiles[tool].name : tool)
     row.onclick = () => {
-      if (active.tool !== tool) active.change({ tool })
-      updateTools()
+      if (gel) nozzle.select(i)
+      else if (active.tool !== tool) {
+        active.change({ tool })
+        updateTools()
+      }
       tools.close()
     }
-    el('pens').append(row)
+    options.append(row)
   })
   status.textContent = model.label
   updateTools()
@@ -489,13 +508,16 @@ const forms = Object.keys(gelProfiles)
 const nozzle = dial(el('gelForm'), sound, index => {
   active.gelForm = forms[index]
   syncGelForm()
+  updateTools()
   reshape(el('gelForm'))
 })
+const slider = el('nozzleAmount')
+slider.oninput = () => amount.select(slider.valueAsNumber)
 const amount = dial(el('gelThickness'), sound, value => {
   const { setting } = gelProfiles[active.gelForm]
   if (!setting) return
   active[setting.key] = value
-  setGelForm(active.gelForm, value)
+  syncGelForm()
   reshape(el('gelThickness'))
 })
 const depth = dial(el('cutDepth'), sound, value => {
@@ -514,7 +536,10 @@ function syncPanel() {
       text: n => n.toFixed(1) + ' mm',
     }, active.cutDepth)
   }
-  if (active.machine !== 'gel') return setGelForm(null)
+  if (active.machine !== 'gel') {
+    el('nozzleSetting').hidden = true
+    return setGelForm(null)
+  }
   nozzle({
     min: 0, max: forms.length - 1, value: forms.indexOf(defaultGelForm), name: 'Gel nozzle',
     text: index => gelProfiles[forms[index]].name,
@@ -527,11 +552,20 @@ function syncGelForm() {
   const { name, label, setting } = gelProfiles[gelForm]
   el('gelForm').dataset.readout = name
   el('gelForm').setAttribute('aria-description', label)
+  const panel = el('nozzleSetting')
+  panel.hidden = !setting
+  const value = gelValue(active)
   if (setting) {
-    amount(setting, gelValue(active))
+    amount(setting, value)
     el('gelThickness').setAttribute('aria-description', setting.label)
+    const { min, max, step, unit } = setting
+    Object.assign(slider, { min, max, step, value })
+    slider.setAttribute('aria-valuetext', value + unit)
+    slider.style.setProperty('--fill', (value - min) / (max - min) * 100 + '%')
+    panel.querySelector('label').textContent = setting.name
+    panel.querySelector('output').value = value + unit
   }
-  setGelForm(gelForm, gelValue(active))
+  setGelForm(gelForm, value)
 }
 function reshape(control) {
   const when = active.reshape(() => layout(readText().text, anchor, size))

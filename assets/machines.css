@@ -570,6 +570,41 @@ main.editing #lighting,
 
 #stylus #pens { width: max-content; min-width: 100%; }
 #pens button { white-space: nowrap; }
+#stylus.nozzles :is(#tool, .tool) { transform: none; }
+#stylus.nozzles :is(#tool, .tool) svg { width: 23px; height: 23px; stroke-width: 1.8; }
+#stylus.nozzles #pens { display: flex; flex-direction: column; overflow: hidden; }
+#stylus.nozzles #toolOptions { position: relative; overflow-y: auto; overscroll-behavior: contain; }
+#stylus.nozzles #pens:not([inert]) button {
+  --delay: calc(170ms - var(--n) * 20ms);
+  transition-delay: 0ms, var(--delay), var(--delay);
+}
+#nozzleSetting:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  flex: none;
+  margin: 4px 12px 0;
+  padding: 12px 0 2px;
+  border-top: 1px solid #fff3;
+  font-size: 14px;
+}
+#nozzleSetting output { color: var(--sky); }
+#nozzleAmount {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  margin: 0;
+  background: linear-gradient(to right, var(--sky) var(--fill), #fff4 var(--fill)) center / 100% 3px no-repeat;
+}
+#nozzleAmount::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  background: white;
+  border-radius: 50%;
+}
+#nozzleAmount::-moz-range-thumb { border: none; width: 16px; height: 16px; background: white; }
+#nozzleAmount:focus-visible { outline: 1px solid var(--sky); border-radius: 12px; }
 #pairInk input {
   appearance: none;
   background: transparent;
@@ -821,6 +856,19 @@ main.compact.wide #palette button::before { width: 23px; }
 main.compact.wide #palette button::after { width: 29px; }
 main.compact.wide #dock :is(#machineOpen, #pen, #colourOpen) { gap: 4px; }
 main.compact.wide #dock #pens { left: 50%; translate: -50% 0; transform-origin: center bottom; }
+main.compact.wide .nozzles #toolOptions {
+  display: grid;
+  grid-template-columns: max-content max-content;
+}
+main.compact.wide .nozzles #pens button { height: 44px; }
+main.compact.wide #nozzleSetting:not([hidden]) {
+  grid-template-columns: 4em 1fr 4em;
+  align-items: center;
+  padding: 3px 0 0;
+  margin-top: 2px;
+}
+main.compact.wide #nozzleSetting output { text-align: right; }
+main.compact.wide #nozzleAmount { grid-area: 1 / 2; }
 /* Leave room for Studio on older installations of the portfolio. */
 main.compact.legacy-host:not(.wide) { --bottom: 22px; }
 main.compact.legacy-host #dock { padding-right: calc(var(--size) + var(--gap)); }

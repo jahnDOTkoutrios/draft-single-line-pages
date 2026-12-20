@@ -82,6 +82,19 @@ export const toolArt = {
   Reverse: stitch('M4 11h16l-6-6m6 16H4l6 6', 2.4),
 }
 
+// The toolbar shows the shape printed by each nozzle. Double contours
+// distinguish the two modes that transform the entire text together.
+export const nozzleArt = {
+  extrude: '<path d="m3 7 9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/>',
+  twist: '<path d="M4 3h16c0 8-16 10-16 18h16C20 13 4 11 4 3Z"/>',
+  revolve: '<path d="M2 12h20M16 6a5 9 0 1 0 1 10M16 2v5h-4"/>',
+  solid: '<rect x="3" y="4" width="18" height="16" rx="6" fill="currentColor" fill-opacity=".26"/><path d="M7 10q0-2 2-2h3"/>',
+  round: '<circle cx="12" cy="12" r="7.5" stroke-width="4"/>',
+  strand: '<path d="M3 16C6 16 6 8 9 8s3 8 6 8 3-8 6-8" stroke-width="3.5"/>',
+  twistAll: '<path d="M3 3h18c0 8-18 10-18 18h18C21 13 3 11 3 3ZM9 3c0 8 6 10 6 18M15 3c0 8-6 10-6 18"/>',
+  revolveAll: '<path d="M12 2v20M3 9c5-7 18-4 18 1s-13 8-18 2M3 5v4h4M3 14c0 7 18 7 18 0"/>',
+}
+
 // One silhouette per machine, legible even when a timeline clip has no room for a label.
 export const machineArt = {
   gel: '<path d="M12 3h8v4l-4 4-4-4zM3 12v12h26V12M3 16c9-5 17 5 26 0"/>',
