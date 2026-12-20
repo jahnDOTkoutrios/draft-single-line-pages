@@ -1,7 +1,7 @@
 import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
-import { gelKey, siliconeTint } from './gel-light.js?v=2'
+import { gelKey } from './gel-light.js?v=3'
 import { crest, outlet, solidFront, strandEnds, wetFoot } from './gel-flow.js?v=5'
 import { roundTip } from './gel-round.js?v=2'
 import { defaultGelForm } from './gel-profiles.js?v=3'
@@ -49,7 +49,7 @@ function silicone() {
 
 function finish(material, tool, color) {
   const [roughness, metalness, sheen, coating] = finishes[tool] || finishes['Satin silicone']
-  material.color.set(siliconeTint(color))
+  material.color.set(color)
   material.emissive.copy(material.color).multiplyScalar(0.065)
   material.roughness = roughness
   material.metalness = metalness
@@ -625,7 +625,7 @@ export function gel({ model, bed, group, plaque, detail }) {
   box(head, 0, railY + 0.045, 0.105, 0.084, 0.014, 0.006, 0.003, pressure)
   cylinder(head, 0, railY + 0.145, 0, 0.052, 0.056, 0.021, trim)
   cylinder(head, 0, railY + 0.17, 0, 0.028, 0.033, 0.03, steel)
-  const barrel = mat(0x1397d2, 0.2)
+  const barrel = mat(0x005fff, 0.2)
   cylinder(head, 0, 1.625, 0, 0.061, 0.061, 0.196, barrel)
   for (const y of [1.525, 1.725]) cylinder(head, 0, y, 0, 0.073, 0.073, 0.026, steel)
   for (let mark = 0; mark <= 6; mark++) {
@@ -795,7 +795,7 @@ export function gel({ model, bed, group, plaque, detail }) {
       lastZ = point.z
     }
     pressure.emissiveIntensity = point.ink ? 1.35 : 0.08
-    barrel.color.set(siliconeTint(shot.color))
+    barrel.color.set(shot.color)
     print(shot, point, flow, form)
   }
 }

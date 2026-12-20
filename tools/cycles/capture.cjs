@@ -14,7 +14,7 @@ async function capture(machine) {
   const canvas = document.createElement('canvas'), paper = canvas.cloneNode()
   const rig = await makeRig(canvas, paper)
   const model = rig.setBed(bed, 'high', machine)
-  const job = work(machine, machine === 'gel' ? '#009ccc' : '#005fff')
+  const job = work(machine, '#005fff')
   // Exercise the feed, since a parked printer spool otherwise looks rigid
   // relative to the portal and would leave an imprint when it spins.
   if (machine === 'printer') job.start({paths: () => [[{x:0,z:0},{x:1,z:1}]], scale:1})

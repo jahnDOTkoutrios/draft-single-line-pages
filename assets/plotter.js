@@ -1,11 +1,10 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=39'
+import { makeRig } from '../animation/rig.js?v=40'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=20'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=4'
 import { layout, readText, typesetting, setGelForm } from './type.js?v=12'
 import { bed, work } from './work.js?v=13'
-import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=17'
@@ -441,15 +440,7 @@ function choose(id, incoming) {
   if (!rig || active?.machine === id) return
   clearTimeout(gelTimer)
   const fresh = !surfaces.has(id)
-  const blue = id === 'gel' ? bathBlue : palette.Blue
-  const inherited = active?.color
-  const swatch = el('palette').querySelector('[aria-label="Blue"]')
-  swatch.value = blue
-  swatch.style.setProperty('--colour', blue)
-  if (fresh) {
-    const color = !inherited || [bathBlue, palette.Blue].includes(inherited) ? blue : inherited
-    surfaces.set(id, work(id, color))
-  }
+  if (fresh) surfaces.set(id, work(id, active?.color ?? palette.Blue))
   active = surfaces.get(id)
   syncPanel()
   const model = machines[id]
