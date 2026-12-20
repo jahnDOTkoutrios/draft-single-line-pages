@@ -1,13 +1,14 @@
 import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
-import { gelKey, siliconeTint } from './gel-light.js'
+import { gelKey, siliconeTint } from './gel-light.js?v=2'
+import { crest, outlet, wetFoot } from './gel-flow.js'
 import { defaultGelForm } from './gel-profiles.js'
 import { penAt } from './sequence.js?v=14'
 
 const finishes = {
   // Roughness, metallic component, satin sheen, clear coating.
-  'Satin silicone': [0.68, 0.06, 0.46, 0.19],
+  'Satin silicone': [0.54, 0, 0.26, 0.10],
   'Matte silicone': [0.86, 0, 0.21, 0.025],
   'Polished silicone': [0.24, 0, 0.12, 0.53],
   'Soft rubber': [0.95, 0, 0.39, 0.015],
@@ -23,8 +24,11 @@ function softEdge(shader) {
       #if NUM_DIR_LIGHTS > 0
         float glancing = 1.0 - saturate(dot(normal, geometryViewDir));
         float wrap = smoothstep(-0.45,0.65,dot(normal,directionalLights[0].direction));
-        vec3 highlight = mix(vec3(0.37,0.76,1.0),diffuse,0.54);
-        outgoingLight += highlight * glancing * glancing * (0.055 + 0.47 * wrap);
+        // A broad scattering lobe carries the pigment into the shaded
+        // side. Restrict the pale highlight to the lit, glancing edge.
+        vec3 highlight = mix(vec3(0.28,0.78,1.0),diffuse,0.56);
+        outgoingLight += diffuse * (0.16 + 0.10 * wrap);
+        outgoingLight += highlight * glancing * glancing * (0.05 + 0.46 * wrap);
       #endif
       #include <opaque_fragment>
     `,
@@ -37,13 +41,13 @@ function silicone() {
   material.sheenColor.setHex(0xc1e8fb)
   material.sheenRoughness = 0.58
   material.specularColor.setHex(0xe0f3ff)
-  material.emissive.setHex(0x061120)
   return material
 }
 
 function finish(material, tool, color) {
   const [roughness, metalness, sheen, coating] = finishes[tool] || finishes['Satin silicone']
   material.color.set(siliconeTint(color))
+  material.emissive.copy(material.color).multiplyScalar(0.065)
   material.roughness = roughness
   material.metalness = metalness
   material.sheen = sheen
@@ -56,33 +60,138 @@ function finish(material, tool, color) {
 // away from the key. This soft falloff is fixed to the bed. The physical
 // material still reflects the room and lights as the camera moves.
 const key = new T.Vector3(...gelKey).normalize()
-function absorption(normals, ratio) {
+function absorption(normals, ratio, attribute) {
   // The path tracer merges these with white RGBA attributes on the chassis.
-  const rgb = new Float32Array(normals.count * 4)
+  const rgb = attribute?.array ?? new Float32Array(normals.count * 4)
   const n = new T.Vector3()
   for (let i = 0; i < normals.count; i++) {
     n.fromBufferAttribute(normals, i)
     n.y *= ratio
     const light = T.MathUtils.smoothstep(n.normalize().dot(key), -0.5, 0.82)
-    rgb[i * 4] = 0.11 + 0.89 * light
-    rgb[i * 4 + 1] = 0.09 + 0.91 * light
-    rgb[i * 4 + 2] = 0.125 + 0.875 * light
+    rgb[i * 4] = 0.36 + 0.64 * light
+    rgb[i * 4 + 1] = 0.47 + 0.53 * light
+    rgb[i * 4 + 2] = 0.68 + 0.32 * light
     rgb[i * 4 + 3] = 1
   }
-  return new T.Float32BufferAttribute(rgb, 4)
+  if (!attribute) return new T.Float32BufferAttribute(rgb, 4)
+  attribute.needsUpdate = true
+  return attribute
+}
+
+// The walls and top of the bath share a closed volume. Estimate the light
+// path to the opposite face along the view ray for a cool, deeper centre
+// and a clearer meniscus. This also follows the fill height during a drain.
+function suspension(material, half) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.bathHalf = { value: half }
+    shader.vertexShader = 'varying vec3 tankPoint;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n tankPoint = position * vec3(1., modelMatrix[1].y, 1.);',
+    )
+    shader.fragmentShader = `
+      varying vec3 tankPoint;
+      uniform vec3 bathHalf;
+    ` + shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+        vec3 ray = inverseTransformDirection(geometryViewDir,viewMatrix);
+        vec3 centre = tankPoint - vec3(0.,bathHalf.y,0.);
+        vec3 exitDistance = (bathHalf + sign(ray) * centre) / max(abs(ray),vec3(0.0001));
+        float distanceInGel = max(0.,min(exitDistance.x,min(exitDistance.y,exitDistance.z)));
+        vec3 transmittance = exp(-distanceInGel * vec3(.32,.21,.115));
+        vec3 scatter = vec3(.038,.148,.27);
+        outgoingLight = mix(scatter,outgoingLight,transmittance);
+        float edge = 1.0 - saturate(dot(normal,geometryViewDir));
+        float surface = smoothstep(-.012,.012,tankPoint.y-2.0*bathHalf.y);
+        outgoingLight += vec3(.52,.87,1.)*surface*edge*edge*.31;
+        #include <opaque_fragment>
+      `,
+    )
+  }
 }
 
 // A mesh's ordered triangles correspond to needle positions in the clip.
 // Draw ranges support reverse seeks, interrupted passes and layered colours.
 function deposits(root) {
   const buffers = new WeakMap(),
-    clips = new Map()
+    clips = new Map(),
+    rims = new WeakMap()
+  const foot = wetFoot()
+  const stream = new T.Mesh(foot.geometry, silicone())
+  stream.name = 'GelPrint'
+  stream.visible = false
+  stream.receiveShadow = true
+  root.add(stream)
   const bead = new T.Mesh(new T.SphereGeometry(1, 32, 16), silicone())
   bead.geometry.setAttribute('color', absorption(bead.geometry.attributes.normal, 1))
   bead.name = 'GelPrint'
   bead.castShadow = bead.receiveShadow = true
   bead.visible = false
   root.add(bead)
+  function makeRim(shape, ratio, source) {
+    // Ink changes and repeated letters share the same buffers. Each
+    // coloured section only needs a separate index range and transform.
+    let data = rims.get(shape)
+    if (!data) {
+      const { pos, normal, indices, ...ranges } = crest(shape)
+      const template = new T.BufferGeometry()
+      template.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+      template.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
+      template.setIndex(indices)
+      data = { template, ...ranges }
+      rims.set(shape, data)
+    }
+    const { template } = data
+    const geo = new T.BufferGeometry()
+    if (data.ratio !== ratio) {
+      data.ratio = ratio
+      data.tint = absorption(template.attributes.normal, ratio)
+    }
+    geo.setAttribute('position', template.attributes.position)
+    geo.setAttribute('normal', template.attributes.normal)
+    geo.setAttribute('color', data.tint)
+    geo.setIndex(template.index)
+    const mesh = new T.Mesh(geo, source.material)
+    mesh.name = 'GelPrint'
+    mesh.position.copy(source.position)
+    mesh.scale.copy(source.scale)
+    mesh.castShadow = mesh.receiveShadow = true
+    root.add(mesh)
+    return { mesh, data, ends: [] }
+  }
+  // Close the two exposed sections of the rolled edge. The colour of each
+  // end belongs to the material actually deposited there, even during a swap.
+  function showRim(rim, start, end, cut) {
+    const { mesh, data, ends } = rim
+    const lower = data.covered[cut], upper = Math.min(cut, data.limit)
+    const from = Math.max(start, lower), to = Math.min(end, upper)
+    mesh.visible = to > from
+    if (!mesh.visible) return
+    mesh.geometry.setDrawRange(from * data.stride, (to - from) * data.stride)
+    let count = 0
+    function close(at) {
+      if (!ends[count]) {
+        const cap = new T.Mesh(bead.geometry, mesh.material)
+        cap.name = 'GelPrint'
+        cap.scale.setScalar(data.lip)
+        mesh.add(cap)
+        ends.push(cap)
+      }
+      const cap = ends[count++]
+      const { position, normal } = mesh.geometry.attributes
+      const v = at * data.sides
+      cap.position.fromBufferAttribute(position, v)
+      cap.position.x -= data.lip * normal.getX(v)
+      cap.position.z -= data.lip * normal.getZ(v)
+      cap.visible = true
+    }
+    if (lower !== data.starts[lower] && from === lower) close(lower)
+    if (upper < data.limit && upper !== data.starts[upper]) {
+      if (to === upper) close(upper)
+      if (from <= data.starts[upper] && data.starts[upper] < to) close(data.starts[upper])
+    }
+    for (let i = count; i < ends.length; i++) ends[i].visible = false
+  }
   function build(clip) {
     const pieces = []
     for (const body of clip.bodies || []) {
@@ -128,29 +237,43 @@ function deposits(root) {
         mesh.name = 'GelPrint'
         mesh.castShadow = mesh.receiveShadow = true
         root.add(mesh)
-        pieces.push({ mesh, cuts: body.cuts, start, end, offset })
+        pieces.push({ mesh, body, start, end, offset })
         start = end
       }
     }
     return pieces
   }
-  return (shot, tip) => {
-    bead.visible = false
+  return (shot, tip, flow, form) => {
+    stream.visible = bead.visible = false
     if (!shot.timeline) return
     // Close the growing strand at the needle, including between two samples.
     const live = shot.timeline.clips[shot.index]
-    const radius = live.bodies?.[0]?.bead
-    if (radius && tip.ink && tip.time < live.points.at(-1).time) {
+    if (flow.radius) {
       const { color, tool } = penAt(live, tip.time)
-      finish(bead.material, tool, color)
-      bead.position.set(tip.x, 0.326 + tip.h, tip.z)
-      bead.scale.setScalar(radius)
-      bead.visible = true
+      foot.update(flow, form, tip.roll)
+      const { normal, color: tint } = foot.geometry.attributes
+      foot.geometry.setAttribute('color', absorption(normal, 1, tint))
+      finish(stream.material, tool, color)
+      stream.position.set(tip.x, 0.326 + flow.h, tip.z)
+      stream.visible = true
+      const body = live.bodies[0]
+      if (body.bead || body.shape.courses) {
+        const radius = body.bead || flow.radius * .97
+        finish(bead.material, tool, color)
+        if (body.bead) bead.position.set(tip.x, 0.326 + flow.h - flow.depth - radius, tip.z)
+        else bead.position.set(tip.x + flow.x, 0.326 + flow.h - flow.depth, tip.z + flow.z)
+        bead.scale.setScalar(radius * (1 - flow.release))
+        bead.visible = true
+      }
     }
     const active = new Set(shot.timeline.clips.slice(shot.layerStart, shot.index + 1))
     for (const [clip, pieces] of clips) {
       if (active.has(clip)) continue
-      for (const { mesh } of pieces) {
+      for (const { mesh, rim } of pieces) {
+        if (rim) {
+          root.remove(rim.mesh)
+          rim.mesh.geometry.dispose()
+        }
         root.remove(mesh)
         mesh.geometry.dispose()
         mesh.material.dispose()
@@ -160,16 +283,26 @@ function deposits(root) {
     for (const clip of active) {
       if (!clips.has(clip)) clips.set(clip, build(clip))
       const time = clip === shot.timeline.clips[shot.index] ? tip.time : clip.points.at(-1).time
-      for (const { mesh, cuts, start, end, offset } of clips.get(clip)) {
-        let lo = start,
-          hi = end
+      for (const piece of clips.get(clip)) {
+        const { mesh, body, start, end, offset } = piece
+        const { shape, cuts } = body
+        let lo = 0,
+          hi = cuts.length
         while (lo < hi) {
           const mid = (lo + hi) >> 1
           if (cuts[mid].time <= time + 1e-8) lo = mid + 1
           else hi = mid
         }
-        mesh.visible = lo > start
-        mesh.geometry.setDrawRange(0, mesh.visible ? cuts[lo - 1].end - offset : 0)
+        const done = Math.min(end, lo)
+        mesh.visible = done > start
+        mesh.geometry.setDrawRange(0, mesh.visible ? cuts[done - 1].end - offset : 0)
+        if (shape.courses && lo > start && lo < cuts.length) {
+          // A bottom face revealed triangle by triangle has an exposed
+          // sawtooth edge. Close it once the first contour pass is down.
+          piece.rim ??= makeRim(shape, body.scale / body.height, mesh)
+          showRim(piece.rim, start, end, lo)
+          if (lo < piece.rim.data.foundation) mesh.visible = false
+        } else if (piece.rim) piece.rim.mesh.visible = false
       }
     }
   }
@@ -191,7 +324,7 @@ export function gel({ model, bed, group, plaque, detail }) {
   const steel = mat(0xd3e0ed, 0.21, 0.86),
     aqua = mat(0x43bce2),
     switchBlue = mat(0x227ca8)
-  const tray = mat(0xf3faff, 0.46, 0.06),
+  const tray = mat(0xf0faff, 0.46, 0.06),
     seal = mat(0x9caec0)
   shell.emissive.setHex(0x474e53)
   function piece(parent, geo, finish, x, y, z, name) {
@@ -256,8 +389,8 @@ export function gel({ model, bed, group, plaque, detail }) {
   lightGuide.emissive.setHex(0x4398ac)
   lightGuide.emissiveIntensity = 0.36
   box(model, 0, 0.133, front + 0.414, w + 0.52, 0.009, 0.016, 0.004, lightGuide)
-  const glass = mat(0x80bbd6, 0.18)
-  Object.assign(glass, { transparent: true, opacity: 0.095, depthWrite: false, name: 'Diffuser' })
+  const glass = mat(0xb7e6ff, 0.12)
+  Object.assign(glass, { transparent: true, opacity: 0.075, depthWrite: false, name: 'Diffuser' })
   glass.userData.opticalMedium = 'acrylic'
   for (const sign of [-1, 1]) {
     const side = box(model, sign * (half + 0.037), floor + tank / 2, 0, 0.023, tank, d + 0.102, 0.008, glass)
@@ -279,10 +412,10 @@ export function gel({ model, bed, group, plaque, detail }) {
         color: 0xf0faff,
         transmission: 0.985,
         ior: 1.345,
-        thickness: 0.038,
+        thickness: 0.025,
         attenuationColor: 0x82c9eb,
         attenuationDistance: 0.64,
-        roughness: 0.006,
+        roughness: 0.013,
       })
     : mat(0x85c6e7, 0.16)
   if (!detail.refract)
@@ -302,6 +435,8 @@ export function gel({ model, bed, group, plaque, detail }) {
   )
   surface.translate(0, liquidDepth / 2, 0)
   const volume = piece(bath, surface, fluid, 0, 0, 0)
+  const halfBath = new T.Vector3(half + 0.022, liquidDepth / 2, front + 0.022)
+  if (detail.refract) suspension(fluid, halfBath)
   volume.castShadow = false
   volume.renderOrder = 2
   const { position: pos, normal } = surface.attributes
@@ -312,7 +447,9 @@ export function gel({ model, bed, group, plaque, detail }) {
       z = pos.getZ(i)
     const edge = Math.max(0, Math.min(half - Math.abs(x), front - Math.abs(z)) + 0.022)
     const rim = Math.exp(-edge * 38)
-    const rest = liquidDepth + 0.017 * rim + 0.0025 * (1 - rim) * Math.sin(13 * x + 5 * z) * Math.cos(8 * z)
+    const wave = 0.0025 * Math.sin(13 * x + 5 * z) * Math.cos(8 * z - 3 * x)
+      + 0.0015 * Math.sin(19 * z - 7 * x + Math.sin(9 * x))
+    const rest = liquidDepth + 0.022 * rim + wave * (1 - rim)
     pos.setY(i, rest)
     if (normal.getY(i) > 0) surfacePoints.push({ i, x, z, rest, weight: 1 - rim })
   }
@@ -322,8 +459,8 @@ export function gel({ model, bed, group, plaque, detail }) {
   let contact = 0,
     contactX,
     contactZ
-  function wetNeedle(point, level) {
-    const next = T.MathUtils.smoothstep(level + 0.02 - point.h, -0.005, 0.045)
+  function wetNeedle(point, height, level) {
+    const next = T.MathUtils.smoothstep(level + 0.02 - height, -0.005, 0.045)
     if (contact === next && (!next || (point.x === contactX && point.z === contactZ))) return
     contact = next
     contactX = point.x
@@ -331,7 +468,7 @@ export function gel({ model, bed, group, plaque, detail }) {
     for (const { i, x, z, rest, weight } of surfacePoints) {
       const radiusSq = ((x - contactX) ** 2 + (z - contactZ) ** 2) / 0.0064
       const rise = radiusSq < 10 ? (1 - radiusSq) * Math.exp(-radiusSq) : 0
-      pos.setY(i, rest + 0.024 * contact * weight * rise)
+      pos.setY(i, rest + 0.032 * contact * weight * rise)
     }
     pos.needsUpdate = true
     surface.computeVertexNormals()
@@ -343,10 +480,10 @@ export function gel({ model, bed, group, plaque, detail }) {
   const bubbleGeometry = new T.SphereGeometry(1, 8, 6)
   const bubbles = []
   const fract = (x) => x - Math.floor(x)
-  for (let i = 1; i <= 25; i++) {
+  for (let i = 1; i <= (detail.full ? 44 : 25); i++) {
     const x = (fract(i * 0.75487766) - 0.5) * (w - 0.06)
     const z = (fract(i * 0.56984029) - 0.5) * (d - 0.06)
-    const r = 0.003 + 0.004 * fract(i * 0.417)
+    const r = 0.002 + 0.007 * fract(i * 0.417) ** 2
     const bubble = piece(bath, bubbleGeometry, bubbleMat, x, 0, z)
     bubble.scale.setScalar(r)
     bubble.renderOrder = 3
@@ -538,12 +675,17 @@ export function gel({ model, bed, group, plaque, detail }) {
   }
   const print = deposits(model)
   return (shot, point) => {
-    setNozzle(shot.gelForm ?? shot.timeline?.clips[shot.index]?.shot.gelForm ?? defaultGelForm, point.roll)
+    const clip = shot.timeline?.clips[shot.index]
+    const form = shot.gelForm ?? clip?.shot.gelForm ?? defaultGelForm
+    const flow = outlet(clip, point)
+    group.position.y = floor + flow.h
+    setNozzle(form, point.roll)
     const fill = shot.gelLevel ?? (shot.drained ? 0 : 1)
     const level = liquidDepth * fill
     if (fill !== lastFill) {
       bath.visible = fill > 0.005
       volume.scale.y = Math.max(0.001, fill)
+      halfBath.y = level / 2
       for (const { bubble, fraction } of bubbles) {
         bubble.position.y = level * fraction
         bubble.visible = Math.min(fraction, 1 - fraction) * level > bubble.scale.x
@@ -552,7 +694,7 @@ export function gel({ model, bed, group, plaque, detail }) {
       lamp.material.color.setHex(fill > 0.5 ? 0x38c6ff : 0x879baa)
       lastFill = fill
     }
-    if (bath.visible) wetNeedle(point, level)
+    if (bath.visible) wetNeedle(point, flow.h, level)
     saddle.position.x = point.x
     const reach = point.z - railZ
     for (const arm of [boom, slide]) {
@@ -560,7 +702,7 @@ export function gel({ model, bed, group, plaque, detail }) {
       arm.scale.z = reach
     }
     head.position.z = point.z
-    const extension = Math.max(0.002, socketY - floor - point.h - bevel)
+    const extension = Math.max(0.002, socketY - floor - flow.h - bevel)
     guideTube.scale.y = extension * 0.38
     guideTube.position.y = socketY - guideTube.scale.y / 2
     needle.scale.y = extension - guideTube.scale.y
@@ -571,6 +713,6 @@ export function gel({ model, bed, group, plaque, detail }) {
     }
     pressure.emissiveIntensity = point.ink ? 1.35 : 0.08
     barrel.color.set(siliconeTint(shot.color))
-    print(shot, point)
+    print(shot, point, flow, form)
   }
 }

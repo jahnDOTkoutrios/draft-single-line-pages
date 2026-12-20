@@ -87,7 +87,7 @@ export function traceSession() {
       opticalMaterials.set(
         medium,
         new MeshPhysicalMaterial({
-          color: liquid ? 0xf2fbff : 0xffffff,
+          color: liquid ? 0xe9f7ff : 0xffffff,
           transmission: 1,
           ior: liquid ? 1.345 : 1.49,
           roughness: liquid ? 0.055 : 0.035,
@@ -143,6 +143,9 @@ export function traceSession() {
               geom.index.array.subarray(geom.drawRange.start, geom.drawRange.start + geom.drawRange.count),
             ),
           )
+          // The advancing silicone edge can start mid-buffer. Its visible
+          // triangles now start at zero in the cropped export geometry.
+          copy.geometry.setDrawRange(0, copy.geometry.index.count)
         }
         copy.material = materialFor(part)
         copy.matrix.copy(part.matrixWorld)

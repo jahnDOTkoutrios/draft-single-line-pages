@@ -1,11 +1,11 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=22'
+import { makeRig } from '../animation/rig.js?v=23'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=14'
 import { machines, doublePen } from '../animation/machines.js?v=34'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
 import { layout, readText, typesetting, setGelForm } from './type.js?v=7'
 import { bed, work } from './work.js?v=8'
-import { gelBlue as bathBlue } from '../animation/gel-light.js'
+import { gelBlue as bathBlue } from '../animation/gel-light.js?v=2'
 import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
 import { controls } from './view.js?v=12'
 

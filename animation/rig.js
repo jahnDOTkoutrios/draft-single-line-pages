@@ -2,8 +2,8 @@ import { machinePlate } from './mill.js?v=3'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=34'
 import { drill } from './drill.js'
 import { printer } from './printer.js?v=3'
-import { gel } from './gel.js?v=5'
-import { gelKey } from './gel-light.js'
+import { gel } from './gel.js?v=6'
+import { gelKey } from './gel-light.js?v=2'
 import { mirror, armSize } from './mirror.js'
 import { sewing } from './sewing.js'
 import { filament } from './filament.js'
@@ -923,7 +923,7 @@ export async function makeRig(canvas, paper) {
     return camera
   }
   async function beginTrace() {
-    const { traceSession } = await import('./pathtrace.js?v=6')
+    const { traceSession } = await import('./pathtrace.js?v=7')
     return traceSession()
   }
   function traceFrame(session, width, height, signal) {
