@@ -890,7 +890,15 @@ export async function makeRig(canvas, paper) {
     else renderer.render(scene, camera, detail)
     return camera
   }
-  function overheadPNG(surfaceOnly, sheetImage, shot, point) {
+  async function beginTrace() {
+    const { traceSession } = await import('./pathtrace.js')
+    return traceSession()
+  }
+  function traceFrame(session, width, height, signal) {
+    return session.frame(scene, model, camera, width, height, 8, signal)
+  }
+  async function overheadPNG(surfaceOnly, sheetImage, shot, point, signal, progress) {
+    let tracing
     const hidden = []
     const sheet = model.getObjectByName('A4_2')
     const oldMap = sheet.material.map
@@ -930,6 +938,11 @@ export async function makeRig(canvas, paper) {
       top.position.set(center.x, 12, center.z)
       top.rotation.x = -Math.PI / 2
       const scale = 4096 / Math.max(width, depth)
+      if (supportsStudio) {
+        tracing = await beginTrace()
+        const image = await tracing.frame(scene, model, top, Math.round(width * scale), Math.round(depth * scale), 32, signal, progress, surfaceOnly)
+        return new Promise(resolve => image.toBlob(resolve, 'image/png'))
+      }
       resize(Math.round(width * scale), Math.round(depth * scale), false)
       if (context) renderer.shadowMap.needsUpdate = true
       if (context) renderer.render(scene, top)
@@ -937,6 +950,7 @@ export async function makeRig(canvas, paper) {
       return new Promise((resolve, reject) => canvas.toBlob(blob =>
         blob ? resolve(blob) : reject(new Error('PNG encoding failed')), 'image/png'))
     } finally {
+      await tracing?.dispose()
       sheet.material.map = oldMap
       map?.dispose()
       for (const part of hidden) part.visible = true
@@ -944,5 +958,5 @@ export async function makeRig(canvas, paper) {
       if (context) renderer.shadowMap.needsUpdate = true
     }
   }
-  return { resize, setBed, render, overheadPNG, hardware: !!context, supportsStudio, beginStudio, endStudio }
+  return { resize, setBed, render, beginTrace, traceFrame, overheadPNG, hardware: !!context, supportsStudio, beginStudio, endStudio }
 }

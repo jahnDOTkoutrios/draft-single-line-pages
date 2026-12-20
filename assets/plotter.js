@@ -1,5 +1,5 @@
 import { machineSound } from './sound.js?v=4'
-import { makeRig } from '../animation/rig.js?v=14'
+import { makeRig } from '../animation/rig.js?v=15'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=10'
 import { machines, doublePen } from '../animation/machines.js'
 import { machineArt, toolArt } from '../animation/tool-art.js'
@@ -46,7 +46,7 @@ function request() {
 }
 function frame(now) {
   queued = null
-  if (!rig || !active || document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
+  if (exporting || !rig || !active || document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
   const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
   last = now
   const { running, machine, timeline, color, tool, speed } = active
@@ -100,17 +100,29 @@ document.addEventListener('keydown', async event => {
   const { shot, point } = lastFrame
   const surfaceOnly = key === 's'
   exporting = true
+  const controller = new AbortController()
+  const busy = el('exportProgress')
+  busy.querySelector('button').onclick = () => controller.abort()
+  busy.oncancel = event => { event.preventDefault(); controller.abort() }
+  const bar = busy.querySelector('progress')
+  bar.hidden = false
+  bar.value = 0
+  busy.querySelector('span').textContent = rig.supportsStudio ? 'Path tracing PNG' : 'Rendering PNG'
+  busy.querySelector('button').textContent = 'Cancel'
+  busy.showModal()
   try {
     let sheet
     if (!['drill', 'mirror'].includes(shot.machine)) {
       sheet = document.createElement('canvas')
       paperRenderer(sheet, 4096)(shot.timeline, shot.index, point)
     }
-    const png = surfaceOnly && ['plotter', 'sewing'].includes(shot.machine)
+    const png = !rig.supportsStudio && surfaceOnly && ['plotter', 'sewing'].includes(shot.machine)
       ? new Promise(resolve => sheet.toBlob(resolve, 'image/png'))
-      : rig.overheadPNG(surfaceOnly, sheet, shot, point)
+      : rig.overheadPNG(surfaceOnly, sheet, shot, point, controller.signal, fraction => { bar.value = fraction })
     request()
     const blob = await png
+    busy.close()
+    controller.signal.throwIfAborted()
     if (!blob) throw new Error('Empty image')
     const url = URL.createObjectURL(blob)
     const name = shot.machine + '-' + (surfaceOnly ? 'surface' : 'overhead') + '.png'
@@ -130,9 +142,17 @@ document.addEventListener('keydown', async event => {
     }
     dialog.showModal()
   } catch (error) {
-    console.error(error)
-    status.textContent = 'Could not export the drawing.'
+    if (!controller.signal.aborted) {
+      console.error(error)
+      bar.hidden = true
+      busy.querySelector('span').textContent = 'Could not export the drawing. ' + error.message
+      busy.querySelector('button').textContent = 'Close'
+      busy.querySelector('button').onclick = () => busy.close()
+      busy.oncancel = null
+    }
   } finally {
+    if (!bar.hidden) busy.close()
+    last = null
     exporting = false
     request()
   }

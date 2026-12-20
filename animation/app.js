@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=14'
+import { makeRig, cameras } from './rig.js?v=15'
 import {
   detailRenderer,
   penAt,
@@ -20,7 +20,7 @@ import {
 import { toolArt as penIcons, machineArt } from './tool-art.js'
 import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js'
 import { study, crossCuts } from './study.js'
-import { videoFormat, renderVideo } from './export.js?v=6'
+import { videoFormat, renderVideo } from './export.js?v=7'
 
 const el = (id) => document.getElementById(id)
 const canvas = el('canvas'),
@@ -2412,6 +2412,7 @@ function exportsUI() {
       'Try ' + Math.min(+res.value, 720) + 'p · ' + Math.min(+fps.value, 30) + ' fps'
     const [width, height] = dimensions(+res.value)
     const studio = el('exportQuality').value === 'studio'
+    const traced = el('exportQuality').value === 'ultra' && rig.supportsStudio
     if (studio && !rig.supportsStudio) {
       info.textContent =
         'Studio needs WebGL 2 with floating-point colour buffers. Choose Ultra on this device.'
@@ -2420,7 +2421,7 @@ function exportsUI() {
     }
     let format
     try {
-      format = await videoFormat(width, height, +fps.value, studio)
+      format = await videoFormat(width, height, +fps.value, studio || traced)
     } catch {}
     if (id !== check) return
     info.textContent = format
@@ -2431,6 +2432,7 @@ function exportsUI() {
         ? info.textContent +
           ' · Soft shadows and contact shading. Studio renders frame by frame and takes longer.'
         : 'Studio needs a frame encoder. Try a smaller size or choose Ultra.'
+    if (traced && format) info.textContent += ' · Path traced, 8 samples per frame'
     start.disabled = !format
     start.textContent = 'Export ' + (format || 'video')
     if (!format && !studio && (+res.value > 720 || +fps.value > 30)) el('retrySmall').hidden = false
@@ -2491,8 +2493,9 @@ function exportsUI() {
     let label = 'Rendering',
       prev = -1
     message.textContent = 'Preparing video…'
-    let secondary
+    let secondary, tracing
     const studio = el('exportQuality').value === 'studio'
+    const traced = el('exportQuality').value === 'ultra' && rig.supportsStudio
     try {
       rendered = null
       if (studio) {
@@ -2502,14 +2505,15 @@ function exportsUI() {
         currentBed = null
       }
       configureRender(studio ? 'ultra' : el('exportQuality').value)
+      if (traced) tracing = await rig.beginTrace()
       const { offset, duration } = bounds()
       const upper = range.value === 'shot' ? clipEnd(clip()) : timeline.duration
       const factor =
-        (studio || el('exportQuality').value === 'ultra') && rig.hardware
+        studio && rig.hardware
           ? Math.max(1, Math.min(2, Math.sqrt((studio ? 5e6 : 9e6) / (width * height))))
           : 1
       rig.resize(Math.round(width * factor), Math.round(height * factor))
-      const video = factor > 1 ? (secondary = document.createElement('canvas')) : canvas
+      const video = traced || factor > 1 ? (secondary = document.createElement('canvas')) : canvas
       let ctx
       if (video !== canvas) {
         video.width = width
@@ -2519,7 +2523,7 @@ function exportsUI() {
       }
       const rate = +fps.value
       const result = await renderVideo({
-        framesOnly: studio,
+        framesOnly: studio || traced,
         canvas: video,
         width,
         height,
@@ -2528,6 +2532,7 @@ function exportsUI() {
         signal: running.signal,
         draw(seconds) {
           draw(Math.min(upper, offset + seconds))
+          if (tracing) return rig.traceFrame(tracing, width, height, running.signal).then(image => ctx.drawImage(image, 0, 0))
           if (ctx) ctx.drawImage(canvas, 0, 0, width, height)
         },
         status(text) {
@@ -2580,6 +2585,7 @@ function exportsUI() {
         cancelled ||
         (+res.value <= 720 && +fps.value <= 30 && el('exportQuality').value === 'draft')
     } finally {
+      await tracing?.dispose()
       if (secondary) secondary.width = secondary.height = 1
       if (studio) {
         rig.endStudio()

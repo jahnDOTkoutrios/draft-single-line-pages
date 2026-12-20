@@ -152,7 +152,7 @@ async function encodeFrames(settings, {format, config, track}) {
       }
       checkCancelled(signal)
       if (failure) throw failure
-      draw(index === count - 1 ? duration : index / fps)
+      await draw(index === count - 1 ? duration : index / fps)
       const timestamp = microseconds(index)
       const frame = new VideoFrame(canvas, {
         timestamp, duration: microseconds(index + 1) - timestamp
@@ -240,7 +240,8 @@ export async function renderVideo(settings) {
     ...settings,
     draw(time) {
       try {
-        settings.draw(time)
+        const result = settings.draw(time)
+        return result?.catch(error => { drawingFailed = true; throw error })
       } catch (error) {
         drawingFailed = true
         throw error
