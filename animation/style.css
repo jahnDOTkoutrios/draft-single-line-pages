@@ -220,6 +220,11 @@ nav {
 #newSequence .icon {
   width: 22px;
   height: 22px;
+}
+#newQuick .icon {
+  stroke-width: 1.35;
+}
+#newSequence .icon {
   stroke-width: 2.25;
 }
 @media (max-width: 900px), (min-width: 1051px) and (max-width: 1200px) {
