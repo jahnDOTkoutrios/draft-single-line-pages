@@ -158,12 +158,15 @@ export function traceSession() {
       image.height = height
       const output = image.getContext('2d', { willReadFrequently: true })
       const view = camera.clone()
-      tracer.setScene(scene, view)
       // Bound the floating-point accumulation targets even for a 4K bath.
       // Camera view offsets address the original image, preserving pixel pitch
       // and the projection at every join. Build the BVH once per frame.
       const cols = Math.ceil(width / 1280),
         rows = Math.ceil(height / 1280)
+      // In the pinned tracer, RANDOM_TYPE 0 selects independent pixel paths.
+      // Shared stratified samples can bias the lighting of entire view crops.
+      tracer._pathTracer.material.setDefine('RANDOM_TYPE', cols*rows > 1 ? 0 : 2)
+      tracer.setScene(scene, view)
       const gl = renderer.getContext()
       for (let row = 0; row < rows; row++)
         for (let col = 0; col < cols; col++) {
