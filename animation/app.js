@@ -1,6 +1,6 @@
 import { drafts, videoCache } from './storage.js'
 import { prepareFile, projectFiles, resetFile } from './files.js'
-import { installMenus, openMenu, showPicker } from './menus.js?v=7'
+import { installMenus, openMenu, showPicker } from './menus.js?v=8'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
 import { makeRig, cameras } from './rig.js?v=34'
@@ -17,7 +17,7 @@ import {
   paperRenderer,
   clamp,
 } from './sequence.js?v=18'
-import { toolArt as penIcons, machineArt } from './tool-art.js?v=3'
+import { toolArt as penIcons, machineArt } from './tool-art.js?v=4'
 import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=35'
 import { siliconeTint } from './gel-light.js?v=2'
 import { gelProfiles, defaultGelForm } from './gel-profiles.js?v=2'

@@ -84,7 +84,7 @@ export const toolArt = {
 
 // One silhouette per machine, legible even when a timeline clip has no room for a label.
 export const machineArt = {
-  gel: '<path d="M3 13v11h26V13M4 23V5h16v6m-2-5v5h4V6m-2 5v6M4 15q5-2 10 0t14 0"/><path d="M14 20q4-3 9-1"/>',
+  gel: '<path d="M12 3h8v4l-4 4-4-4zM3 12v12h26V12M3 16c9-5 17 5 26 0"/>',
   plotter:
     '<rect x="2" y="4" width="28" height="20" rx="2"/>' +
     '<path d="M2 11h15m7 0h6M17 8h7v6h-7zM20.5 14v4.5H9"/>',

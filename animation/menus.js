@@ -1,4 +1,4 @@
-import { toolArt as penIcons } from './tool-art.js?v=3'
+import { toolArt as penIcons } from './tool-art.js?v=4'
 
 // Keep the real form controls for labels, validation, live playback and saved files.
 // Only their pickers are replaced. Pointer input lands on the surrounding pill.
