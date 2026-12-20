@@ -2,7 +2,8 @@ import { machinePlate } from './mill.js?v=3'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=34'
 import { drill } from './drill.js'
 import { printer } from './printer.js?v=3'
-import { gel } from './gel.js?v=4'
+import { gel } from './gel.js?v=5'
+import { gelKey } from './gel-light.js'
 import { mirror, armSize } from './mirror.js'
 import { sewing } from './sewing.js'
 import { filament } from './filament.js'
@@ -70,22 +71,44 @@ function lighting(scene, renderer) {
   // The key light is fixed. A camera move alone never changes its shadow.
   renderer.shadowMap.autoUpdate = false
   const mobile = matchMedia('(pointer:coarse)').matches
-  scene.environmentIntensity = 0.36
-  const key = new THREE.DirectionalLight(16776699, hdr ? 2.16 : 2.55)
-  key.position.set(-7, 12, 6)
+  const key = new THREE.DirectionalLight()
   key.castShadow = true
   Object.assign(key.shadow.camera, { near: 7, far: 23 })
-  const rim = new THREE.DirectionalLight(0xffffff, hdr ? 1.26 : 1.55)
-  rim.position.set(4.4, 10, -8.2)
-  const fill = new THREE.DirectionalLight(16448767, hdr ? 0.54 : 0.72)
-  fill.position.set(6.6, 6.6, 5.7)
-  const sky = new THREE.HemisphereLight(hdr ? 5395544 : 9606295, hdr ? 10328725 : 14144980, Math.PI)
+  const rim = new THREE.DirectionalLight()
+  const fill = new THREE.DirectionalLight()
+  const sky = new THREE.HemisphereLight()
   scene.add(key, rim, fill, sky)
   return function setLighting(width, depth, quality, quick) {
     const icy = scene.userData.machine === 'gel'
-    key.color.setHex(icy ? 0xf6fbff : 16776699)
-    fill.color.setHex(icy ? 0xe7f5ff : 16448767)
-    scene.environmentIntensity = icy ? 0.52 : 0.36
+    if (icy) {
+      key.position.set(...gelKey)
+      key.color.setHex(0xf6fcff)
+      key.intensity = hdr ? 3.2 : 3.55
+      rim.position.set(6, 3.8, -9)
+      rim.color.setHex(0x9addff)
+      rim.intensity = 1.18
+      fill.position.set(-4, 5, 9)
+      fill.color.setHex(0xc0e2ff)
+      fill.intensity = 0.41
+      sky.color.setHex(0x6a8bab)
+      sky.groundColor.setHex(0x273953)
+      sky.intensity = 1.12
+      scene.environmentIntensity = 0.23
+    } else {
+      key.position.set(-7, 12, 6)
+      key.color.setHex(16776699)
+      key.intensity = hdr ? 2.16 : 2.55
+      rim.position.set(4.4, 10, -8.2)
+      rim.color.setHex(0xffffff)
+      rim.intensity = hdr ? 1.26 : 1.55
+      fill.position.set(6.6, 6.6, 5.7)
+      fill.color.setHex(16448767)
+      fill.intensity = hdr ? 0.54 : 0.72
+      sky.color.setHex(hdr ? 5395544 : 9606295)
+      sky.groundColor.setHex(hdr ? 10328725 : 14144980)
+      sky.intensity = Math.PI
+      scene.environmentIntensity = 0.36
+    }
     const mapWidth = Math.min(quality.environment, mobile ? 512 : 1024)
     if (hdr && scene.environment?.image.width !== mapWidth) {
       scene.environment?.dispose()
@@ -101,8 +124,8 @@ function lighting(scene, renderer) {
     }
     const radius = Math.hypot(width / 2, depth / 2, 1.9)
     const texel = (2 * radius) / resolution
-    shadow.radius = THREE.MathUtils.clamp(0.008 / texel, 1.5, 4)
-    shadow.intensity = 0.77
+    shadow.radius = icy ? THREE.MathUtils.clamp(0.032 / texel, 2, 12) : THREE.MathUtils.clamp(0.008 / texel, 1.5, 4)
+    shadow.intensity = icy ? 0.34 : 0.77
     shadow.normalBias = 0.78 * texel
     shadow.bias = (-0.4 * texel) / (shadow.camera.far - shadow.camera.near)
     Object.assign(shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius })
@@ -702,7 +725,7 @@ export async function makeRig(canvas, paper) {
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
   const renderer = context
     ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
-    : (await import('./software.js?v=12')).softwareRenderer(canvas, paper)
+    : (await import('./software.js?v=13')).softwareRenderer(canvas, paper)
   if (context) renderer.setClearColor(0xe9e9e9, 1)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
@@ -735,7 +758,7 @@ export async function makeRig(canvas, paper) {
   const supportsStudio = !!context && renderer.extensions.has('EXT_color_buffer_float')
   async function beginStudio() {
     if (!supportsStudio) throw new Error('Studio needs WebGL 2 with floating-point colour buffers.')
-    const { studioSession } = await import('./studio.js?v=2')
+    const { studioSession } = await import('./studio.js?v=3')
     studio = studioSession(scene, renderer)
   }
   function endStudio() {
@@ -898,7 +921,7 @@ export async function makeRig(canvas, paper) {
     return camera
   }
   async function beginTrace() {
-    const { traceSession } = await import('./pathtrace.js?v=4')
+    const { traceSession } = await import('./pathtrace.js?v=5')
     return traceSession()
   }
   function traceFrame(session, width, height, signal) {

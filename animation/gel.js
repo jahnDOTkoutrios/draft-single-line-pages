@@ -1,15 +1,75 @@
 import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
+import { gelKey, siliconeTint } from './gel-light.js'
 import { defaultGelForm } from './gel-profiles.js'
 import { penAt } from './sequence.js?v=14'
 
 const finishes = {
-  'Satin silicone': [0.34, 0],
-  'Matte silicone': [0.72, 0],
-  'Polished silicone': [0.16, 0],
-  'Soft rubber': [0.86, 0],
-  'Pearl silicone': [0.29, 0.18],
+  // Roughness, metallic component, satin sheen, clear coating.
+  'Satin silicone': [0.68, 0.06, 0.46, 0.19],
+  'Matte silicone': [0.86, 0, 0.21, 0.025],
+  'Polished silicone': [0.24, 0, 0.12, 0.53],
+  'Soft rubber': [0.95, 0, 0.39, 0.015],
+  'Pearl silicone': [0.43, 0.22, 0.56, 0.27],
+}
+
+// Keep a broad, view-dependent roll of light on the lit silhouette.
+// Use the actual shadow-casting lamp so the edge follows the orbit.
+function softEdge(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <opaque_fragment>',
+    `
+      #if NUM_DIR_LIGHTS > 0
+        float glancing = 1.0 - saturate(dot(normal, geometryViewDir));
+        float wrap = smoothstep(-0.45,0.65,dot(normal,directionalLights[0].direction));
+        vec3 highlight = mix(vec3(0.37,0.76,1.0),diffuse,0.54);
+        outgoingLight += highlight * glancing * glancing * (0.055 + 0.47 * wrap);
+      #endif
+      #include <opaque_fragment>
+    `,
+  )
+}
+
+function silicone() {
+  const material = new MeshPhysicalMaterial({ vertexColors: true })
+  material.onBeforeCompile = softEdge
+  material.sheenColor.setHex(0xc1e8fb)
+  material.sheenRoughness = 0.58
+  material.specularColor.setHex(0xe0f3ff)
+  material.emissive.setHex(0x061120)
+  return material
+}
+
+function finish(material, tool, color) {
+  const [roughness, metalness, sheen, coating] = finishes[tool] || finishes['Satin silicone']
+  material.color.set(siliconeTint(color))
+  material.roughness = roughness
+  material.metalness = metalness
+  material.sheen = sheen
+  material.clearcoat = coating
+  material.clearcoatRoughness = roughness * 0.78
+  return material
+}
+
+// Simulate the longer path through pigmented silicone on the side facing
+// away from the key. This soft falloff is fixed to the bed. The physical
+// material still reflects the room and lights as the camera moves.
+const key = new T.Vector3(...gelKey).normalize()
+function absorption(normals, ratio) {
+  // The path tracer merges these with white RGBA attributes on the chassis.
+  const rgb = new Float32Array(normals.count * 4)
+  const n = new T.Vector3()
+  for (let i = 0; i < normals.count; i++) {
+    n.fromBufferAttribute(normals, i)
+    n.y *= ratio
+    const light = T.MathUtils.smoothstep(n.normalize().dot(key), -0.5, 0.82)
+    rgb[i * 4] = 0.11 + 0.89 * light
+    rgb[i * 4 + 1] = 0.09 + 0.91 * light
+    rgb[i * 4 + 2] = 0.125 + 0.875 * light
+    rgb[i * 4 + 3] = 1
+  }
+  return new T.Float32BufferAttribute(rgb, 4)
 }
 
 // A mesh's ordered triangles correspond to needle positions in the clip.
@@ -17,7 +77,8 @@ const finishes = {
 function deposits(root) {
   const buffers = new WeakMap(),
     clips = new Map()
-  const bead = new T.Mesh(new T.SphereGeometry(1, 32, 16), new T.MeshStandardMaterial())
+  const bead = new T.Mesh(new T.SphereGeometry(1, 32, 16), silicone())
+  bead.geometry.setAttribute('color', absorption(bead.geometry.attributes.normal, 1))
   bead.name = 'GelPrint'
   bead.castShadow = bead.receiveShadow = true
   bead.visible = false
@@ -32,6 +93,13 @@ function deposits(root) {
           normal: new T.Float32BufferAttribute(shape.normal, 3),
         })
       const attributes = buffers.get(shape)
+      // A shallow bath can compress the full text vertically. Inverse
+      // scaling puts the normals back into the light's coordinate system.
+      const ratio = scale / height
+      if (attributes.ratio !== ratio) {
+        attributes.ratio = ratio
+        attributes.color = absorption(attributes.normal, ratio)
+      }
       let start = 0
       while (start < body.cuts.length) {
         const { color, tool } = penAt(clip, body.cuts[start].time)
@@ -45,21 +113,13 @@ function deposits(root) {
         const geo = new T.BufferGeometry()
         geo.setAttribute('position', attributes.position)
         geo.setAttribute('normal', attributes.normal)
+        geo.setAttribute('color', attributes.color)
         const limit = body.cuts[end - 1].end
         geo.setIndex(
           offset === 0 && limit === shape.indices.length ? shape.indices : shape.indices.slice(offset, limit),
         )
-        const [roughness, metalness] = finishes[tool] || finishes['Satin silicone']
-        const mesh = new T.Mesh(
-          geo,
-          new MeshPhysicalMaterial({
-            color,
-            roughness,
-            metalness,
-            clearcoat: 0.22,
-            clearcoatRoughness: 0.31,
-          }),
-        )
+        const material = finish(silicone(), tool, color)
+        const mesh = new T.Mesh(geo, material)
         // The underside is printed first and remains visible from above
         // until the nozzle finishes the upper face.
         if (shape.courses) mesh.material.side = T.DoubleSide
@@ -82,10 +142,7 @@ function deposits(root) {
     const radius = live.bodies?.[0]?.bead
     if (radius && tip.ink && tip.time < live.points.at(-1).time) {
       const { color, tool } = penAt(live, tip.time)
-      const [roughness, metalness] = finishes[tool]
-      bead.material.color.set(color)
-      bead.material.roughness = roughness
-      bead.material.metalness = metalness
+      finish(bead.material, tool, color)
       bead.position.set(tip.x, 0.326 + tip.h, tip.z)
       bead.scale.setScalar(radius)
       bead.visible = true
@@ -134,8 +191,9 @@ export function gel({ model, bed, group, plaque, detail }) {
   const steel = mat(0xd3e0ed, 0.21, 0.86),
     aqua = mat(0x43bce2),
     switchBlue = mat(0x227ca8)
-  const tray = mat(0xdae6f4, 0.25, 0.18),
+  const tray = mat(0xf3faff, 0.46, 0.06),
     seal = mat(0x9caec0)
+  shell.emissive.setHex(0x474e53)
   function piece(parent, geo, finish, x, y, z, name) {
     const mesh = new T.Mesh(geo, finish)
     mesh.position.set(x, y, z)
@@ -172,7 +230,16 @@ export function gel({ model, bed, group, plaque, detail }) {
   box(model, 0, 0.11, 0, w + 0.86, 0.19, d + 0.83, 0.07, dark)
   box(model, 0, 0.235, 0, w + 0.95, 0.19, d + 0.88, 0.032, shell)
   box(model, 0, floor - 0.007, 0, w + 0.13, 0.037, d + 0.13, 0.018, seal)
-  box(model, 0, floor + 0.008, 0, w + 0.054, 0.014, d + 0.054, 0.006, tray, 'BathTray')
+  const diffuser = box(model, 0, floor + 0.008, 0, w + 0.054, 0.014, d + 0.054, 0.006, tray, 'BathTray')
+  // Soft falloff from the frosted back edge to the front of the bath.
+  const corners = diffuser.geometry.attributes.position
+  const colours = new Float32Array(corners.count * 4)
+  for (let i = 0; i < corners.count; i++) {
+    const falloff = T.MathUtils.clamp(0.5 + 0.63 * corners.getX(i) / w + 0.37 * corners.getZ(i) / d, 0, 1)
+    colours.set([1 - 0.5 * falloff, 1 - 0.31 * falloff, 1 - 0.16 * falloff, 1], 4 * i)
+  }
+  diffuser.geometry.setAttribute('color', new T.Float32BufferAttribute(colours, 4))
+  tray.vertexColors = true
   plaque({
     parent: model,
     x: -half + 0.4,
@@ -189,8 +256,8 @@ export function gel({ model, bed, group, plaque, detail }) {
   lightGuide.emissive.setHex(0x4398ac)
   lightGuide.emissiveIntensity = 0.36
   box(model, 0, 0.133, front + 0.414, w + 0.52, 0.009, 0.016, 0.004, lightGuide)
-  const glass = mat(0xa2c7ee, 0.14)
-  Object.assign(glass, { transparent: true, opacity: 0.12, depthWrite: false, name: 'Diffuser' })
+  const glass = mat(0x80bbd6, 0.18)
+  Object.assign(glass, { transparent: true, opacity: 0.095, depthWrite: false, name: 'Diffuser' })
   glass.userData.opticalMedium = 'acrylic'
   for (const sign of [-1, 1]) {
     const side = box(model, sign * (half + 0.037), floor + tank / 2, 0, 0.023, tank, d + 0.102, 0.008, glass)
@@ -209,17 +276,17 @@ export function gel({ model, bed, group, plaque, detail }) {
   model.add(bath)
   const fluid = detail.refract
     ? new MeshPhysicalMaterial({
-        color: 0xf3faff,
-        transmission: 0.95,
+        color: 0xf0faff,
+        transmission: 0.985,
         ior: 1.345,
-        thickness: 0.074,
-        attenuationColor: 0x93c6ec,
+        thickness: 0.038,
+        attenuationColor: 0x82c9eb,
         attenuationDistance: 0.64,
-        roughness: 0.011,
+        roughness: 0.006,
       })
-    : mat(0x95c6ee, 0.16)
+    : mat(0x85c6e7, 0.16)
   if (!detail.refract)
-    Object.assign(fluid, { transparent: true, opacity: 0.17, depthWrite: false, name: 'Diffuser' })
+    Object.assign(fluid, { transparent: true, opacity: 0.14, depthWrite: false, name: 'Diffuser' })
   fluid.userData.opticalMedium = 'gel'
   // Keep the walls and the free surface in one closed, refractive volume.
   // Only its upper grid deforms. A coarse grid is enough for the software view.
@@ -503,7 +570,7 @@ export function gel({ model, bed, group, plaque, detail }) {
       lastZ = point.z
     }
     pressure.emissiveIntensity = point.ink ? 1.35 : 0.08
-    barrel.color.set(shot.color)
+    barrel.color.set(siliconeTint(shot.color))
     print(shot, point)
   }
 }

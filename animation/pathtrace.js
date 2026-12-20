@@ -62,6 +62,8 @@ export function traceSession() {
   const opticalMaterials = new Map()
   function materialFor(part) {
     const source = part.material
+    // Use the tracer's standard surface for silicone. Reusing the live
+    // renderer’s physical sheen here turns the deposits black.
     if (part.name === 'GelPrint') {
       const key = [source.color.getHex(), source.roughness, source.metalness, source.side].join('/')
       if (!opticalMaterials.has(key))
@@ -70,6 +72,8 @@ export function traceSession() {
           new MeshStandardMaterial({
             color: source.color,
             side: source.side,
+            vertexColors: true,
+            emissive: source.emissive,
             roughness: source.roughness,
             metalness: source.metalness,
           }),
@@ -83,7 +87,7 @@ export function traceSession() {
       opticalMaterials.set(
         medium,
         new MeshPhysicalMaterial({
-          color: 0xffffff,
+          color: liquid ? 0xf2fbff : 0xffffff,
           transmission: 1,
           ior: liquid ? 1.345 : 1.49,
           roughness: liquid ? 0.055 : 0.035,
@@ -103,8 +107,10 @@ export function traceSession() {
       scene.clear()
       const bath = source.userData.machine === 'gel'
       scene.background.setHex(bath ? 0xffffff : 0xe9e9e9)
-      ground.material.color.setHex(bath ? 0xffffff : 0xcacac7)
-      ground.material.emissive.setHex(bath ? 0x757575 : 0x000000)
+      // The white sweep is backlit, so it stays neutral beneath the blue rim.
+      ground.material.color.setHex(bath ? 0xb9bdbf : 0xcacac7)
+      ground.material.emissive.setHex(bath ? 0xeeeeee : 0x000000)
+      ground.material.emissiveIntensity = bath ? 1.5 : 1
       if (!surfaceOnly) scene.add(ground)
       scene.environment = source.environment
       scene.environmentIntensity = source.environmentIntensity
@@ -112,8 +118,8 @@ export function traceSession() {
         if (!light.isDirectionalLight) continue
         // A finite emitter gives suspended material a soft penumbra on the tray.
         const distance = light.position.distanceTo(light.target.position)
-        const width = distance * 0.6,
-          height = distance * 0.45
+        const width = distance * (bath ? 0.85 : 0.6),
+          height = distance * (bath ? 0.68 : 0.45)
         const copy = new RectAreaLight(
           light.color,
           (light.intensity * distance ** 2) / (width * height),

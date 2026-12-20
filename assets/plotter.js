@@ -1,10 +1,11 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=19'
+import { makeRig } from '../animation/rig.js?v=20'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=14'
 import { machines, doublePen } from '../animation/machines.js?v=34'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
 import { layout, readText, typesetting, setGelForm } from './type.js?v=7'
 import { bed, work } from './work.js?v=8'
+import { gelBlue as bathBlue } from '../animation/gel-light.js'
 import { gelProfiles, gelValue } from '../animation/gel-profiles.js'
 import { controls } from './view.js?v=12'
 
@@ -23,7 +24,6 @@ const palette = {
   Green: '#00896a',
   Violet: '#9e55f6',
 }
-const bathBlue = '#129dd5'
 const surfaces = new Map()
 const paper = document.createElement('canvas')
 const paint = paperRenderer(paper, matchMedia('(pointer:coarse)').matches ? 1400 : 2100)

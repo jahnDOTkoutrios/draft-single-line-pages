@@ -1,4 +1,5 @@
 import { Vector3, OrthographicCamera, Color } from './vendor.js?v=6'
+import { gelKey } from './gel-light.js'
 
 // Software rendering for browsers where WebGL is disabled. Both renderers use
 // the same Three scene, including the moving carriage and pen-mounted camera.
@@ -72,6 +73,7 @@ export function softwareRenderer(canvas, paper) {
     return tex
   }
   const key = new Vector3(-7, 12, 6).normalize()
+  const bathLight = new Vector3(...gelKey).normalize()
   const fill = new Vector3(4, 10, -8).normalize()
   const light = new Vector3()
   const view = new Vector3()
@@ -149,6 +151,13 @@ export function softwareRenderer(canvas, paper) {
     return buffers.get(geometry)
   }
   function illuminate(v, n, mat) {
+    if (mat.silicone) {
+      const lit = Math.max(0, n.dot(bathLight))
+      const edge = (1 - Math.abs(n.dot(view))) ** 2
+      v.shade = 0.47 + 0.78 * lit
+      v.shine = edge * (10 + 44 * lit) + 32 * mat.gloss * lit ** 5
+      return
+    }
     const metal = mat.metal
     const brightness = 0.54 + 0.33 * Math.max(0, n.dot(key)) + 0.22 * Math.max(0, n.dot(fill)) + 0.07 * n.y
     const reflection = Math.max(0, n.dot(light))
@@ -194,8 +203,10 @@ export function softwareRenderer(canvas, paper) {
     const result = { z: 0.008 }
     for (const key of ['x', 'y', 'u', 'v', 'shine', 'shade']) result[key] = a[key] + k * (b[key] - a[key])
     if (a.rgb !== undefined) result.rgb = a.rgb
+    if (a.red !== undefined)
+      for (const key of ['red', 'green', 'blue']) result[key] = a[key] + k * (b[key] - a[key])
     if (a.cut !== undefined)
-      for (const key of ['red', 'green', 'blue', 'cut', 'feed']) result[key] = a[key] + k * (b[key] - a[key])
+      for (const key of ['cut', 'feed']) result[key] = a[key] + k * (b[key] - a[key])
     return result
   }
   function clipped(a, b, c, material) {
@@ -362,6 +373,8 @@ export function softwareRenderer(canvas, paper) {
           if (scallop)
             spec += scallop * cut * falloff * Math.sin(880 * (a.feed * p + b.feed * q + c.feed * r) + mat.phase)
           shade *= falloff
+        }
+        if (mat.plate || mat.tint) {
           red *= a.red * p + b.red * q + c.red * r
           green *= a.green * p + b.green * q + c.green * r
           blue *= a.blue * p + b.blue * q + c.blue * r
@@ -475,6 +488,8 @@ export function softwareRenderer(canvas, paper) {
         chromeAngle: view.x + 0.39 * view.z,
         mirror: mesh.name === 'Mirrors',
         plate: mesh.name === 'MachinedPlate',
+        silicone: mesh.name === 'GelPrint',
+        tint: mesh.name === 'GelPrint' || mesh.name === 'BathTray' ? geometry.attributes.color : null,
         pen: mesh.parent === holder,
         blade: mesh.parent === holder && geometry.type === 'ExtrudeGeometry',
         shift: (view.z - view.x) * 0.038,
@@ -503,6 +518,7 @@ export function softwareRenderer(canvas, paper) {
       const start = geometry.drawRange.start
       const stop = Math.min(indices?.length || coords.count, start + geometry.drawRange.count)
       const vertices = mat.plate ? projectPlate(geometry, camera, sx, sy, stop) : vertexBuffer(geometry)
+      if (mat.silicone) mesh.normalMatrix.getNormalMatrix(mesh.matrixWorld)
       if (!mat.plate)
         for (let i = 0; i < coords.count; i++) {
           const v = vertices[i]
@@ -512,7 +528,15 @@ export function softwareRenderer(canvas, paper) {
                 ? vertices[i - (i % 4)].rgb
                 : tile.fromBufferAttribute(geometry.attributes.color, i).getHex()
           position.fromBufferAttribute(coords, i).applyMatrix4(mesh.matrixWorld)
-          normal.fromBufferAttribute(normals, i).transformDirection(mesh.matrixWorld)
+          if (mat.tint) {
+            // Convert the shared linear absorption and tray colours for the byte framebuffer.
+            v.red = Math.sqrt(mat.tint.getX(i))
+            v.green = Math.sqrt(mat.tint.getY(i))
+            v.blue = Math.sqrt(mat.tint.getZ(i))
+          }
+          normal.fromBufferAttribute(normals, i)
+          if (mat.silicone) normal.applyNormalMatrix(mesh.normalMatrix)
+          else normal.transformDirection(mesh.matrixWorld)
           illuminate(v, normal, mat)
           position.applyMatrix4(camera.matrixWorldInverse)
           v.x = position.x * sx

@@ -85,7 +85,9 @@ function surfaces(frustum) {
     // Keep the live paper texture and macro patch attached to their updaters.
     const paper = source.name === 'Paper' || part.name === 'A4_2' || part.name === 'PaperDetail'
     let mat = source
-    if (!paper && (stock || metal || felt || source.roughness < 0.56)) {
+    // Keep the calibrated silicone finish and the transmission of the bath.
+    const optical = part.name === 'GelPrint' || source.userData.opticalMedium
+    if (!paper && !optical && (stock || metal || felt || source.roughness < 0.56)) {
       mat = new MeshPhysicalMaterial()
       MeshStandardMaterial.prototype.copy.call(mat, source)
       mat.defines.PHYSICAL = ''
@@ -174,12 +176,13 @@ export function studioSession(scene, renderer) {
   const lights = scene.children.filter((item) => item.isLight)
   const key = lights.find((light) => light.castShadow)
   const originalPosition = key.position.clone()
-  key.position.set(-7.3, 12, -5.7)
   const original = lights.map((light) => light.intensity)
   const env = scene.environmentIntensity
   const shadowType = renderer.shadowMap.type
   const oldError = renderer.debug.onShaderError
   const oldClear = renderer.getClearColor(new Color())
+  // Match the white browser canvas after the studio's HDR output pass.
+  const whiteSweep = new Color().setRGB(3, 3, 3)
   const output = new OutputPass()
   output.renderToScreen = true
   const frustum = { value: [1, 1] }
@@ -193,8 +196,6 @@ export function studioSession(scene, renderer) {
   strip.position.set(3.1, 1.35, 3.8)
   strip.lookAt(0, 0.45, 0)
   scene.add(panel, strip)
-  for (const light of lights) light.intensity = light === key ? 1.87 : light.isHemisphereLight ? 1.22 : 0.1
-  scene.environmentIntensity = 0.28
   renderer.shadowMap.type = BasicShadowMap
   renderer.setClearColor(0xeeeeec)
   let ao, target, failed
@@ -205,13 +206,21 @@ export function studioSession(scene, renderer) {
   return {
     render(model, camera) {
       const icy = scene.userData.machine === 'gel'
-      renderer.setClearColor(icy ? 0xffffff : 0xeeeeec)
-      panel.color.setHex(icy ? 0xf6fbff : 0xfffaf2)
+      renderer.setClearColor(icy ? whiteSweep : 0xeeeeec)
+      // setBed restores the selected machine's lights, including on cuts
+      // between the cool bath and the regular studio.
+      if (!icy) {
+        key.position.set(-7.3, 12, -5.7)
+        for (const light of lights) light.intensity = light === key ? 1.87 : light.isHemisphereLight ? 1.22 : 0.1
+      }
+      panel.color.setHex(icy ? 0xdff6ff : 0xfffaf2)
+      panel.intensity = icy ? 0.42 : 1.45
+      strip.intensity = icy ? 1.4 : 4.8
       const { width, height } = renderer.domElement
       const { right, left, far, near } = key.shadow.camera
       frustum.value[0] = right - left
       frustum.value[1] = far - near
-      key.shadow.intensity = 0.9
+      key.shadow.intensity = icy ? 0.42 : 0.9
       model.traverse(decorate)
       // The AO shaders specialize for perspective vs orthographic projection.
       if (ao && ao.camera !== camera) {

@@ -3,7 +3,7 @@ import { prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=6'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=19'
+import { makeRig, cameras } from './rig.js?v=20'
 import {
   detailRenderer,
   penAt,
@@ -19,6 +19,7 @@ import {
 } from './sequence.js?v=14'
 import { toolArt as penIcons, machineArt } from './tool-art.js?v=2'
 import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=34'
+import { siliconeTint } from './gel-light.js'
 import { gelProfiles, defaultGelForm } from './gel-profiles.js'
 import { study, crossCuts } from './study.js'
 import { videoFormat, renderVideo } from './export.js?v=7'
@@ -640,6 +641,9 @@ let lastInk
 function currentInk() {
   return penAt(clip(), Math.max(0, (time - clip().write) * selected().speed))
 }
+function inkColor(machine, color) {
+  return machine === 'gel' ? siliconeTint(color) : color
+}
 function inkList() {
   const c = clip()
   el('inkStops').replaceChildren(
@@ -648,7 +652,7 @@ function inkList() {
       const at = c.write + (pen.at || 0) * (c.finish - c.write)
       const detail = pen.tool + ' · ' + clock(at)
       stop.setAttribute('aria-label', machines[c.machine].noun + ' ' + (index + 1) + ' · ' + detail)
-      stop.style.setProperty('--paint', pen.color)
+      stop.style.setProperty('--paint', inkColor(c.machine, pen.color))
       stop.innerHTML = '<svg viewBox="0 0 24 32" aria-hidden="true">' + penIcons[pen.tool] + '</svg>'
       stop.onclick = () => {
         pause()
@@ -718,6 +722,7 @@ function editInk(field, value) {
 }
 function syncColor() {
   const item = currentInk()
+  const tint = inkColor(clip().machine, item.color)
   lastInk = item
   el('tool').value = item.tool
   const strip = el('inkStops')
@@ -733,16 +738,14 @@ function syncColor() {
       ? item.color === swatch.dataset.color
       : !Object.values(colors).includes(item.color)
     swatch.setAttribute('aria-pressed', String(checked))
-    if (!swatch.dataset.color) {
-      swatch.style.setProperty('--swatch', item.color)
-      swatch.style.setProperty('--custom', checked ? item.color : 'white')
-    }
+    swatch.style.setProperty('--swatch', inkColor(clip().machine, swatch.dataset.color || item.color))
+    if (!swatch.dataset.color) swatch.style.setProperty('--custom', checked ? tint : 'white')
   }
   el('secondInkField').hidden = item.tool !== doublePen
   el('secondInk').value = item.color2 ?? secondInk
   el('penArt').style.setProperty('--paint2', item.color2 ?? secondInk)
-  el('customColor').value = item.color
-  el('penArt').style.setProperty('--paint', item.color)
+  el('customColor').value = tint
+  el('penArt').style.setProperty('--paint', tint)
   el('penArt').innerHTML = '<svg viewBox="0 0 24 32" aria-hidden="true">' + penIcons[item.tool] + '</svg>'
 }
 function configureRender(quality) {
@@ -1423,7 +1426,7 @@ function buildTrack() {
       button.dataset.index = index
       button.style.left = pct(c.start)
       button.style.width = 'max(1px, ' + pct(duration) + ' - 3px)'
-      button.style.setProperty('--color', item.color)
+      button.style.setProperty('--color', inkColor(c.machine, item.color))
       return button
     }
     const node = block('clip')
@@ -1432,7 +1435,7 @@ function buildTrack() {
     const tone = (pen) =>
       c.machine === 'drill'
         ? ['#505969', '#99a0aa', '#465268', '#788591', '#343c46'][machines.drill.tools.indexOf(pen.tool)]
-        : pen.color
+        : inkColor(c.machine, pen.color)
     if (item.changes.length) {
       const cuts = [item, ...item.changes].map((pen) => {
         const progress = (item.delay + (pen.at || 0) * (c.finish - c.write)) / duration
