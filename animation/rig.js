@@ -749,6 +749,7 @@ export async function makeRig(canvas, paper) {
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = -0.002
   scene.add(shadow)
+  const floorMaterial = shadow.material
   const floorMaps = { plotter: shadowMap }
   const originalGeometry = new Set()
   gltf.scene.traverse((part) => {
@@ -767,7 +768,7 @@ export async function makeRig(canvas, paper) {
   }
   let currentQuality = 'high'
   let preview = false
-  function setBed(next, quality = 'high', machine = 'plotter') {
+  function setBed(next, quality = 'high', machine = 'plotter', lightingPreview = null) {
     scene.userData.machine = machine
     if (model) {
       scene.remove(model)
@@ -811,7 +812,8 @@ export async function makeRig(canvas, paper) {
       }
       model.getObjectByName('Rule_2').material.map = printedSurface(rulerImage(bed.width), detail.anisotropy)
     }
-    shadow.material.map = floorMaps[machine] ??= chassisShadow(machine)
+    shadow.material = floorMaterial
+    floorMaterial.map = floorMaps[machine] ??= chassisShadow(machine)
     fitShadow(shadow, width, depth, machine)
     setLighting?.(width, machine === 'mirror' ? depth + 1.55 : depth, detail, preview)
     rig =
@@ -820,6 +822,7 @@ export async function makeRig(canvas, paper) {
         : machineParts(model, paper, bed, detail, machine)
     if (preview) rig.setPreview(true)
     scene.add(model)
+    lightingPreview?.attach(model, shadow)
     return model
   }
   function resize(w, h, quick = false) {

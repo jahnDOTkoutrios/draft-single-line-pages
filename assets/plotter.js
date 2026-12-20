@@ -1,5 +1,5 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=21'
+import { makeRig } from '../animation/rig.js?v=22'
 import { clamp, paperRenderer } from '../animation/sequence.js?v=14'
 import { machines, doublePen } from '../animation/machines.js?v=34'
 import { machineArt, toolArt } from '../animation/tool-art.js?v=2'
@@ -30,6 +30,7 @@ const paint = paperRenderer(paper, matchMedia('(pointer:coarse)').matches ? 1400
 let lastFrame, exporting = false
 let active,
   rig,
+  lightingPreview,
   queued,
   last,
   placing = false,
@@ -470,7 +471,7 @@ function choose(id) {
   const model = machines[id]
   last = null
   place(null)
-  view.use(rig.setBed(bed, rig.hardware ? 'high' : 'draft', id))
+  view.use(rig.setBed(bed, rig.hardware ? 'high' : 'draft', id, lightingPreview))
   el('machineIcon').innerHTML = icon(id)
   el('machineName').textContent = model.label
   el('machineOpen').setAttribute('aria-label', 'Change machine, currently ' + model.label)
@@ -649,8 +650,16 @@ async function init() {
   refresh()
   try {
     rig = await makeRig(canvas, paper)
+    if (rig.hardware && new URLSearchParams(location.search).get('lighting') === 'cycles') {
+      try {
+        const { preview } = await import('../animation/plotter-light.js')
+        lightingPreview = await preview(request)
+      } catch (error) {
+        console.warn('Using the original lighting.', error)
+      }
+    }
     canvas.addEventListener('webglcontextrestored', () => {
-      view.use(rig.setBed(bed, 'high', active.machine))
+      view.use(rig.setBed(bed, 'high', active.machine, lightingPreview))
       request()
     })
     choose('plotter')

@@ -423,6 +423,37 @@ main.editing #studio {
 #entry > :is(#typesetting, #placement):not([inert]) {
   pointer-events: auto;
 }
+/* Pen plotter comparison, only present at ?lighting=cycles. */
+#lighting {
+  position: absolute;
+  top: calc(100% + 10px);
+  display: flex;
+  padding: 4px;
+  background: white;
+  border-radius: 30px;
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  pointer-events: auto;
+}
+#lighting button {
+  height: 36px;
+  width: 100px;
+}
+#lighting [aria-pressed='true'] {
+  background: var(--ink);
+  color: white;
+}
+main.editing #lighting,
+#entry:has(#typesetting:not([inert]), #placement:not([inert])) #lighting {
+  visibility: hidden;
+}
+@media (min-width: 860px) {
+  #lighting {
+    top: 50%;
+    right: calc(50% + 50vw - var(--gutter));
+    transform: translate(100%, -50%);
+  }
+}
 @media (max-width: 760px) {
   #typesetting .type-heading {
     margin-top: 8px;
