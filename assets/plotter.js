@@ -327,6 +327,9 @@ function picker(button, menu) {
     if (menu.id === 'pens') {
       menu.setAttribute('aria-hidden', String(!on))
       if (on && active.machine === 'gel') {
+        // Keep the outgoing menu at its current height while it fades.
+        // Lay out the new nozzle's slider before centering its row.
+        syncNozzleSetting()
         const list = el('toolOptions')
         const selected = list.querySelector('[aria-pressed=true]')
         list.scrollTop = selected.offsetTop - (list.clientHeight - selected.offsetHeight) / 2
@@ -378,7 +381,6 @@ function toolIcon(key) {
 for (const [id, model] of Object.entries(machines)) {
   const row = document.createElement('button')
   row.dataset.model = id
-  row.style.setProperty('--n', el('machineMenu').childElementCount)
   row.setAttribute('role', 'menuitemradio')
   row.setAttribute('aria-description', model.description)
   row.innerHTML = icon(id) + model.label
@@ -504,7 +506,6 @@ function choose(id, incoming) {
   choices.forEach((tool, i) => {
     const row = document.createElement('button')
     row.value = tool
-    row.style.setProperty('--n', i)
     if (gel) row.setAttribute('aria-description', gelProfiles[tool].label)
     const label = gel ? gelProfiles[tool].name : toolLabel(tool)
     row.innerHTML = '<span class="tool">' + toolIcon(tool) + '</span>' + label
@@ -537,6 +538,7 @@ const amount = dial(el('gelThickness'), sound, value => {
   if (!setting) return
   active[setting.key] = value
   syncGelForm()
+  syncNozzleSetting()
   reshape(el('gelThickness'))
 })
 const depth = dial(el('cutDepth'), sound, value => {
@@ -565,26 +567,32 @@ function syncPanel() {
   }, forms.indexOf(active.gelForm))
   syncDrain()
   syncGelForm()
+  syncNozzleSetting()
 }
 function syncGelForm() {
   const { gelForm } = active
   const { name, label, setting } = gelProfiles[gelForm]
   el('gelForm').dataset.readout = name
   el('gelForm').setAttribute('aria-description', label)
-  const panel = el('nozzleSetting')
-  panel.hidden = !setting
   const value = gelValue(active)
   if (setting) {
     amount(setting, value)
     el('gelThickness').setAttribute('aria-description', setting.label)
-    const { min, max, step, unit } = setting
-    Object.assign(slider, { min, max, step, value })
-    slider.setAttribute('aria-valuetext', value + unit)
-    slider.style.setProperty('--fill', (value - min) / (max - min) * 100 + '%')
-    panel.querySelector('label').textContent = setting.name
-    panel.querySelector('output').value = value + unit
   }
   setGelForm(gelForm, value)
+}
+function syncNozzleSetting() {
+  const { setting } = gelProfiles[active.gelForm]
+  const panel = el('nozzleSetting')
+  panel.hidden = !setting
+  if (!setting) return
+  const value = gelValue(active)
+  const { min, max, step, unit } = setting
+  Object.assign(slider, { min, max, step, value })
+  slider.setAttribute('aria-valuetext', value + unit)
+  slider.style.setProperty('--fill', (value - min) / (max - min) * 100 + '%')
+  panel.querySelector('label').textContent = setting.name
+  panel.querySelector('output').value = value + unit
 }
 function reshape(control) {
   const when = active.reshape(() => layout(readText().text, anchor, size))

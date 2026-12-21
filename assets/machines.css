@@ -31,6 +31,7 @@
   right: max(var(--gutter), env(safe-area-inset-right));
   color: var(--ink);
   text-decoration: none;
+  transition: transform 0.28s var(--bounce);
 }
 #studio,
 #machineOpen {
@@ -43,7 +44,6 @@
   border-radius: 100px;
   background: white;
   box-shadow: var(--shadow);
-  transition: transform 0.28s var(--bounce);
 }
 #studio:focus-visible {
   outline: 2px solid #0074da;
@@ -60,9 +60,17 @@
 #machineOpen[aria-expanded='true'] #machineIcon {
   color: var(--sky);
 }
-#machineOpen[aria-expanded='true'] .chevron,
-#colourOpen[aria-expanded='true'] .chevron {
-  transform: rotate(180deg);
+/* Keep the controls and menu rows anchored on hover and press. */
+#dock :is(#machineOpen, #pen, #colourOpen),
+#dock :is(#machineMenu, #pens, #palette) button {
+  transform: none;
+  transition: color .16s, background-color .16s;
+}
+#dock .chevron {
+  transition: none;
+}
+#dock [aria-expanded='true'] .chevron {
+  transform: scaleY(-1);
 }
 #machineMenu {
   position: absolute;
@@ -75,7 +83,6 @@
   box-shadow:
     0 10px 40px #0001,
     0 2px 8px #0001;
-  transform-origin: 40px bottom;
   max-height: calc(100dvh - 166px);
   overflow: auto;
 }
@@ -101,8 +108,7 @@
   margin-right: 6px;
 }
 @media (hover: hover) {
-  #studio:hover,
-  #machineOpen:hover {
+  #studio:hover {
     transform: translateY(-2px);
   }
   #machineMenu [aria-checked='false']:hover {
@@ -126,36 +132,28 @@
   z-index: 5;
   position: relative;
 }
-#machineMenu[inert] {
+/* Fade the whole menu in place, keeping the icons and text at their final size. */
+#dock :is(#machineMenu, #pens, #palette) {
+  transform: none;
+  transition: none;
+}
+#dock #pens button {
+  opacity: 1;
+}
+#dock :is(#machineMenu, #pens, #palette)[inert] {
   visibility: hidden;
   pointer-events: none;
   opacity: 0;
-  transform: translateY(8px) scale(0.93, 0.76);
 }
 @media (prefers-reduced-motion: no-preference) {
-  #machineMenu {
-    transition:
-      transform 0.42s var(--bounce),
-      opacity 0.18s ease-out;
+  #dock .chevron {
+    transition: transform .16s ease-in-out;
   }
-  #machineMenu[inert] {
-    transition:
-      transform 0.21s ease-in,
-      opacity 0.16s ease-in 0.05s,
-      visibility 0s 0.21s;
+  #dock :is(#machineMenu, #pens, #palette) {
+    transition: opacity .16s ease-out;
   }
-  #machineMenu button {
-    transition:
-      transform 0.28s var(--ease),
-      opacity 0.2s ease-out;
-    transition-delay: calc(40ms + (3 - var(--n)) * 24ms);
-  }
-  #machineMenu[inert] button {
-    opacity: 0;
-    transform: translateY(6px);
-    transition:
-      opacity 0.12s,
-      transform 0.15s ease-in;
+  #dock :is(#machineMenu, #pens, #palette)[inert] {
+    transition: opacity .12s ease-in, visibility 0s .12s;
   }
 }
 @media (max-width: 1080px), (max-height: 520px) and (orientation: landscape) {
@@ -538,10 +536,6 @@ main.editing #lighting,
 #stylus.nozzles :is(#tool, .tool) svg { width: 23px; height: 23px; stroke-width: 1.31; }
 #stylus.nozzles #pens { display: flex; flex-direction: column; overflow: hidden; }
 #stylus.nozzles #toolOptions { position: relative; overflow-y: auto; overscroll-behavior: contain; }
-#stylus.nozzles #pens:not([inert]) button {
-  --delay: calc(170ms - var(--n) * 20ms);
-  transition-delay: 0ms, var(--delay), var(--delay);
-}
 #nozzleSetting:not([hidden]) {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -733,17 +727,10 @@ main.compact #dock #palette {
   border-radius: 40px;
   padding: 0 10px;
   box-shadow: var(--shadow);
-  transform-origin: 63% bottom;
   animation: none;
 }
 main.compact #palette::before { content: none; }
 main.compact #palette button { flex: 1; min-width: 0; }
-main.compact #palette[inert] {
-  visibility: hidden;
-  pointer-events: none;
-  opacity: 0;
-  transform: translateY(8px) scale(.91);
-}
 main.compact #palette button::before { width: clamp(22px,6.7vw,27px); }
 main.compact #palette button::after { width: clamp(28px,8.5vw,34px); }
 main.compact #dock :is(#machineMenu, #pens) {
@@ -751,8 +738,8 @@ main.compact #dock :is(#machineMenu, #pens) {
   max-height: calc(var(--available) - var(--bottom) - var(--tool-size) - var(--menu-gap) - var(--top-inset) - var(--control) - 8px);
   overscroll-behavior: contain;
 }
-main.compact #dock #pens { left: 50%; translate: -35% 0; transform-origin: 35% bottom; }
-main.compact #dock:has(#palette[hidden]) #pens { translate: -50% 0; transform-origin: center bottom; }
+main.compact #dock #pens { left: 50%; translate: -35% 0; }
+main.compact #dock:has(#palette[hidden]) #pens { translate: -50% 0; }
 main.compact #entry :is(#typesetting, #placement, #hint, #lighting) {
   top: auto;
   bottom: calc(100% + var(--space));
@@ -782,8 +769,6 @@ main.compact.keyboard #dock {
   main.compact #stage { transition: opacity .48s var(--wake), translate var(--slide), scale var(--slide); }
   main.compact #dock { transition: opacity .16s, translate .2s, visibility 0s; }
   main.compact.keyboard #dock { transition-delay: 0s, 0s, .16s; }
-  main.compact #dock #palette { transition: opacity .16s, transform .32s var(--bounce); }
-  main.compact #dock #palette[inert] { transition: opacity .14s, transform .18s, visibility 0s .18s; }
 }
 /* A short landscape window can hold the same controls on one line. */
 main.compact.wide {
@@ -824,7 +809,7 @@ main.compact.wide #dock #palette { left: auto; right: 0; width: max(100%, 270px)
 main.compact.wide #palette button::before { width: 23px; }
 main.compact.wide #palette button::after { width: 29px; }
 main.compact.wide #dock :is(#machineOpen, #pen, #colourOpen) { gap: 4px; }
-main.compact.wide #dock #stylus #pens { left: auto; right: 0; translate: none; transform-origin: calc(100% - 32px) bottom; }
+main.compact.wide #dock #stylus #pens { left: auto; right: 0; translate: none; }
 main.compact.wide .nozzles #toolOptions {
   display: grid;
   grid-template-columns: max-content max-content;
