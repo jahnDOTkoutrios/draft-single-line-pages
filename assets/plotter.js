@@ -9,7 +9,7 @@ import { bed, work } from './work.js?v=14'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=25'
-import { mobileDock } from './dock.js?v=8'
+import { mobileDock } from './dock.js?v=9'
 import { exportDrawing } from './still.js?v=8'
 import { dial, notify } from './dials.js?v=3'
 
@@ -391,9 +391,9 @@ const tools = picker(el('pen'), el('pens'))
 const colours = picker(el('colourOpen'), el('palette'))
 mobileDock(() => view?.resize(), colours, textControls.close)
 const icon = (id) => '<svg viewBox="0 0 32 28" aria-hidden="true">' + machineArt[id] + '</svg>'
-function toolIcon(key) {
-  return active.machine === 'gel'
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + nozzleArt[key] + '</svg>'
+function toolIcon(machine, key) {
+  return machine === 'gel'
+    ? '<svg class="nozzle" viewBox="0 0 24 24" aria-hidden="true">' + nozzleArt[key] + '</svg>'
     : '<svg viewBox="0 0 24 32" aria-hidden="true"><g stroke="none">' + toolArt[key] + '</g></svg>'
 }
 for (const [id, model] of Object.entries(machines)) {
@@ -426,33 +426,66 @@ for (const [id, key] of [['leftInk', 'color'], ['rightInk', 'color2']]) {
     updateTools()
   }
 }
-function updateTools() {
-  const { tool, color } = active
+function updatePalette({ tool, color, color2 }) {
   const paired = tool === doublePen
   const swatch = el('colourOpen')
   swatch.style.setProperty('--ink-one', color)
-  swatch.style.setProperty('--ink-two', active.color2)
+  swatch.style.setProperty('--ink-two', color2)
   swatch.classList.toggle('paired', paired)
   swatch.setAttribute('aria-label', paired ? 'Left and right ink colours' :
     el('palette').getAttribute('aria-label') + ', ' + (el('palette').querySelector('[value="' + color + '"]')?.ariaLabel || color))
   el('pairInk').hidden = !paired
   el('leftInk').value = color
-  el('rightInk').value = active.color2
-  for (const item of el('palette').querySelectorAll('button')) item.hidden = paired || active.machine === 'drill'
-  el('stylus').style.setProperty('--paint2', active.color2)
-  el('stylus').style.setProperty('--paint', color)
-  const key = active.machine === 'gel' ? active.gelForm : tool
-  el('tool').innerHTML = toolIcon(key)
-  el('pen-name').textContent = active.machine === 'gel' ? gelProfiles[key].name : tool
-  for (const item of el('toolOptions').children) item.setAttribute('aria-pressed', String(item.value === key))
-  for (const item of el('palette').querySelectorAll('button'))
+  el('rightInk').value = color2
+  for (const item of el('palette').querySelectorAll('button')) {
+    item.hidden = paired
     item.setAttribute('aria-pressed', String(item.value === color))
+  }
+}
+function updateTools(surface = active) {
+  const { machine, tool, color, color2 } = surface
+  // Keep the previous inks in the closing palette until it folds away.
+  if (machine !== 'drill') updatePalette(surface)
+  el('stylus').style.setProperty('--paint2', color2)
+  el('stylus').style.setProperty('--paint', color)
+  const key = machine === 'gel' ? surface.gelForm : tool
+  el('tool').innerHTML = toolIcon(machine, key)
+  el('pen-name').textContent = machine === 'gel' ? gelProfiles[key].name : tool
+  for (const item of el('toolOptions').children) item.setAttribute('aria-pressed', String(item.value === key))
   request()
 }
-async function switchMachine(id) {
-  if (!active || active.machine === id) return
+
+// Keep the controls themselves in place. Like the homepage switch, only
+// their contents travel with the outgoing and incoming machines.
+function changeDock(next, direction) {
+  const dock = el('dock')
+  const slots = [el('machineIcon'), el('machineName'), el('tool')]
+  const previous = slots.map(slot => slot.firstElementChild)
+  const oldTool = el('tool').firstElementChild
+  oldTool.style.setProperty('--paint', active.color)
+  oldTool.style.setProperty('--paint2', active.color2)
+  dock.classList.add('switching')
+  dock.parentElement.style.setProperty('--direction', direction)
+  showControls(next)
+  slots.forEach((slot, i) => {
+    const old = previous[i]
+    old.setAttribute('aria-hidden', 'true')
+    old.classList.add('outgoing')
+    slot.firstElementChild.classList.add('incoming')
+    slot.append(old)
+  })
+}
+function switchMachine(id) {
+  if (!rig || active?.machine === id) return
+  const next = surfaces.get(id) ?? work(id, active?.color ?? palette.Blue)
+  if (active && !reduced && el('stage').animate) return slideMachine(next)
+  showControls(next)
+  choose(next)
+}
+async function slideMachine(next) {
+  const id = next.machine
   const stage = el('stage')
-  if (reduced || !stage.animate) return choose(id)
+  const dock = el('dock')
   const order = Object.keys(machines)
   const direction = order.indexOf(id) > order.indexOf(active.machine) ? 1 : -1
   const away = (sign) => ({ transform: `translateX(${sign * direction * 100}%)` })
@@ -467,13 +500,20 @@ async function switchMachine(id) {
   })
   let incoming, prepare
   try {
+    // Animate during the exit. Building the new 3D scene can occupy the
+    // main thread for most of the entrance on a cold WebKit render.
+    dock.inert = true
+    changeDock(next, direction)
     if (id === 'gel') {
       if (!surfaces.has(id)) prepareLetters({ gelForm: defaultGelForm })
       prepare = requestAnimationFrame(() => { incoming = rig.prepareGel(bed) })
     }
     await exit.finished
     cancelAnimationFrame(prepare)
-    choose(id, incoming)
+    const action = draw.getAttribute('aria-label')
+    choose(next, incoming)
+    dock.inert = false
+    draw.classList.toggle('changed', action !== draw.getAttribute('aria-label'))
     // Render the incoming bed before revealing the canvas again.
     await new Promise(requestAnimationFrame)
     exit.cancel()
@@ -481,24 +521,27 @@ async function switchMachine(id) {
   } finally {
     cancelAnimationFrame(prepare)
     exit.cancel()
+    dock.inert = false
+    dock.querySelectorAll('.outgoing').forEach(node => node.remove())
+    dock.querySelectorAll('.incoming').forEach(node => node.classList.remove('incoming'))
+    dock.classList.remove('switching')
+    dock.parentElement.style.removeProperty('--direction')
+    draw.classList.remove('changed')
     stage.inert = false
     el('machineOpen').disabled = false
   }
 }
-function choose(id, incoming) {
-  if (!rig || active?.machine === id) return
+function choose(next, incoming) {
+  const id = next.machine
   clearTimeout(gelTimer)
   const fresh = !surfaces.has(id)
-  if (fresh) surfaces.set(id, work(id, active?.color ?? palette.Blue))
-  active = surfaces.get(id)
+  if (fresh) surfaces.set(id, next)
+  active = next
   syncPanel()
   const model = machines[id]
   last = null
   place(null)
   view.use(rig.setBed(bed, rig.hardware ? 'high' : 'draft', id, incoming))
-  el('machineIcon').innerHTML = icon(id)
-  el('machineName').textContent = model.label
-  el('machineOpen').setAttribute('aria-label', 'Change machine, currently ' + model.label)
   el('stage').setAttribute('aria-label', model.label)
   canvas.setAttribute(
     'aria-label',
@@ -506,11 +549,20 @@ function choose(id, incoming) {
       model.label +
       '. Tap or press Enter to cycle through 3D, flat, tool-follow and tool-mounted views. Drag in flat view to follow the tool. Drag in other views to turn. Pinch or scroll to zoom, double click to reset.',
   )
+  status.textContent = model.label
+  refresh()
+  if (fresh && !draw.disabled) start()
+}
+function showControls(next) {
+  const id = next.machine
+  const model = machines[id]
+  el('machineIcon').innerHTML = icon(id)
+  el('machineName').innerHTML = '<span>' + model.label + '</span>'
+  el('machineOpen').setAttribute('aria-label', 'Change machine, currently ' + model.label)
   for (const row of el('machineOptions').children)
     row.setAttribute('aria-checked', String(row.dataset.model === id))
   el('palette').setAttribute('aria-label', model.color + ' colour')
-  el('palette').hidden = id === 'drill'
-  el('colourOpen').hidden = id === 'drill' || !document.querySelector('main').classList.contains('compact')
+  el('inks').inert = id === 'drill'
   colours.open(false)
   el('clear').setAttribute('aria-label', 'Clear ' + model.surface)
   const gel = id === 'gel'
@@ -526,7 +578,7 @@ function choose(id, incoming) {
     row.value = tool
     if (gel) row.setAttribute('aria-description', gelProfiles[tool].label)
     const label = gel ? gelProfiles[tool].name : toolLabel(tool)
-    row.innerHTML = '<span class="tool">' + toolIcon(tool) + '</span>' + label
+    row.innerHTML = '<span class="tool">' + toolIcon(id, tool) + '</span>' + label
     row.onclick = () => {
       if (gel) nozzle.select(i)
       else if (active.tool !== tool) {
@@ -537,10 +589,7 @@ function choose(id, incoming) {
     }
     options.append(row)
   })
-  status.textContent = model.label
-  updateTools()
-  refresh()
-  if (fresh && !draw.disabled) start()
+  updateTools(next)
 }
 const forms = Object.keys(gelProfiles)
 const nozzle = dial(el('gelForm'), sound, index => {
@@ -674,7 +723,7 @@ async function init() {
       contextLost = false
       request()
     })
-    choose('plotter')
+    switchMachine('plotter')
     el('machineOpen').disabled = el('pen').disabled = el('colourOpen').disabled = false
     colours.open(false)
   } catch (error) {

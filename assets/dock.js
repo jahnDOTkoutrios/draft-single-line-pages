@@ -92,7 +92,7 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
       // controls stay in the same visual and keyboard order at every size.
       const row = compact ? entry : get('actions')
       if (draw.parentElement !== row) row.append(draw)
-      get('colourOpen').hidden = !compact || get('palette').hidden
+      get('colourOpen').hidden = !compact
       colours.open(false)
       resizeView()
     }
