@@ -153,7 +153,7 @@ def gel_materials(scene):
         if obj.type != "MESH" or not obj.active_material:
             continue
         mat = obj.active_material
-        if obj.name.split(".")[0] == "GelPrint":
+        if obj.name.split(".")[0] == "GelPrint" or mat.name.split(".")[0] == "Polished silicone":
             prints.add(mat)
         elif mat.name.split(".")[0] in {"gel", "acrylic"}:
             panels.add(mat)

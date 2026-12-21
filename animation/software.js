@@ -494,7 +494,7 @@ export function softwareRenderer(canvas, paper) {
         chromeAngle: view.x + 0.39 * view.z,
         mirror: mesh.name === 'Mirrors',
         plate: mesh.name === 'MachinedPlate',
-        silicone: mesh.name === 'GelPrint',
+        silicone: mesh.name === 'GelPrint' || material.name === 'Polished silicone',
         tint: mesh.name === 'GelPrint' || mesh.name === 'BathTray' ? geometry.attributes.color : null,
         pen: mesh.parent === holder,
         blade: mesh.parent === holder && geometry.type === 'ExtrudeGeometry',

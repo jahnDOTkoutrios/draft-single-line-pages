@@ -1,4 +1,4 @@
-import { filamentWidth } from './filament.js'
+import { filamentWidth } from './filament.js?v=2'
 
 // All marks and material patterns use bed coordinates. A scrub or an export
 // repeats exactly the deposits that appeared under the moving tool.

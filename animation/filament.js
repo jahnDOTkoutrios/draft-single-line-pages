@@ -1,5 +1,6 @@
 import * as T from './vendor.js?v=6'
 import { penAt } from './sequence.js?v=6'
+import { polishedNozzle, polishedSilicone } from './silicone.js'
 
 // The print jobs use the same optical sizing as the pens. A small specimen
 // still has open counters, and the thick tips produce a visible side wall.
@@ -115,7 +116,7 @@ function paths(clip, support, full, emit) {
         }
       }
       const error = Math.min(full ? 0.00048 : 0.00115, r * 0.16)
-      emit(simplify(path, error), active.color)
+      emit(simplify(path, error), active)
     }
     path = []
   }
@@ -302,10 +303,15 @@ export function filament({ model, detail }) {
     live,
     peak,
     compiled = []
-  function plastic(color) {
-    if (!materials.has(color))
-      materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.04 }))
-    return materials.get(color)
+  function materialFor({ tool, color }) {
+    const polished = polishedNozzle(tool)
+    const key = (polished ? 'silicone/' : 'plastic/') + color
+    if (!materials.has(key)) {
+      materials.set(key, polished
+        ? polishedSilicone(color)
+        : new T.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.04 }))
+    }
+    return materials.get(key)
   }
   function mesh(g, material) {
     const part = new T.Mesh(g, material)
@@ -328,17 +334,19 @@ export function filament({ model, detail }) {
   function build(clip, index) {
     let tube = strand(sides),
       spans = [],
-      color
+      material
     function flush() {
       if (!spans.length) return
-      const part = mesh(tube.geometry(), plastic(color))
+      const part = mesh(tube.geometry(), material)
       batches.push({ index, part, spans })
       tube.clear()
       spans = []
     }
-    paths(clip, support, detail.full, (path, paint) => {
-      if (color !== paint || spans.length > 160) flush()
-      color = paint
+    paths(clip, support, detail.full, (path, pen) => {
+      // Changing nozzle can change the finish even with the same pigment.
+      const next = materialFor(pen)
+      if (material !== next || spans.length > 160) flush()
+      material = next
       let start = tangent(path[0], path[1])
       tube.cap(path[0], start, -1)
       tube.ring(path[0], start)

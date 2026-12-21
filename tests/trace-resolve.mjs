@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MeshStandardMaterial } from '../animation/vendor.js'
 import { finishSample, tracedSilicone, tracedMedium, tracedFilament } from '../animation/pathtrace.js'
+import { polishedSilicone } from '../animation/silicone.js'
 import { balanceLights, createResolve, exportGeometry, filterRadius, tileWindow, transmissionShader } from '../animation/trace-resolve.js'
 
 test('the pinned tracer handles exit rays and applies the diffuse fraction once', () => {
@@ -15,16 +16,16 @@ test('the pinned tracer handles exit rays and applies the diffuse fraction once'
   assert.ok(shader.includes('vec3 radiance = gl_FragColor.rgb;'))
 })
 
-test('only bath exports skip the second surface tint and still absorb light through the volume', () => {
+test('high-transmission silicone exports skip the second surface tint and still absorb light through the volume', () => {
   const bundle = readFileSync(new URL('../animation/pathtracer-deps.js', import.meta.url), 'utf8')
   // The bundle has an earlier, commented-out transmissionEval.
   const source = bundle.slice(bundle.indexOf('float iorRatioToF0'))
   const active = shader => shader.replace(/\/\*[\s\S]*?\*\//g, '')
-  const bath = active(transmissionShader(source, { bath: true }))
+  const bath = active(transmissionShader(source, { silicone: true }))
   const tint = 'color = surf.transmission * surf.color;'
   assert.ok(active(transmissionShader(source)).includes(tint))
   assert.ok(!bath.includes(tint))
-  assert.ok(bath.includes('surf.frontFace || surf.thinFilm ? surf.color : vec3(1.)'))
+  assert.ok(bath.includes('surf.transmission < 0.5 || surf.frontFace || surf.thinFilm ? surf.color : vec3(1.)'))
   assert.ok(bath.includes('transmissionAttenuation( surfaceHit.dist, surf.attenuationColor, surf.attenuationDistance )'))
 })
 
@@ -57,6 +58,14 @@ test('the bath and covers transmit light without using stochastic alpha', () => 
     assert.ok(cover.ior > 1)
   }
   assert.ok(tracedMedium('frosted').roughness > tracedMedium('resin').roughness)
+})
+
+test('polished filament and gel use the same ray-traced tint, volume and reflection', () => {
+  const filament = tracedFilament(polishedSilicone('#ff7900'))
+  const gel = tracedSilicone(polishedSilicone('#ff7900', true))
+  assert.ok(filament.transmission > .95)
+  for (const k of ['color', 'attenuationColor', 'attenuationDistance', 'transmission', 'ior', 'roughness'])
+    assert.deepEqual(filament[k], gel[k])
 })
 
 test('filament keeps the selected pigment and leaves the live finish intact', () => {

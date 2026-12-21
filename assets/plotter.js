@@ -1,5 +1,6 @@
+import { toolLabel } from '../animation/silicone.js'
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=55'
+import { makeRig } from '../animation/rig.js?v=56'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=20'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=6'
@@ -503,7 +504,8 @@ function choose(id, incoming) {
     row.value = tool
     row.style.setProperty('--n', i)
     if (gel) row.setAttribute('aria-description', gelProfiles[tool].label)
-    row.innerHTML = '<span class="tool">' + toolIcon(tool) + '</span>' + (gel ? gelProfiles[tool].name : tool)
+    const label = gel ? gelProfiles[tool].name : toolLabel(tool)
+    row.innerHTML = '<span class="tool">' + toolIcon(tool) + '</span>' + label
     row.onclick = () => {
       if (gel) nozzle.select(i)
       else if (active.tool !== tool) {

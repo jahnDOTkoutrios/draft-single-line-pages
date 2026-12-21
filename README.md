@@ -4,6 +4,10 @@
 
 Press **Space** to start, pause or resume a print. When the machine has focus, **Enter** cycles the camera. In the text field, **Space** inserts a space and **Enter** starts a new print.
 
+Every **Gel Printer** shape uses polished silicone in your chosen colour. For the same finish on the **3D Printer**, choose the **0.8 mm** or **1.2 mm** nozzle. The smaller nozzles and Ribbon use standard filament.
+
+On the **Mirror Loom**, expose the same area again to weave up to six recent colours across neighbouring tiles. Repeating a colour adds a silver shimmer. **Reverse** flips the mirrors without adding a colour.
+
 [![One shot across the Pen Plotter, CNC Mill, 3D Printer, Embroidery, Mirror Loom and Gel Printer](archive/previews/overview.jpg)](https://jahndotkoutrios.github.io/draft-single-line-pages/archive/)
 
 ## Overprints · Edition 01

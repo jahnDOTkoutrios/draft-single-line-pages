@@ -3,7 +3,7 @@
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
-import { balanceLights, filterRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=9'
+import { balanceLights, filterRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=10'
 import { traceBead } from './trace-gel.js'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -84,6 +84,7 @@ export function tracedMedium(medium) {
 }
 
 export function tracedFilament(source) {
+  if (source.name === 'Polished silicone') return tracedSilicone(source)
   // A small transmitted component gives each layer depth without making
   // the entire strand as clear as the silicone.
   return new MeshPhysicalMaterial({
@@ -149,7 +150,7 @@ export function traceSession(compact = false) {
   const origin = balanceLights(shader)
   const standardShader = shader.fragmentShader
   const opticalShader = transmissionShader(standardShader)
-  const bathShader = transmissionShader(standardShader, { bath: true })
+  const siliconeShader = transmissionShader(standardShader, { silicone: true })
   tracer.stableNoise = true
   tracer.bounces = 3
   tracer.filterGlossyFactor = 0.22
@@ -236,8 +237,8 @@ export function traceSession(compact = false) {
       // covers. Restore the normal traversal limit when a film cuts away.
       tracer.transmissiveBounces = mirror ? 6 : 10
       let fragment = standardShader
-      if (bath) fragment = bathShader
-      else if (mirror || source.userData.machine === 'printer') fragment = opticalShader
+      if (bath || source.userData.machine === 'printer') fragment = siliconeShader
+      else if (mirror) fragment = opticalShader
       if (shader.fragmentShader !== fragment) {
         shader.fragmentShader = fragment
         shader.needsUpdate = true

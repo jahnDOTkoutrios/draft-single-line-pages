@@ -2,13 +2,13 @@ import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { drill } from './drill.js?v=2'
 import { printer } from './printer.js?v=4'
-import { gel } from './gel.js?v=20'
+import { gel } from './gel.js?v=21'
 import { cyclesLighting } from './cycles.js?v=4'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
-import { mirror, armSize } from './mirror.js?v=2'
+import { mirror, armSize } from './mirror.js?v=3'
 import { sewing } from './sewing.js'
-import { filament } from './filament.js'
+import { filament } from './filament.js?v=2'
 import * as THREE from './vendor.js?v=6'
 import { X as WebGLRenderTarget } from './engine-chunk.js'
 import { resizeBed, fasciaImage, rulerImage } from './resize.js?v=6'
@@ -809,7 +809,7 @@ export async function makeRig(element, paper, redraw = () => {}) {
   ])
   const display = machineDisplay(element)
   const { canvas, context } = display
-  const renderer = display.renderer ?? (await import('./software.js?v=15')).softwareRenderer(canvas, paper)
+  const renderer = display.renderer ?? (await import('./software.js?v=16')).softwareRenderer(canvas, paper)
   if (context) renderer.setClearColor(0xe9e9e9, 1)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
@@ -846,7 +846,7 @@ export async function makeRig(element, paper, redraw = () => {}) {
   const supportsStudio = !!context && renderer.extensions.has('EXT_color_buffer_float')
   async function beginStudio() {
     if (!supportsStudio) throw new Error('Studio needs WebGL 2 with floating-point colour buffers.')
-    const { studioSession } = await import('./studio.js?v=4')
+    const { studioSession } = await import('./studio.js?v=5')
     studio = studioSession(scene, renderer)
   }
   function endStudio() {
@@ -1167,7 +1167,7 @@ export async function makeRig(element, paper, redraw = () => {}) {
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
   }
-  const loadTracer = () => import('./pathtrace.js?v=18')
+  const loadTracer = () => import('./pathtrace.js?v=19')
   async function beginTrace() {
     const { traceSession } = await loadTracer()
     return traceSession()

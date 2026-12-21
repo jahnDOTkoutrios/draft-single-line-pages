@@ -1,5 +1,4 @@
-// These are shot settings. The finish and colour can still change while
-// printing without changing the route of the nozzle.
+// The profile controls the route. Pigment changes leave that route intact.
 export const defaultGelForm = 'round'
 
 function control(key, name, label, min, max, value, unit) {

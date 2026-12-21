@@ -84,37 +84,47 @@ export function exposures(clip, bed) {
     .sort((a, b) => a.time - b.time)
 }
 
-// The two optical faces store different exposures. A third pass folds
-// the previous pair into the first face. Reverse exchanges the two faces.
-export function expose(old, h, seconds) {
+// Interleave exposures across neighbouring mirrors instead of averaging
+// older colours into grey. Offset every fourth row to break up diagonals.
+// Bound each tile's history even for long sequences of custom colours.
+export function expose(old, h, seconds, pass = (old?.pass ?? -1) + 1) {
   const { tool, tint, side, row, col, path } = h
-  const flip = tool === 'Reverse' && old
-  let left = old ? (old.dual ? old.left.clone().lerp(old.right, 0.5) : old.left) : tint
-  let right = tint
+  if (tool === 'Reverse' && old) {
+    return {
+      ...old, left: old.right, right: old.left, angle: -old.angle,
+      phase: -old.phase, from: old.angle, seconds, pass,
+    }
+  }
+  const same = old?.palette[0].equals(tint)
+  const palette = same
+    ? old.palette
+    : [tint, ...(old?.palette ?? []).filter(c => !c.equals(tint)).slice(0, 5)]
+  // Count a pass once, even at a self-intersection or a retraced corner.
+  const repeats = same ? old.repeats + Number(old.pass !== pass) : 0
+  const thread = row + col + Math.floor(row / 4)
+  const slot = thread % palette.length
+  const ridge = repeats > 0 && (thread + repeats) % 2 === 1
   let turn = 0.28
   if (tool === 'Comb') turn = (Math.floor(col / 2) % 2 ? 1 : -1) * 0.52
   if (tool === 'Fan') turn = 0.63 * side + 0.11 * Math.sin(13 * path)
   if (tool === 'Fork') turn = side < 0 ? -0.44 : 0.44
-  if (flip) {
-    left = old.right
-    right = old.left
-    turn = -old.angle
-  }
-  if (tool === 'Reverse' && !old) turn = -0.32
-  const angle = flip ? turn : clamp(turn + (old?.angle || 0) * 0.39, -0.73, 0.73)
+  if (tool === 'Reverse') turn = -0.32
+  if (ridge) turn *= -1
+  const angle = clamp(turn + (old?.angle || 0) * 0.39, -0.73, 0.73)
   return {
-    left,
-    right,
+    palette, pass, repeats,
+    left: palette[slot],
+    right: palette[(slot + 1) % palette.length],
+    shine: Math.min(0.44, 0.11 * repeats) * (ridge ? 1 : 0.18),
     angle,
     from: old?.angle || 0,
     seconds,
-    dual: flip ? old.dual : !!old,
-    phase: flip ? -old.phase : angle * 0.42 + Math.sin(row * 0.16 + col * 0.22) * 0.055,
+    phase: angle * 0.42 + Math.sin(row * 0.16 + col * 0.22) * 0.055,
     prism: tool === 'Comb' && Math.floor(col / 2) % 2 === 0,
   }
 }
 
-function mirrors(model, bed) {
+export function mirrors(model, bed) {
   const { cols, rows, dx, dz } = grid(bed),
     count = cols * rows
   const geometry = new T.BufferGeometry(),
@@ -198,7 +208,7 @@ function mirrors(model, bed) {
         // Space out impulses along a retraced stroke, independent of frame rate.
         if (timeline.reactive !== false && previous && at - (waves.at(-1)?.at ?? -1) > 0.09)
           waves.push({ x: hit.x, z: hit.z, at })
-        written.set(hit.id, expose(previous, hit, at))
+        written.set(hit.id, expose(previous, hit, at, index))
       }
       if (index === shot.index) break
       index++
@@ -238,14 +248,15 @@ function mirrors(model, bed) {
         1.15,
       )
       tilt(id, a)
-      // A sweep in yaw reads one exposure, both, then the opposite face.
+      // Glancing light picks up a little of the other face without
+      // washing out the weave or hiding a pass at a particular angle.
       const sight = vx + xs[id] * 0.09 + zs[id] * 0.04
       const t = clamp(0.5 + (sight - m.phase + motion * 0.68) * 2.25)
-      const mix = m.dual ? t * t * (3 - 2 * t) : 0
+      const mix = m.palette.length > 1 ? 0.08 * t * t * (3 - 2 * t) : 0
       const l = m.left,
         r = m.right
       const band = sight - 0.83 * a + 0.1 * vz
-      const flash = 0.52 / (1 + 420 * band * band) + 0.26 * pulse
+      const flash = m.shine + 0.52 / (1 + 420 * band * band) + 0.26 * pulse
       const k = (m.prism ? 0.56 : 1) * (0.78 + 0.18 * Math.cos(6 * band) + 0.21 * Math.sin(a * 4 + vz * 3))
       const b = 1 - mix
       paint(

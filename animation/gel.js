@@ -1,6 +1,7 @@
 import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
+import { polishedSilicone, tintSilicone } from './silicone.js'
 import { gelKey } from './gel-light.js?v=3'
 import { crest, outlet, solidFront, strandEnds, wetFoot } from './gel-flow.js?v=5'
 import { gelPigment, pigmentAttributes } from './gel-pigment.js?v=1'
@@ -8,69 +9,7 @@ import { roundTip } from './gel-round.js?v=2'
 import { defaultGelForm } from './gel-profiles.js?v=3'
 import { penAt } from './sequence.js?v=20'
 
-const finishes = {
-  // Roughness, metallic component, satin sheen, clear coating.
-  'Satin silicone': [0.54, 0, 0.26, 0.10],
-  'Matte silicone': [0.86, 0, 0.21, 0.025],
-  'Polished silicone': [0.24, 0, 0.12, 0.53],
-  'Soft rubber': [0.95, 0, 0.39, 0.015],
-  'Pearl silicone': [0.43, 0.22, 0.56, 0.27],
-}
-
-// Keep a broad, view-dependent roll of light on the lit silhouette.
-// Use the actual shadow-casting lamp so the edge follows the orbit.
-function softEdge(shader) {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <opaque_fragment>',
-    `
-      #if NUM_DIR_LIGHTS > 0
-        float glancing = 1.0 - saturate(dot(normal, geometryViewDir));
-        float wrap = smoothstep(-0.45,0.65,dot(normal,directionalLights[0].direction));
-        // The refractive tank can only sample opaque objects. Approximate
-        // light passing through thin silicone here so it stays in that pass.
-        vec3 tint = sqrt(diffuse);
-        float scatter = (1.0 - 0.6 * roughness) * (0.13 + 0.42 * glancing);
-        outgoingLight += tint * scatter + diffuse * (0.05 + 0.08 * wrap);
-        vec3 highlight = mix(vec3(0.67,0.87,1.0),tint,0.25);
-        outgoingLight += highlight * glancing * glancing * (0.10 + 0.60 * wrap);
-      #endif
-      #include <opaque_fragment>
-    `,
-  )
-}
-
-function silicone() {
-  // All finishes use both lobes. Include them when compiling the empty tank,
-  // before the first drop gets its exact material and colour.
-  const material = new MeshPhysicalMaterial({ vertexColors: true, sheen: 0.26, clearcoat: 0.1 })
-  material.onBeforeCompile = softEdge
-  material.sheenColor.setHex(0xc1e8fb)
-  material.sheenRoughness = 0.58
-  material.specularColor.setHex(0xe0f3ff)
-  return material
-}
-
-function finishValues(tool, target = new T.Vector3()) {
-  const [roughness, metalness, , coating] = finishes[tool] || finishes['Satin silicone']
-  return target.set(roughness, metalness, coating + (1 - coating) * (1 - roughness))
-}
-
-function applyFinish(material, color, values) {
-  material.color.set(color)
-  material.emissive.copy(material.color).multiplyScalar(0.065)
-  material.roughness = values.x
-  material.metalness = values.y
-  material.clearcoat = values.z
-  material.clearcoatRoughness = values.x * 0.36
-  return material
-}
-
-const values = new T.Vector3()
-function finish(material, tool, color, sample) {
-  material.sheen = (finishes[tool] || finishes['Satin silicone'])[2]
-  if (sample) return applyFinish(material, sample.color, sample.finish)
-  return applyFinish(material, color, finishValues(tool, values))
-}
+const silicone = (color = 0xffffff) => polishedSilicone(color, true)
 
 // Simulate the longer path through pigmented silicone on the side facing
 // away from the key. This soft falloff is fixed to the bed. The physical
@@ -139,7 +78,7 @@ function closure(parent, geometry) {
 function tintCap(cap, sample) {
   if (cap.material === cap.parent.material) cap.material = cap.material.clone()
   cap.material.name = 'Finish'
-  applyFinish(cap.material, sample.color, sample.finish)
+  tintSilicone(cap.material, sample.color)
 }
 
 function showRoundTip(piece, ring) {
@@ -216,7 +155,7 @@ function showFront(piece, edges) {
 
 // A mesh's ordered triangles correspond to needle positions in the clip.
 // Draw ranges support reverse seeks, interrupted passes and layered colours.
-function deposits(root) {
+export function deposits(root) {
   const buffers = new WeakMap(),
     clips = new Map(),
     rims = new WeakMap()
@@ -325,11 +264,11 @@ function deposits(root) {
       const mixed = pigment && pigmentAttributes(attributes.color, body, pigment)
       let start = 0
       while (start < body.cuts.length) {
-        const { color, tool } = penAt(clip, body.cuts[start].time)
+        const { color } = penAt(clip, body.cuts[start].time)
         let end = start + 1
         while (end < body.cuts.length) {
           const next = penAt(clip, body.cuts[end].time)
-          if (next.color !== color || next.tool !== tool) break
+          if (next.color !== color) break
           end++
         }
         const offset = start ? body.cuts[start - 1].end : 0
@@ -342,7 +281,7 @@ function deposits(root) {
         geo.setIndex(
           offset === 0 && limit === shape.indices.length ? shape.indices : shape.indices.slice(offset, limit),
         )
-        const material = finish(silicone(), tool, color)
+        const material = silicone(color)
         if (pigment) {
           material.name = 'Mixed silicone'
           material.color.set(0xffffff)
@@ -374,21 +313,25 @@ function deposits(root) {
     const live = shot.timeline.clips[shot.index]
     function mix(clip) {
       if (!shot.blender) return null
-      if (!pigments.has(clip)) pigments.set(clip, gelPigment(clip, finishValues))
+      if (!pigments.has(clip)) {
+        const { roughness, metalness, clearcoat } = stream.material
+        const finish = new T.Vector3(roughness, metalness, clearcoat)
+        pigments.set(clip, gelPigment(clip, () => finish))
+      }
       return pigments.get(clip)
     }
     if (flow.radius) {
-      const { tool, color } = penAt(live, tip.time)
+      const { color } = penAt(live, tip.time)
       const sample = mix(live)?.tip(tip)
       foot.update(flow, form, tip.roll)
       const { normal, color: tint } = foot.geometry.attributes
       foot.geometry.setAttribute('color', absorption(normal, 1, tint))
-      finish(stream.material, tool, color, sample)
+      tintSilicone(stream.material, sample?.color ?? color)
       stream.position.set(tip.x, 0.326 + flow.h, tip.z)
       stream.visible = true
       if (flow.bead || flow.rim) {
         const radius = flow.bead || flow.radius * .97
-        finish(bead.material, tool, color, sample)
+        tintSilicone(bead.material, sample?.color ?? color)
         if (flow.bead) bead.position.set(tip.x, 0.326 + flow.h - flow.depth - radius, tip.z)
         else bead.position.set(tip.x + flow.x, 0.326 + flow.h - flow.depth, tip.z + flow.z)
         bead.scale.setScalar(radius * (1 - flow.release))

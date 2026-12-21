@@ -2,10 +2,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { compile, position } from '../animation/sequence.js'
-import { convert, gelParkHeight } from '../animation/machines.js'
+import { convert, gelParkHeight, machines } from '../animation/machines.js'
+import { deposits } from '../animation/gel.js'
+import { gelMovement } from '../animation/gel-print.js'
+import { gelProfiles } from '../animation/gel-profiles.js'
 import { crest, outlet, solidFront, strandEnds, wetFoot } from '../animation/gel-flow.js'
 import { strand } from '../animation/gel-strand.js'
-import { Vector3 } from '../animation/vendor.js'
+import { Group, Vector3 } from '../animation/vendor.js'
 
 function print(text, settings) {
   const shot = {
@@ -25,6 +28,61 @@ function print(text, settings) {
   }
   return compile({ bed: 'A4', shots: [shot] }).clips[0]
 }
+
+// Supply the sampled dash directly for the profiles that use an SVG path.
+function dash(shot) {
+  const drawing = { scale: .001, glyphs: [{ key: '—', x: 0, z: 0 }] }
+  const points = [{ x: 0, z: 0, h: 1, time: 0 }]
+  const step = (p, h, dt, ink) => points.push({ ...p, h, ink, time: points.at(-1).time + dt })
+  const trace = () => Array.from({ length: 141 }, (_, i) => ({ x: i * 5, y: 354 }))
+  const bodies = gelMovement(drawing, step, points, shot, trace)
+  return { shot, bodies, points, base: points.at(-1).time }
+}
+
+function deposited(clip, blender = false) {
+  const model = new Group()
+  const draw = deposits(model)
+  draw({ timeline: { clips: [clip] }, index: 0, layerStart: 0, blender }, clip.points.at(-1), {})
+  return model.children.filter(m => m.visible)
+}
+
+test('all gel profiles keep their pigment and use the polished Twist finish, including legacy projects', () => {
+  const tools = machines.gel.tools
+  for (const [i, gelForm] of Object.keys(gelProfiles).entries()) {
+    const color = i % 2 ? '#ff7900' : '#005fff'
+    const clip = dash({ gelForm, color, tool: tools[i % tools.length] })
+    const parts = deposited(clip)
+    assert.ok(parts.length, gelForm)
+    for (const { material } of parts) {
+      assert.equal(material.name, 'Polished silicone', gelForm)
+      assert.equal(material.vertexColors, true)
+      assert.equal('#' + material.color.getHexString(), color)
+      assert.equal(material.roughness, .24)
+      assert.equal(material.metalness, 0)
+      assert.equal(material.sheen, .12)
+      assert.ok(Math.abs(material.clearcoat - .8872) < 1e-6)
+    }
+  }
+})
+
+test('a legacy finish change leaves a round bead intact and a colour change retains the polished coat', () => {
+  const change = { at: .45, tool: 'Soft rubber', color: '#129dd5' }
+  const shot = { gelForm: 'round', tool: 'Satin silicone', color: change.color }
+  const clip = dash({ ...shot, changes: [change] })
+  const parts = deposited(clip)
+  assert.equal(parts.length, 1)
+  assert.ok(parts[0].roundDeposit)
+  const mixed = dash({ ...shot, changes: [{ ...change, color: '#ff7900' }] })
+  assert.deepEqual(deposited(mixed).map(m => m.material.color.getHex()), [0x129dd5, 0xff7900])
+  for (const { geometry } of deposited(mixed, true)) {
+    const finish = geometry.attributes.gelFinish
+    for (const v of geometry.index.array) {
+      assert.equal(finish.getX(v), Math.fround(.24))
+      assert.equal(finish.getY(v), 0)
+      assert.equal(finish.getZ(v), Math.fround(.8872))
+    }
+  }
+})
 
 test('new gel shots start on Round and switching machines preserves the chosen nozzle', () => {
   const shot = { machine: 'plotter', tool: 'Pencil', changes: [] }

@@ -86,7 +86,7 @@ function surfaces(frustum) {
     const paper = source.name === 'Paper' || part.name === 'A4_2' || part.name === 'PaperDetail'
     let mat = source
     // Keep the calibrated silicone finish and the transmission of the bath.
-    const optical = part.name === 'GelPrint' || source.userData.opticalMedium
+    const optical = part.name === 'GelPrint' || source.name === 'Polished silicone' || source.userData.opticalMedium
     if (!paper && !optical && (stock || metal || felt || source.roughness < 0.56)) {
       mat = new MeshPhysicalMaterial()
       MeshStandardMaterial.prototype.copy.call(mat, source)

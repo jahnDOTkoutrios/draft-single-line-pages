@@ -1,3 +1,4 @@
+import { toolLabel } from './silicone.js'
 import { toolArt as penIcons } from './tool-art.js?v=4'
 
 // Keep the real form controls for labels, validation, live playback and saved files.
@@ -23,7 +24,7 @@ const styles = `
 .hasPicker.open:after { transform:translateY(2px) rotate(225deg) }
 .hasPicker.open, #inspector .hasPicker.open { color:#007ba9; box-shadow:var(--shadow) }
 .hasPicker #penArt { left:15px; width:24px }
-.hasPicker #penArt svg, .draftPicker.pens svg { height:30px; width:24px; transform:rotate(30deg) }
+.hasPicker #penArt svg, .draftPicker.pens svg { height:30px; width:24px; flex-shrink:0; transform:rotate(30deg) }
 :is(.hasPicker #penArt, .draftPicker.pens, #inkStops, .clip) svg:has(.doubleNib) { transform:rotate(-30deg) }
 .hasPicker #tool { padding-left:47px; height:max(41px, var(--ui)) }
 .hasPicker #camera { padding-left:39px }
@@ -113,7 +114,7 @@ export function openMenu(select, anchor = select.parentElement) {
     row.tabIndex = -1
     if (pen)
       row.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 32">' + penIcons[option.value] + '</svg>'
-    row.append(option.label)
+    row.append(pen ? toolLabel(option.label) : option.label)
     row.onclick = (event) => {
       menu.close(event.detail === 0)
       if (option.parentElement !== select || option.selected || option.disabled) return

@@ -3,15 +3,15 @@ import { MeshBasicMaterial, HalfFloatType, Vector2, Float32BufferAttribute } fro
 // Corrections for three-gpu-pathtracer 0.0.24. At the exit face eta > 1,
 // so pow(negative, 2.) is undefined in GLSL. diffuseEval already accounts
 // for the non-transmitted fraction, so applying it again darkens the print.
-export function transmissionShader(shader, { bath = false } = {}) {
-  if (bath) {
+export function transmissionShader(shader, { silicone = false } = {}) {
+  if (silicone) {
     // Match the shadow rays. Tint once on entry, then let the distance
     // travelled through the bead determine absorption at the exit.
-    // Thin sheets have no second face. The bundle includes two versions
-    // of transmissionEval, with the inactive one first.
+    // Keep the original response for low-transmission PLA and thin sheets.
+    // The bundle includes two copies of transmissionEval, the inactive one first.
     shader = shader.replaceAll(
       'color = surf.transmission * surf.color;',
-      'color = surf.transmission * (surf.frontFace || surf.thinFilm ? surf.color : vec3(1.));',
+      'color = surf.transmission * (surf.transmission < 0.5 || surf.frontFace || surf.thinFilm ? surf.color : vec3(1.));',
     )
   }
   return shader

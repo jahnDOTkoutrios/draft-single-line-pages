@@ -1,9 +1,10 @@
+import { toolLabel } from './silicone.js'
 import { drafts, videoCache } from './storage.js'
 import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
-import { installMenus, openMenu, showPicker } from './menus.js?v=8'
+import { installMenus, openMenu, showPicker } from './menus.js?v=9'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=55'
+import { makeRig, cameras } from './rig.js?v=56'
 import {
   detailRenderer,
   penAt,
@@ -657,18 +658,33 @@ let lastInk
 function currentInk() {
   return penAt(clip(), Math.max(0, (time - clip().write) * selected().speed))
 }
+// Keep the rack values for saved projects and machine round trips. Gel has
+// one finish, so only the colour varies between stops in a shot.
+function toolIcon(machine, tool) {
+  return penIcons[machine === 'gel' ? 'Polished silicone' : tool]
+}
+function colorName(color) {
+  return Object.keys(colors).find(name => colors[name] === color.toLowerCase()) ?? color
+}
+function gelCaption(shot) {
+  const shape = gelProfiles[shot.gelForm ?? defaultGelForm].name
+  const count = new Set([shot, ...shot.changes].map(stop => stop.color.toLowerCase())).size
+  return shape + ' · ' + (count > 1 ? count + ' colours' : colorName(shot.color))
+}
 function inkList() {
   const c = clip()
+  const gel = c.machine === 'gel'
+  const noun = gel ? 'Colour' : machines[c.machine].noun
   el('inkStops').replaceChildren(
     ...[selected(), ...selected().changes].map((pen, index) => {
       const stop = document.createElement('button')
       const at = c.write + (pen.at || 0) * (c.finish - c.write)
       const stamp = clock(at)
-      const detail = pen.tool + ' · ' + stamp
-      stop.setAttribute('aria-label', machines[c.machine].noun + ' ' + (index + 1) + ' · ' + detail)
+      const name = gel ? colorName(pen.color) : toolLabel(pen.tool)
+      stop.setAttribute('aria-label', noun + ' ' + (index + 1) + ' · ' + name + ' · ' + stamp)
       stop.style.setProperty('--paint', pen.color)
       stop.style.setProperty('--paint2', pen.color2 ?? secondInk)
-      stop.innerHTML = '<svg viewBox="0 0 24 32" aria-hidden="true">' + penIcons[pen.tool] + '</svg>'
+      stop.innerHTML = '<svg viewBox="0 0 24 32" aria-hidden="true">' + toolIcon(c.machine, pen.tool) + '</svg>'
       const start = document.createElement('span')
       start.textContent = stamp.startsWith('00:') ? stamp.slice(3).replace(/^0/, '') + ' s' : stamp
       stop.append(start)
@@ -684,10 +700,11 @@ function editInk(field, value) {
   const c = clip(),
     item = selected(),
     pen = currentInk()
+  const gel = c.machine === 'gel'
   const insert = !field || (playing && c.base > 0 && time > c.write && time < c.finish)
   if (playing && field && pen[field] === value) return
   if (playing && field && c.base && time >= c.finish) {
-    toast('This pass is complete. Change tools during a stroke.')
+    toast('This pass is complete. Change ' + (gel ? 'colours' : 'tools') + ' during a stroke.')
     syncColor()
     return
   }
@@ -707,7 +724,7 @@ function editInk(field, value) {
     }
   }
   if (insert && item.changes.length >= 100) {
-    toast('Maximum 100 tool changes per shot')
+    toast('Maximum 100 ' + (gel ? 'colour' : 'tool') + ' changes per shot')
     syncColor()
     return
   }
@@ -733,10 +750,10 @@ function editInk(field, value) {
   const next = clip()
   seek(Math.min(clipEnd(next), next.write + fraction * (next.finish - next.write)), true)
   if (playing) anchor = performance.now() - time * 1000
-  if (!field)
-    toast(
-      c.machine === 'drill' ? 'Choose a cutter for this change.' : 'Choose a tool or colour for this change.',
-    )
+  if (!field) {
+    const choice = gel ? 'colour' : c.machine === 'drill' ? 'cutter' : 'tool or colour'
+    toast('Choose a ' + choice + ' for this change.')
+  }
 }
 function inkEdges() {
   const strip = el('inkStops')
@@ -773,7 +790,7 @@ function syncColor() {
   el('penArt').style.setProperty('--paint2', item.color2 ?? secondInk)
   el('customColor').value = tint
   el('penArt').style.setProperty('--paint', tint)
-  el('penArt').innerHTML = '<svg viewBox="0 0 24 32" aria-hidden="true">' + penIcons[item.tool] + '</svg>'
+  el('penArt').innerHTML = '<svg viewBox="0 0 24 32" aria-hidden="true">' + toolIcon(clip().machine, item.tool) + '</svg>'
 }
 function configureRender(quality) {
   const bed = timeline.bed
@@ -877,9 +894,18 @@ function syncMachine(preserve) {
     m = machines[id],
     setting = processSetting(shot)
   if (el('tool').dataset.machine !== id) {
+    const gel = id === 'gel'
+    const change = gel ? 'colour change' : 'tool change'
     el('tool').dataset.machine = id
-    el('tool').replaceChildren(...toolsFor(shot).map((name) => new Option(name, name)))
+    el('tool').closest('.line').hidden = gel
+    const options = gel ? [] : toolsFor(shot).map(name => new Option(name, name))
+    el('tool').replaceChildren(...options)
     el('toolLabel').textContent = m.noun
+    el('inkStops').setAttribute('aria-label', gel ? 'Colours in this shot' : 'Tools in this shot')
+    el('insertInk').setAttribute('aria-label', 'Add ' + change)
+    el('insertInk').setAttribute('aria-description', 'Add a ' + change + ' at the playhead')
+    el('deleteInk').setAttribute('aria-label', 'Remove ' + change)
+    el('deleteInk').setAttribute('aria-description', 'Remove current ' + change)
     el('processName').textContent = m.action
     el('drawTime').setAttribute('aria-label', m.action)
     el('palette').hidden = id === 'drill'
@@ -968,7 +994,10 @@ function openMachines(anchor) {
     row.className = 'pickerRow'
     row.dataset.model = id
     row.innerHTML = machineIcon(id) + model.label
-    row.setAttribute('aria-description', [model.model, model.description, model.tools.join(', ')].join(' · '))
+    const tools = id === 'gel'
+      ? Object.values(gelProfiles).map(profile => profile.name)
+      : model.tools.map(toolLabel)
+    row.setAttribute('aria-description', [model.model, model.description, tools.join(', ')].join(' · '))
     row.onclick = () => {
       menu.close(true)
       changeMachine(id, all)
@@ -1502,7 +1531,7 @@ function buildTrack() {
     const tool = mixed
       ? '<span class="clipModel">' + machineIcon(c.machine) + '</span>'
       : item.text.trim()
-        ? '<svg class="tool" viewBox="0 0 24 32" aria-hidden="true">' + penIcons[item.tool] + '</svg>'
+        ? '<svg class="tool" viewBox="0 0 24 32" aria-hidden="true">' + toolIcon(c.machine, item.tool) + '</svg>'
         : ''
     node.innerHTML =
       '<span class="lead"></span><span class="tail"></span>' +
@@ -1512,13 +1541,12 @@ function buildTrack() {
     node.querySelector('.tail').style.width = item.text.trim() ? (item.hold / duration) * 100 + '%' : '0%'
     node.querySelector('b').dataset.short = item.text.trim().slice(0, 1)
     node.querySelector('b').textContent = item.text.trim() || (item.park ? 'Park' : 'Camera only')
-    node.querySelector('small').textContent = mixed
-      ? machines[c.machine].label
-      : item.text.trim()
-        ? item.changes.length
-          ? item.changes.length + 1 + ' tools'
-          : item.tool
-        : ''
+    const gelDetail = c.machine === 'gel' && item.text.trim() ? gelCaption(item) : ''
+    const caption = node.querySelector('small')
+    if (gelDetail) caption.textContent = gelDetail
+    else if (mixed) caption.textContent = machines[c.machine].label
+    else if (item.text.trim())
+      caption.textContent = item.changes.length ? item.changes.length + 1 + ' tools' : toolLabel(item.tool)
     node.setAttribute(
       'aria-label',
       'Shot ' +
@@ -1526,7 +1554,8 @@ function buildTrack() {
         ' · ' +
         (item.text.trim() || 'Camera only') +
         ' · ' +
-        machines[c.machine].label,
+        machines[c.machine].label +
+        (gelDetail ? ' · ' + gelDetail : ''),
     )
     node.querySelector('.seconds').textContent = duration.toFixed(2) + 's'
     shots.push(node)
@@ -2664,7 +2693,7 @@ function exportsUI() {
         const stem = 'Draft-' + project.ratio.replace(':', 'x') + (range.value === 'shot' ? '-shot-' + two(active + 1) : '')
         attachFile('glb', el('downloadGLB'), blob, stem + '.glb')
         const setup = el('downloadSetup')
-        setup.href = './draft_blender.py?v=3'
+        setup.href = './draft_blender.py?v=4'
         setup.download = stem + '.py'
         try {
           const response = await fetch(setup.href, { signal: running.signal })

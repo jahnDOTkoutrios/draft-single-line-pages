@@ -67,6 +67,8 @@ export const machines = {
     noun: 'Finish',
     color: 'Silicone',
     surface: 'bath',
+    // Legacy rack positions preserve nozzle choices through machine changes.
+    // All five positions now print the same polished silicone.
     tools: ['Satin silicone', 'Matte silicone', 'Polished silicone', 'Soft rubber', 'Pearl silicone'],
     description: 'Sculpted silicone suspended in gel',
   },
