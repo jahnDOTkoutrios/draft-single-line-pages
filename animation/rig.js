@@ -2,7 +2,7 @@ import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { drill } from './drill.js?v=2'
 import { printer } from './printer.js?v=4'
-import { gel } from './gel.js?v=21'
+import { gel } from './gel.js?v=22'
 import { cyclesLighting } from './cycles.js?v=5'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
@@ -827,7 +827,7 @@ export async function makeRig(element, paper, redraw = () => {}) {
   ])
   const display = await openMachineDisplay(element)
   const { canvas, context } = display
-  const renderer = display.renderer ?? (await import('./software.js?v=17')).softwareRenderer(canvas, paper)
+  const renderer = display.renderer ?? (await import('./software.js?v=18')).softwareRenderer(canvas, paper)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
   const mount = new THREE.PerspectiveCamera(42, 1, 0.005, 60)

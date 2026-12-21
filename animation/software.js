@@ -82,6 +82,7 @@ export function softwareRenderer(canvas, paper) {
   }
   const key = new Vector3(-7, 12, 6).normalize()
   const bathLight = new Vector3(...gelKey).normalize()
+  const bathHalf = new Vector3()
   const fill = new Vector3(4, 10, -8).normalize()
   const light = new Vector3()
   const view = new Vector3()
@@ -162,6 +163,18 @@ export function softwareRenderer(canvas, paper) {
     if (mat.silicone) {
       const lit = Math.max(0, n.dot(bathLight))
       const edge = (1 - Math.abs(n.dot(view))) ** 2
+      if (mat.tint) {
+        // Approximate transmission per vertex when the bath has no WebGL
+        // pass. Keep the pigment visible in shadow and roll a highlight
+        // across the curved face as the camera turns.
+        const reflection = Math.max(0, n.dot(bathHalf))
+        v.red = .8 + .2 * v.red
+        v.green = .7 + .3 * v.green
+        v.blue = .7 + .3 * v.blue
+        v.shade = .86 + .23 * lit + .12 * edge
+        v.shine = 8 + 22 * edge + 78 * reflection ** 48
+        return
+      }
       v.shade = 0.47 + 0.78 * lit
       v.shine = edge * (10 + 44 * lit) + 32 * mat.gloss * lit ** 5
       return
@@ -457,6 +470,7 @@ export function softwareRenderer(canvas, paper) {
     view.set(0, 0, 1).transformDirection(camera.matrixWorld)
     right.set(1, 0, 0).transformDirection(camera.matrixWorld)
     light.copy(view).add(key).normalize()
+    bathHalf.copy(view).add(bathLight).normalize()
     const foreground = [],
       parts = [],
       covers = [],

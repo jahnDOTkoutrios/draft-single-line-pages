@@ -1,10 +1,10 @@
-import { toolLabel } from './silicone.js'
+import { toolLabel } from './silicone.js?v=2'
 import { drafts, videoCache } from './storage.js'
 import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=9'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=57'
+import { makeRig, cameras } from './rig.js?v=58'
 import {
   detailRenderer,
   penAt,

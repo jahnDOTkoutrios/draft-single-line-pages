@@ -1,7 +1,7 @@
 import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
-import { polishedSilicone, tintSilicone } from './silicone.js'
+import { polishedSilicone, tintSilicone } from './silicone.js?v=2'
 import { gelKey } from './gel-light.js?v=3'
 import { crest, outlet, solidFront, strandEnds, wetFoot } from './gel-flow.js?v=5'
 import { gelPigment, pigmentAttributes } from './gel-pigment.js?v=1'

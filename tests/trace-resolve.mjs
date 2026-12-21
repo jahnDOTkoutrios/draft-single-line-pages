@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MeshStandardMaterial } from '../animation/vendor.js'
 import { finishSample, tracedSilicone, tracedMedium, tracedFilament } from '../animation/pathtrace.js'
 import { polishedSilicone } from '../animation/silicone.js'
+import { ShaderChunk } from '../animation/studio-deps.js'
 import { balanceLights, createResolve, exportGeometry, filterRadius, tileWindow, transmissionShader } from '../animation/trace-resolve.js'
 
 test('the pinned tracer handles exit rays and applies the diffuse fraction once', () => {
@@ -58,6 +59,20 @@ test('the bath and covers transmit light without using stochastic alpha', () => 
     assert.ok(cover.ior > 1)
   }
   assert.ok(tracedMedium('frosted').roughness > tracedMedium('resin').roughness)
+})
+
+test('live gel shades the pigment in the opaque pass beneath the refractive bath', () => {
+  const gel = polishedSilicone('#ff7900', true)
+  const filament = polishedSilicone('#ff7900')
+  assert.equal(gel.transparent, false)
+  assert.equal(gel.transmission, 0)
+  assert.equal(gel.depthWrite, true)
+  assert.equal(gel.vertexColors, true)
+  assert.notEqual(gel.customProgramCacheKey(), filament.customProgramCacheKey())
+  const shader = { fragmentShader: ShaderChunk.meshphysical_frag }
+  gel.onBeforeCompile(shader)
+  assert.notEqual(shader.fragmentShader, ShaderChunk.meshphysical_frag)
+  assert.equal(gel.color.getHex(), 0xff7900)
 })
 
 test('polished filament and gel use the same ray-traced tint, volume and reflection', () => {

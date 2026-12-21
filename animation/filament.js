@@ -1,6 +1,6 @@
 import * as T from './vendor.js?v=6'
 import { penAt } from './sequence.js?v=6'
-import { polishedNozzle, polishedSilicone } from './silicone.js'
+import { polishedNozzle, polishedSilicone } from './silicone.js?v=2'
 
 // The print jobs use the same optical sizing as the pens. A small specimen
 // still has open counters, and the thick tips produce a visible side wall.

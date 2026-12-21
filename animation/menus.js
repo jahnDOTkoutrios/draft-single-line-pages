@@ -1,4 +1,4 @@
-import { toolLabel } from './silicone.js'
+import { toolLabel } from './silicone.js?v=2'
 import { toolArt as penIcons } from './tool-art.js?v=4'
 
 // Keep the real form controls for labels, validation, live playback and saved files.
