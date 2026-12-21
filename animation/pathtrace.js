@@ -3,9 +3,29 @@
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
-import { balanceLights, paintRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=6'
+import { balanceLights, filterRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=7'
+import { traceBead } from './trace-gel.js'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+// Deeply nested clear covers can leave seconds of commands queued before
+// the next readback. Let the GPU catch up without blocking the browser.
+export async function finishSample(gl, signal) {
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  if (!fence) throw new Error('The graphics device could not read the rendered image.')
+  try {
+    gl.flush()
+    for (;;) {
+      signal?.throwIfAborted()
+      const state = gl.clientWaitSync(fence, 0, 0)
+      if (state === gl.WAIT_FAILED) throw new Error('The graphics device could not read the rendered image.')
+      if (state !== gl.TIMEOUT_EXPIRED) return
+      await yieldFrame()
+    }
+  } finally {
+    gl.deleteSync(fence)
+  }
+}
 
 function copyPixels(gl, output, x, y, width, height, left, bottom) {
   const rgba = new Uint8Array(width * height * 4)
@@ -31,14 +51,14 @@ export function tracedSilicone(source) {
   const clarity = Math.max(tint.r, tint.g, tint.b)
   return new MeshPhysicalMaterial({
     side: DoubleSide,
-    color: tint.clone().lerp(white, 0.06 * clarity),
+    color: tint.clone().lerp(white, 0.085 * clarity),
     attenuationColor: tint.lerp(white, 0.035),
-    attenuationDistance: 0.12,
+    attenuationDistance: 0.176,
     thickness: 0.1,
-    transmission: 1 - source.roughness ** 2 * 0.88,
-    ior: 1.37,
+    transmission: 1 - source.roughness ** 2 * 0.78,
+    ior: 1.325,
     emissive: source.emissive.clone().multiplyScalar(0.8),
-    roughness: Math.max(0.045, source.roughness ** 2 * 0.34),
+    roughness: Math.max(0.045, source.roughness ** 2 * 0.28),
     metalness: source.metalness,
   })
 }
@@ -149,6 +169,7 @@ export function traceSession(compact = false) {
   // The guide uploads cropped geometry to the GPU. Release those temporary
   // buffers between video frames without disposing the live model.
   const cropped = []
+  const finished = new Map()
   function releaseCrops() {
     for (const geometry of cropped) geometry.dispose()
     cropped.length = 0
@@ -208,7 +229,11 @@ export function traceSession(compact = false) {
       releaseCrops()
       scene.clear()
       const bath = source.userData.machine === 'gel'
-      const optical = bath || source.userData.machine === 'mirror'
+      const mirror = source.userData.machine === 'mirror'
+      const optical = bath || mirror
+      // Bound repeated internal reflections between the arm's nested
+      // covers. Restore the normal traversal limit when a film cuts away.
+      tracer.transmissiveBounces = mirror ? 6 : 10
       const fragment = optical || source.userData.machine === 'printer' ? opticalShader : standardShader
       if (shader.fragmentShader !== fragment) {
         shader.fragmentShader = fragment
@@ -235,8 +260,11 @@ export function traceSession(compact = false) {
         copy.lookAt(light.target.position)
         scene.add(copy)
       }
+      const activeDeposits = new Set()
       model.traverseVisible((part) => {
         if (!part.isMesh || part.name === 'PaperDetail' || !part.geometry.drawRange.count) return
+        // The envelope already includes the rounded end of a partial bead.
+        if (part.parent?.roundDeposit && part.name === 'GelPrint') return
         let copy = copies.get(part)
         if (!copy) {
           copy = new Mesh(part.geometry, part.material)
@@ -244,12 +272,24 @@ export function traceSession(compact = false) {
           copy.matrixAutoUpdate = false
           copies.set(part, copy)
         }
-        copy.geometry = exportGeometry(part.geometry)
-        if (copy.geometry !== part.geometry) cropped.push(copy.geometry)
+        if (part.roundDeposit) {
+          activeDeposits.add(part.roundDeposit)
+          copy.geometry = traceBead(part.roundDeposit, part.geometry.drawRange.count, finished, cropped)
+          if (!copy.geometry) return
+        } else {
+          copy.geometry = exportGeometry(part.geometry)
+          if (copy.geometry !== part.geometry) cropped.push(copy.geometry)
+        }
         copy.material = materialFor(part, bath)
         copy.matrix.copy(part.matrixWorld)
         scene.add(copy)
       })
+      for (const [shape, geometry] of finished) {
+        if (!activeDeposits.has(shape)) {
+          geometry.dispose()
+          finished.delete(shape)
+        }
+      }
       renderer.toneMapping = NeutralToneMapping
       const image = document.createElement('canvas')
       unfinishedImage = image
@@ -262,7 +302,7 @@ export function traceSession(compact = false) {
       // Camera view offsets address the original image, preserving pixel pitch
       // and the projection at every join. Build the BVH once per frame.
       const tileSize = compact ? 512 : bath ? 896 : 1280
-      const radius = paintRadius(bath, surfaceOnly, width, height)
+      const radius = filterRadius(width, height)
       const cols = Math.ceil(width / tileSize),
         rows = Math.ceil(height / tileSize)
       tracer.renderToCanvasCallback = (target, renderer, quad) =>
@@ -281,12 +321,15 @@ export function traceSession(compact = false) {
           renderer.setSize(tw, th, false)
           view.setViewOffset(width, height, x - left, y - top, tw, th)
           tracer.setCamera(view)
-          tracer.tiles.set(Math.ceil(tw / 512), Math.ceil(th / 512))
+          const batchSize = mirror ? 256 : 512
+          tracer.tiles.set(Math.ceil(tw / batchSize), Math.ceil(th / batchSize))
           tracer.renderToCanvas = false
+          let submitted = 0
           while (tracer.samples < samples) {
             signal?.throwIfAborted()
             if (gl.isContextLost()) throw new Error('Path tracing lost its graphics context.')
             tracer.renderSample()
+            if (mirror && tracer.samples > 0 && ++submitted % 4 === 0) await finishSample(gl, signal)
             progress?.((row * cols + col + tracer.samples / samples) / (cols * rows))
             await yieldFrame()
           }
@@ -314,6 +357,8 @@ export function traceSession(compact = false) {
       }
       ground.geometry.dispose()
       ground.material.dispose()
+      for (const geometry of finished.values()) geometry.dispose()
+      finished.clear()
       releaseCrops()
       filter.dispose()
       tracer.dispose()

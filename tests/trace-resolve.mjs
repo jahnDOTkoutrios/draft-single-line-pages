@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MeshStandardMaterial } from '../animation/vendor.js'
-import { tracedSilicone, tracedMedium, tracedFilament } from '../animation/pathtrace.js'
-import { balanceLights, createResolve, exportGeometry, paintRadius, tileWindow, transmissionShader } from '../animation/trace-resolve.js'
+import { finishSample, tracedSilicone, tracedMedium, tracedFilament } from '../animation/pathtrace.js'
+import { balanceLights, createResolve, exportGeometry, filterRadius, tileWindow, transmissionShader } from '../animation/trace-resolve.js'
 
 test('the pinned tracer handles exit rays and applies the diffuse fraction once', () => {
   const bundle = readFileSync(new URL('../animation/pathtracer-deps.js', import.meta.url), 'utf8')
@@ -98,18 +98,17 @@ test('mid-buffer silicone and cut faces keep only their visible triangles', () =
   assert.equal(geometry.drawRange.start, 3)
 })
 
-test('only large gel machine exports widen the paint filter and tile overlap', () => {
+test('large ray exports widen the shadow filter and tile overlap on all machines', () => {
   for (const [w, h] of [[3840, 2160], [2160, 3840], [4096, 2922]]) {
-    const radius = paintRadius(true, false, w, h)
+    const radius = filterRadius(w, h)
     assert.equal(radius, 4)
-    assert.equal(paintRadius(true, true, w, h), 2)
-    assert.equal(paintRadius(false, false, w, h), 2)
     const tile = tileWindow(512, 512, 512, 512, w, h, radius)
     assert.deepEqual(tile, { left: 47, top: 47, bottom: 47, tw: 606, th: 606 })
     const edge = tileWindow(w - 512, h - 512, 512, 512, w, h, radius)
     assert.deepEqual(edge, { left: 47, top: 47, bottom: 0, tw: 559, th: 559 })
   }
-  assert.equal(paintRadius(true, false, 1920, 1080), 2)
+  assert.equal(filterRadius(1920, 1080), 3)
+  assert.equal(filterRadius(960, 540), 2)
 })
 
 test('the denoising margin spans all filter taps without extending past image edges', () => {
@@ -178,7 +177,7 @@ test('switching gel and standard shots restores guides and outputs only the fina
   try {
     for (const bath of [true, false, true]) {
       filter.resolve(target, renderer, quad, scene, {}, 8, bath, bath ? 4 : 2)
-      assert.equal(uniforms.paintRadius.value, bath ? 4 : 2)
+      assert.equal(uniforms.filterRadius.value, bath ? 4 : 2)
       assert.deepEqual(passes.splice(0), [1, 2, 4, 8, 0])
       assert.equal(current, target)
       assert.equal(mesh.material, ground)
@@ -209,4 +208,19 @@ test('packed keycap UVs retain the red and black atlas coordinates when merged',
   assert.equal(converted.getY(0), 1)
   assert.ok(Math.abs(converted.getX(1) - 58982 / 65535) < 1e-6)
   assert.equal(geometry.attributes.uv, uv)
+})
+
+test('GPU waits release their fence on success, cancellation and context loss', async () => {
+  const fence = {}
+  let disposed = 0
+  const gl = {
+    TIMEOUT_EXPIRED: 1, WAIT_FAILED: 2, fenceSync: () => fence, flush() {},
+    deleteSync(value) { assert.equal(value, fence); disposed++ },
+  }
+  const waits = [1, 0, 2]
+  gl.clientWaitSync = () => waits.shift()
+  await finishSample(gl)
+  await assert.rejects(finishSample(gl), /graphics device/)
+  await assert.rejects(finishSample(gl, AbortSignal.abort()), {name: 'AbortError'})
+  assert.equal(disposed, 3)
 })

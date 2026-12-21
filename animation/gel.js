@@ -355,6 +355,10 @@ function deposits(root) {
         mesh.position.set(glyph.x, 0.326 + body.elevation, glyph.z)
         mesh.scale.set(scale, height, scale)
         mesh.name = 'GelPrint'
+        // Keep the live rings for playback. The tracer can fuse only
+        // a whole, planar, single-finish path, including a paused prefix.
+        if (shape.tips && !body.bent && !body.radii && !start && end === body.cuts.length && !pigment)
+          mesh.roundDeposit = shape
         mesh.castShadow = mesh.receiveShadow = true
         root.add(mesh)
         pieces.push({ mesh, body, start, end, offset, limit, front })
