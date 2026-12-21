@@ -2,6 +2,7 @@ import { font } from '../animation/draft.js'
 import { clamp, trace } from '../animation/sequence.js?v=20'
 import { gelBounds, gelSpacing } from '../animation/gel-print.js?v=9'
 import { textFootprint } from '../animation/gel-sweep.js?v=2'
+import { area } from './placement.js'
 
 let gelForm = null
 let gelAmount
@@ -81,7 +82,7 @@ function fit(rows) {
   const w = Math.max(...rows.map((row) => row.width))
   const h = rows.reduce((sum, row) => sum + row.height, (rows.length - 1) * 195)
   const { width, height } = textFootprint(w, h, rows[0].form, rows[0].amount)
-  return { rows, width, height, pad: (height - h) / 2, scale: Math.min(0.0033, 2.76 / width, 1.42 / height) }
+  return { rows, width, height, pad: (height - h) / 2, scale: Math.min(0.0033, area.width / width, area.height / height) }
 }
 
 function auto(text, measure) {
@@ -129,8 +130,8 @@ export function layout(text, anchor, size, form = gelForm, amount = gelAmount) {
   const width = box.width * scale,
     height = box.height * scale
   const origin = {
-    x: anchor ? clamp(anchor.x, -1.38, 1.38 - width) : -width / 2,
-    z: anchor ? clamp(anchor.z, -0.55, 0.87 - height) : 0.16 - height / 2,
+    x: anchor ? clamp(anchor.x, area.left, area.left + area.width - width) : area.left + (area.width - width) / 2,
+    z: anchor ? clamp(anchor.z, area.top, area.top + area.height - height) : area.top + (area.height - height) / 2,
   }
   function solidGlyphs() {
     const glyphs = []
@@ -158,7 +159,7 @@ export function layout(text, anchor, size, form = gelForm, amount = gelAmount) {
     }
     return result
   }
-  return { origin, width, height, scale, paths, solidGlyphs, lines: box.rows.map((row) => row.text) }
+  return { origin, width, height, size, scale, paths, solidGlyphs, lines: box.rows.map((row) => row.text) }
 }
 
 export function typesetting(edit, size) {

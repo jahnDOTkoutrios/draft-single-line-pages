@@ -3,6 +3,8 @@ export { interpolateView }
 import { Raycaster, Plane, Vector3 } from '../animation/vendor.js?v=6'
 import { clamp } from '../animation/sequence.js?v=15'
 import { bed } from './work.js?v=9'
+import { placementFrame } from './placement.js'
+import { font } from '../animation/draft.js'
 
 export const views = ['angled', 'top', 'follow', 'attached']
 export function nextView(mode, step = 1) {
@@ -41,7 +43,7 @@ export function controls(canvas, request, actions, reduced) {
     zoom = 100
   let transition, current
   const stage = canvas.parentElement
-  let drag, stations, targets, width, height, visibleHeight, viewport
+  let drag, frame, lastTap, stations, targets, width, height, visibleHeight, viewport
 
   function resize() {
     width = canvas.clientWidth
@@ -123,31 +125,44 @@ export function controls(canvas, request, actions, reduced) {
     }
     guide.toggleAttribute('hidden', !box)
     if (!box) return
-    const { x, z } = box.origin
-    const point = (dx, dz) => project(new Vector3(x + dx, 0.326, z + dz)).join(',')
+    frame = placementFrame(box, (x, z) => project(new Vector3(x, 0.326, z)))
     guide.style.color = color
-    guide
-      .querySelector('polygon')
-      .setAttribute(
-        'points',
-        [point(0, 0), point(box.width, 0), point(box.width, box.height), point(0, box.height)].join(' '),
-      )
-    guide
-      .querySelector('path')
-      .setAttribute(
-        'd',
-        'M' + point(-0.06, 0) + 'L' + point(0.06, 0) + 'M' + point(0, -0.06) + 'L' + point(0, 0.06),
-      )
+    guide.querySelector('polygon').setAttribute('points', frame.corners.join(' '))
+    guide.querySelectorAll('circle').forEach((grip, i) => {
+      grip.setAttribute('cx', frame.corners[i][0])
+      grip.setAttribute('cy', frame.corners[i][1])
+    })
+    // Preview the pending pass without putting any ink into the renderer.
+    const preview = guide.querySelector('g')
+    preview.setAttribute('transform', 'matrix(' + frame.matrix.join(' ') + ') scale(' + box.scale + ')')
+    const glyphs = box.solidGlyphs()
+    while (preview.childElementCount > glyphs.length) preview.lastElementChild.remove()
+    glyphs.forEach(({ key, x, z }, i) => {
+      const path = preview.children[i] ?? preview.appendChild(document.createElementNS(guide.namespaceURI, 'path'))
+      if (path.dataset.key !== key) {
+        path.setAttribute('d', font.strokes[key].join(' '))
+        path.dataset.key = key
+      }
+      path.setAttribute('transform', 'translate(' + (x - box.origin.x) / box.scale + ' ' + (z - box.origin.z) / box.scale + ')')
+    })
+  }
+  function localPoint(e) {
+    const rect = canvas.getBoundingClientRect()
+    return [(e.clientX - rect.left) * width / rect.width, (e.clientY - rect.top) * height / rect.height]
+  }
+  function placementCursor(handle) {
+    const cursor = handle === null ? 'default' : handle === 'move' ? 'move'
+      : handle % 2 ? 'nesw-resize' : 'nwse-resize'
+    canvas.style.setProperty('--placement-cursor', cursor)
   }
   function aim(e) {
     ray.setFromCamera({ x: (2 * e.clientX) / width - 1, y: 1 - (2 * e.clientY) / height }, camera)
   }
-  function paper(e, outside = false) {
+  function paper(e) {
     if (!camera) return
     aim(e)
     const hit = ray.ray.intersectPlane(plane, new Vector3())
-    if (hit && (outside || (Math.abs(hit.x) <= bed.width / 2 && Math.abs(hit.z) <= bed.depth / 2)))
-      return { x: hit.x, z: hit.z }
+    return hit && Math.abs(hit.x) <= bed.width / 2 && Math.abs(hit.z) <= bed.depth / 2
   }
   function target(e) {
     if (!camera) return
@@ -176,10 +191,11 @@ export function controls(canvas, request, actions, reduced) {
     placing = value
     fingers.clear()
     keys.clear()
-    drag = null
+    drag = frame = lastTap = null
     pinch = null
     for (const element of hardware) element.inert = value
     if (value) {
+      placementCursor(null)
       // Finish any view transition before mapping touches to the work surface.
       yaw = tilt = 0
       if (bathView || mode === 'follow' || mode === 'attached') setView('top')
@@ -236,19 +252,17 @@ export function controls(canvas, request, actions, reduced) {
       document.querySelector('#words').blur()
       return
     }
-    canvas.setPointerCapture(e.pointerId)
-    const box = actions.box()
-    if (box) {
-      if (!e.isPrimary || drag) return
-      const hit = paper(e)
-      if (!hit) return
-      const dx = hit.x - box.origin.x,
-        dz = hit.z - box.origin.z
-      const inside = dx >= 0 && dx <= box.width && dz >= 0 && dz <= box.height
-      drag = { id: e.pointerId, dx: inside ? dx : 0, dz: inside ? dz : 0 }
-      if (!inside) actions.place(hit)
+    if (placing) {
+      if (!e.isPrimary || drag || !frame) return
+      const [x, y] = localPoint(e)
+      const handle = frame.hit(x, y, e.pointerType !== 'mouse')
+      if (handle === null) return actions.place(null)
+      canvas.setPointerCapture(e.pointerId)
+      drag = { id: e.pointerId, x, y, handle, frame, moved: false }
+      placementCursor(handle)
       return
     }
+    canvas.setPointerCapture(e.pointerId)
     fingers.set(e.pointerId, {
       x: e.clientX,
       y: e.clientY,
@@ -259,14 +273,20 @@ export function controls(canvas, request, actions, reduced) {
     if (fingers.size > 1) for (const f of fingers.values()) f.pinched = true
   }
   canvas.onpointermove = (e) => {
-    if (drag?.id === e.pointerId) {
-      const hit = paper(e, true)
-      if (hit) actions.place({ x: hit.x - drag.dx, z: hit.z - drag.dz })
+    if (placing) {
+      if (!frame) return
+      const [x, y] = localPoint(e)
+      if (!drag) return placementCursor(frame.hit(x, y, e.pointerType !== 'mouse'))
+      if (drag.id !== e.pointerId) return
+      const dx = x - drag.x, dy = y - drag.y
+      if (!drag.moved && Math.hypot(dx, dy) < 2) return
+      drag.moved = true
+      actions.place(drag.frame.drag(drag.handle, dx, dy))
       return
     }
     const f = fingers.get(e.pointerId)
     if (!f) {
-      canvas.style.cursor = target(e) ? 'pointer' : actions.box() ? 'move' : 'grab'
+      canvas.style.cursor = target(e) ? 'pointer' : 'grab'
       return
     }
     const dx = e.clientX - f.x,
@@ -286,7 +306,17 @@ export function controls(canvas, request, actions, reduced) {
     }
   }
   canvas.onpointerup = (e) => {
-    if (placing) return
+    if (placing) {
+      if (drag?.id !== e.pointerId) return
+      const tap = !drag.moved && drag.handle === 'move'
+      if (tap && lastTap && e.timeStamp - lastTap.time < 350 &&
+          Math.hypot(drag.x - lastTap.x, drag.y - lastTap.y) < 18) {
+        actions.fit()
+        lastTap = null
+      } else lastTap = tap ? { x: drag.x, y: drag.y, time: e.timeStamp } : null
+      drag = null
+      return
+    }
     const f = fingers.get(e.pointerId)
     if (!f || f.pinched || pinch || !Number.isFinite(f.moved)) return
     // Wait for release so a second finger can still turn a drag into a pinch.
@@ -302,7 +332,7 @@ export function controls(canvas, request, actions, reduced) {
     // Only raycast the complete machine on a tap, never during an orbit.
     if (paper(e) || ray.intersectObject(machine, true).some(({ object }) => object.visible)) toggleView()
   }
-  canvas.onlostpointercapture = (e) => {
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
     fingers.delete(e.pointerId)
     if (drag?.id === e.pointerId) drag = null
     request()
@@ -334,7 +364,7 @@ export function controls(canvas, request, actions, reduced) {
       { passive: false },
     )
   canvas.onkeydown = (e) => {
-    if (placing) return
+    if (placing) return actions.placementKey(e)
     if (e.key === 'Enter') {
       e.preventDefault()
       if (!e.repeat) toggleView()
@@ -369,7 +399,7 @@ export function controls(canvas, request, actions, reduced) {
       else request()
     }
     const portrait = width < visibleHeight
-    const target = cameraPose(mode, portrait, bathView, zoom)
+    const target = cameraPose(mode, portrait, bathView, placing ? Math.min(zoom, 100) : zoom)
     target.yaw += yaw
     target.tilt += tilt
     if (transition) {

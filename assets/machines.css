@@ -9,11 +9,27 @@
   height: 100%;
 }
 #guide polygon {
-  stroke-width: 1.1;
-  stroke-dasharray: 6 5;
+  fill: currentColor;
+  fill-opacity: .055;
+  stroke-width: 1.3;
 }
 #guide path {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.5;
+  opacity: .8;
+}
+#guide circle {
+  fill: white;
   stroke-width: 2;
+}
+@media (pointer: coarse) {
+  #guide circle { r: 6px; }
+}
+#stage.placing #machine {
+  cursor: var(--placement-cursor, default) !important;
+}
+#stage.placing .hardware {
+  pointer-events: none;
 }
 #studio {
   position: absolute;
@@ -266,7 +282,7 @@ main :is(.picker, .compact #palette)[inert] {
   }
   main.compact #typesetting[inert] > * { clip-path: inset(var(--crop) 0 0 round 15px); }
   /* Skip the exit when a new panel opens or the keyboard lifts the field. */
-  main:not(.compact:has(#words:focus), :has(#type[aria-expanded=true], #dock [aria-expanded=true], #placement:not([inert])))
+  main:not(.compact:has(#words:focus), :has(#type[aria-expanded=true], #dock [aria-expanded=true], #stage.placing))
     :is(.picker, .compact #palette)[inert] {
     transition: visibility 0s var(--hide-after, .22s);
   }
@@ -320,35 +336,6 @@ main.editing #entry {
 main.editing #studio {
   visibility: hidden;
 }
-#placement #apply {
-  padding: 0 12px;
-  height: 34px;
-  background: var(--sky);
-  color: var(--ink);
-  gap: 0;
-}
-#placementHint {
-  left: 50%;
-  translate: -50% 0;
-  position: absolute;
-  top: calc(100% + 6px);
-  white-space: nowrap;
-  pointer-events: none;
-  color: var(--ink);
-  font-size: 13px;
-  background: #ffffffec;
-  padding: 6px 12px;
-  border-radius: 20px;
-}
-#stage.placing .hardware {
-  pointer-events: none;
-}
-@media (max-height: 520px) {
-  #placementHint {
-    display: none;
-  }
-}
-
 /* The portfolio puts both the iframe and the terminal switch inside the
    safe area. Only the standalone page needs its own device insets. */
 @container plotter (min-width: 1px) {
@@ -370,18 +357,13 @@ main.editing #studio {
   }
 }
 
-#entry :is(#typesetting, #placement) {
+#entry #typesetting {
   left: 50%;
   translate: -50% 0;
   margin-left: 0;
   transform-origin: center top;
   animation: none;
   transition: none;
-}
-#entry #placement {
-  width: max-content;
-}
-#entry #typesetting {
   --origin: var(--type-origin, calc(var(--control) / 2 + 1px));
   --menu-shadow: inset 0 0 0 1px #0002, var(--shadow);
   border: none;
@@ -398,33 +380,11 @@ main:not(.compact) #typesetting::after { top: 0; bottom: auto; }
   border-radius: inherit;
   scroll-padding-block: 12px;
 }
-#entry #placement[inert],
-#entry:has(#typesetting:not([inert])) #placement {
-  pointer-events: none;
-  visibility: hidden;
-  opacity: 0;
-  /* Scale from the edge facing the text field, including above it on mobile. */
-  transform: scale(0.96);
-}
-@media (prefers-reduced-motion: no-preference) {
-  #entry #placement {
-    transition:
-      opacity 0.18s ease-out,
-      transform 0.32s var(--bounce);
-  }
-  #entry #placement[inert],
-  #entry:has(#typesetting:not([inert])) #placement {
-    transition:
-      opacity 0.15s ease-in,
-      transform 0.18s ease-in,
-      visibility 0s 0.18s;
-  }
-}
 #entry {
   pointer-events: none;
 }
 #entry > .field,
-#entry > :is(#typesetting, #placement):not([inert]) {
+#entry > #typesetting:not([inert]) {
   pointer-events: auto;
 }
 /* Pen plotter comparison, only present at ?lighting=cycles. */
@@ -448,7 +408,8 @@ main:not(.compact) #typesetting::after { top: 0; bottom: auto; }
   color: white;
 }
 main.editing #lighting,
-#entry:has(#typesetting:not([inert]), #placement:not([inert])) #lighting {
+#entry:has(#typesetting:not([inert])) #lighting,
+#stage.placing ~ #entry #lighting {
   visibility: hidden;
 }
 @media (min-width: 860px) {
@@ -888,7 +849,7 @@ main.compact #dock :is(#machineMenu, #pens) {
 main.compact #dock #machineMenu { --origin: 21%; }
 main.compact #dock #pens { --origin: 35%; left: 50%; translate: -35% 0; }
 main.compact #dock:has(#palette[hidden]) #pens { --origin: 50%; translate: -50% 0; }
-main.compact #entry :is(#typesetting, #placement, #hint, #lighting) {
+main.compact #entry :is(#typesetting, #hint, #lighting) {
   top: auto;
   bottom: calc(100% + var(--space));
   transform-origin: center bottom;
@@ -897,12 +858,11 @@ main.compact #entry #typesetting {
   width: 100%;
   max-height: calc(var(--available) - var(--bottom) - var(--tool-size) - 2 * var(--space) - var(--top-inset) - 2 * var(--control) - 8px);
 }
-main.compact #entry #placementHint { top: auto; bottom: calc(100% + 6px); }
 main.compact #hint { margin: 0; }
 main.compact :is(#hint, #lighting) { left: 50%; translate: -50% 0; width: max-content; max-width: 100%; }
 main.compact #entry #lighting { right: auto; transform: none; }
 main.compact:has(#typesetting:not([inert])) #hint,
-main.compact:has(#dock [aria-expanded=true]) #entry :is(#placement, #hint, #lighting) { visibility: hidden; }
+main.compact:has(#dock [aria-expanded=true]) #entry :is(#hint, #lighting) { visibility: hidden; }
 main.compact.keyboard #dock {
   opacity: 0;
   visibility: hidden;

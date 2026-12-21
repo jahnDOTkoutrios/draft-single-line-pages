@@ -4,11 +4,11 @@ import { makeRig } from '../animation/rig.js?v=58'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=20'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=6'
-import { layout, readText, typesetting, setGelForm } from './type.js?v=14'
+import { layout, readText, typesetting, setGelForm } from './type.js?v=15'
 import { bed, work } from './work.js?v=14'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=24'
+import { controls } from './view.js?v=25'
 import { mobileDock } from './dock.js?v=8'
 import { exportDrawing } from './still.js?v=8'
 import { dial, notify } from './dials.js?v=3'
@@ -153,14 +153,24 @@ function guide() {
 }
 function place(point) {
   if (point && (active.running || draw.disabled)) return
+  const changed = placing !== !!point
   placing = !!point
-  view.setPlacing(placing)
-  if (placing) anchor = point
-  el('placement').inert = !placing
-  el('stage').classList.toggle('placing', placing)
-  el('size').textContent = size + '%'
-  el('smaller').disabled = size <= 10
-  el('larger').disabled = size >= 100
+  if (point) {
+    anchor = { x: point.x, z: point.z }
+    if (point.size != null) size = point.size
+  }
+  if (changed) {
+    view.setPlacing(placing)
+    el('stage').classList.toggle('placing', placing)
+    if (placing) {
+      canvas.setAttribute('aria-labelledby', 'positionText')
+      canvas.setAttribute('aria-describedby', 'placementHelp')
+      canvas.focus({ preventScroll: true })
+    } else {
+      canvas.removeAttribute('aria-labelledby')
+      canvas.removeAttribute('aria-describedby')
+    }
+  }
   request()
 }
 function refresh() {
@@ -182,11 +192,12 @@ function refresh() {
   textControls.refresh()
   request()
 }
-el('positionText').onclick = () => {
+function beginPlacement() {
+  if (el('positionText').disabled) return
   textControls.close()
   place(layout(readText().text, anchor, size).origin)
-  el('size').focus({ preventScroll: true })
 }
+el('positionText').onclick = beginPlacement
 // Use the slide and pauses in typing to prepare just the letters on the bed.
 // Each slice warms the regular shape cache. Play never waits for a timer.
 let gelTimer
@@ -260,8 +271,7 @@ words.onkeydown = (e) => {
   if (e.isComposing) return
   if (e.altKey && e.key === 'ArrowDown') {
     e.preventDefault()
-    if (!draw.disabled) place(layout(readText().text, anchor, size).origin)
-    if (placing) el('size').focus({ preventScroll: true })
+    beginPlacement()
   }
   if (e.key === 'Enter' && !draw.disabled) {
     words.blur()
@@ -287,36 +297,44 @@ document.querySelector('.field').onclick = (e) => {
   if (e.target === e.currentTarget) words.focus({ preventScroll: true })
 }
 
-el('centre').onclick = () => {
+function fit() {
+  size = 100
   anchor = null
   request()
 }
-el('apply').onclick = () => {
-  place(null)
-  draw.focus({ preventScroll: true })
-}
-for (const [id, delta] of [
-  ['smaller', -10],
-  ['larger', 10],
-  ['size', 0],
-]) {
-  el(id).onclick = () => {
-    size = delta ? clamp(size + delta, 10, 100) : 100
-    place(guide().origin)
-  }
-}
-el('placement').onkeydown = (e) => {
-  if (!e.key.startsWith('Arrow')) return
+function placementKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+  const key = e.key
+  if (!key.startsWith('Arrow') && !['Enter', 'Escape', 'Home', '0', '+', '=', '-'].includes(key)) return
   e.preventDefault()
-  const step = e.shiftKey ? 0.1 : 0.025
-  const p = guide().origin
-  p.x += e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0
-  p.z += e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0
-  place(p)
+  if (key === 'Enter' || key === 'Escape') {
+    place(null)
+    draw.focus({ preventScroll: true })
+    return
+  }
+  const box = guide()
+  if (key.startsWith('Arrow')) {
+    const step = e.shiftKey ? 0.1 : 0.025
+    const { x, z } = box.origin
+    place({
+      x: x + (key === 'ArrowRight' ? step : key === 'ArrowLeft' ? -step : 0),
+      z: z + (key === 'ArrowDown' ? step : key === 'ArrowUp' ? -step : 0),
+    })
+  } else if (key === '0') fit()
+  else if (key === 'Home') {
+    anchor = null
+    request()
+  } else {
+    const next = clamp(Math.round(size) + (key === '-' ? -1 : 1) * (e.shiftKey ? 10 : 1), 10, 100)
+    const shift = (1 - next / size) / 2
+    place({ x: box.origin.x + box.width * shift, z: box.origin.z + box.height * shift, size: next })
+  }
+  status.textContent = 'Text size ' + Math.round(size) + '%'
 }
-document.addEventListener('keydown', (e) => {
-  if (!exporting && e.key === 'Escape' && placing) place(null)
-})
+for (const event of ['pointerdown', 'focusin'])
+  document.addEventListener(event, e => {
+    if (placing && e.target !== canvas) place(null)
+  })
 
 const pickers = []
 function picker(button, menu) {
@@ -624,7 +642,7 @@ async function init() {
     view = controls(
       canvas,
       request,
-      { box: guide, place, play, clear, tools: () => tools.open(true) },
+      { place, fit, placementKey, play, clear, tools: () => tools.open(true) },
       reduced,
     )
     if (rig.enableLighting && new URLSearchParams(location.search).get('lighting') === 'cycles') {

@@ -4,6 +4,8 @@
 
 Press **Space** to start, pause or resume a print. When the machine has focus, **Enter** cycles the camera. In the text field, **Space** inserts a space and **Enter** starts a new print.
 
+Choose **Aa → Position and size** or press **Alt + ↓** in the text field. Drag a corner to resize the lettering proportionally, or drag inside the box to move it. Double-tap inside to fit and centre it again. Tap outside to finish. With a keyboard, use the arrows to move, **+** and **−** to resize, **Home** to centre, **0** to fit and **Enter** to finish.
+
 For a ray-traced still in Animation Studio, pause on a frame and choose **Export → Frame → Ultra → Ray tracing**. Pick a resolution and click **Export current frame**. The preview fills in as each tile finishes. The PNG uses the current camera and project aspect ratio, with the same 16 samples per pixel as the plotter.
 
 Every **Gel Printer** shape uses polished silicone in your chosen colour. For the same finish on the **3D Printer**, choose the **0.8 mm** or **1.2 mm** nozzle. The smaller nozzles and Ribbon use standard filament.
