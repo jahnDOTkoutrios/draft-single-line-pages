@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#e9e9e9" />
     <title>Draft Single Line · Animation Studio</title>
-    <meta name="description" content="Animate six machines, from pen plotter to gel printer. Export a video or an animated GLB for Blender." />
+    <meta name="description" content="Animate six machines, from pen plotter to gel printer. Export a ray-traced PNG, video or animated GLB for Blender." />
     <link rel="icon" href="../mark.svg" />
-    <link rel="stylesheet" href="style.css?v=16" />
+    <link rel="stylesheet" href="style.css?v=17" />
     <link rel="stylesheet" href="../assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="../assets/focus.css?v=1" />
     <script type="module" src="../assets/focus.js?v=1"></script>
-    <script type="module" src="app.js?v=57"></script>
+    <script type="module" src="app.js?v=58"></script>
   </head>
   <body>
     <header>
@@ -1600,6 +1600,7 @@ Simple lettering</button>
           </div>
         </div>
         <p id="exportInfo"></p>
+        <div id="frameTrace" aria-hidden="true" hidden><canvas></canvas></div>
         <progress id="progress" max="1" aria-label="Export progress" hidden></progress>
         <p id="exportMessage" aria-live="polite"></p>
         <button id="exportStart" class="primary wide">Export video</button>

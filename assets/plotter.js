@@ -10,7 +10,7 @@ import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=23'
 import { mobileDock } from './dock.js?v=8'
-import { exportDrawing } from './still.js?v=7'
+import { exportDrawing } from './still.js?v=8'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)

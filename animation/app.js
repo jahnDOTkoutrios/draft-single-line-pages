@@ -5,6 +5,7 @@ import { installMenus, openMenu, showPicker } from './menus.js?v=9'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
 import { makeRig, cameras } from './rig.js?v=58'
+import { tracePreview } from './trace-preview.js'
 import {
   detailRenderer,
   penAt,
@@ -2451,6 +2452,35 @@ function exportsUI() {
     el('framePreview').removeAttribute('src')
     resetFile('frame')
   }
+  async function traceCurrentFrame(width, height, signal) {
+    // Keep Studio's playhead and camera. Only the dialog needs a small
+    // copy of the raster frame under the incoming full-resolution tiles.
+    const screen = el('frameTrace')
+    const raster = screen.querySelector('canvas')
+    const scale = Math.min(1, 960 / Math.max(width, height))
+    raster.width = Math.round(width * scale)
+    raster.height = Math.round(height * scale)
+    let preview
+    try {
+      const ctx = raster.getContext('2d')
+      if (ctx) {
+        ctx.drawImage(canvas, 0, 0, raster.width, raster.height)
+        preview = tracePreview(screen, raster, { width, height })
+        screen.hidden = !preview
+      }
+      return await rig.tracePNG(width, height, signal, (p, retry, tile) => {
+        if (signal.aborted) return
+        if (retry) preview?.reset()
+        if (tile) preview?.update(tile)
+        el('progress').value = p
+        message.textContent = retry ? 'Retrying with smaller tiles…' : 'Ray tracing ' + Math.floor(p * 100) + '%'
+      })
+    } finally {
+      screen.hidden = true
+      preview?.dispose()
+      raster.width = raster.height = 1
+    }
+  }
   let check = 0,
     last = null,
     cacheRequest = 0
@@ -2737,10 +2767,7 @@ function exportsUI() {
         draw(frameTime, framePose)
         if (ctx) ctx.drawImage(canvas, 0, 0, width, height)
         const blob = traced
-          ? await rig.tracePNG(width, height, signal, (p, retry) => {
-              el('progress').value = p
-              message.textContent = retry ? 'Retrying with smaller tiles…' : 'Ray tracing ' + Math.floor(p * 100) + '%'
-            })
+          ? await traceCurrentFrame(width, height, signal)
           : await new Promise(resolve => video.toBlob(resolve, 'image/png'))
         signal.throwIfAborted()
         if (!blob) throw new Error('Could not encode the frame.')

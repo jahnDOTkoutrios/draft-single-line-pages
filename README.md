@@ -4,6 +4,8 @@
 
 Press **Space** to start, pause or resume a print. When the machine has focus, **Enter** cycles the camera. In the text field, **Space** inserts a space and **Enter** starts a new print.
 
+For a ray-traced still in Animation Studio, pause on a frame and choose **Export → Frame → Ultra → Ray tracing**. Pick a resolution and click **Export current frame**. The preview fills in as each tile finishes. The PNG uses the current camera and project aspect ratio, with the same 16 samples per pixel as the plotter.
+
 Every **Gel Printer** shape uses polished silicone in your chosen colour. For the same finish on the **3D Printer**, choose the **0.8 mm** or **1.2 mm** nozzle. The smaller nozzles and Ribbon use standard filament.
 
 On the **Mirror Loom**, expose the same area again to weave up to six recent colours across neighbouring tiles. Repeating a colour adds a silver shimmer. **Reverse** flips the mirrors without adding a colour.
