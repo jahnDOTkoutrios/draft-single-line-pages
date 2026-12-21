@@ -660,10 +660,9 @@ main.compact {
   }
 }
 main.compact #studio {
-  left: var(--side);
-  right: auto;
+  display: none;
+  /* The camera still measures this inset to clear the terminal shortcut. */
   top: var(--top-inset);
-  visibility: visible;
 }
 /* Keep the machine centred in the space above the moving editor. */
 main.compact #stage { translate: 0 calc(var(--lift, 0px) / 2); }
