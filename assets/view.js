@@ -76,7 +76,8 @@ export function controls(canvas, request, actions, reduced) {
       const handle = model.getObjectByName(handles[element.id])
       element.hidden = true
       element.classList.remove('show', 'turning')
-      if (handle) stations.push({ element, handle })
+      // Anchor labels to the panel so the drain key can depress underneath.
+      if (handle) stations.push({ element, handle, anchor: handle.position.clone() })
     }
     bathView = !!model.getObjectByName('Drain_key')
     targets = []
@@ -95,8 +96,8 @@ export function controls(canvas, request, actions, reduced) {
     camera = next
     const unit = width / (camera.right - camera.left)
     for (const station of stations) {
-      const { element, handle } = station
-      const [x, y] = project(handle.getWorldPosition(new Vector3()))
+      const { element, handle, anchor } = station
+      const [x, y] = project(handle.parent.localToWorld(anchor.clone()))
       station.x = x
       station.y = y
       element.hidden = camera.isPerspectiveCamera || handle.userData.enabled === false ||

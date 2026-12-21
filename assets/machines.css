@@ -177,17 +177,21 @@ main :is(.picker, .compact #palette)[inert] {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
+  main {
+    --fold: cubic-bezier(.45, 0, .45, 1);
+    --unfold: .38s .08s var(--wake);
+    --fold-sideways: .18s .03s var(--fold);
+  }
   #dock .chevron {
     transition: transform .16s ease-in-out;
   }
   main :is(.picker, .compact #palette)[inert] {
-    --fold: cubic-bezier(.45, 0, .45, 1);
     --flatten: .145s cubic-bezier(.36, 0, .45, 1);
   }
   /* Expand across the short axis first, then reveal the list. */
   main :is(.picker, .compact #palette)::after {
     --short: .25s var(--wake);
-    --long: .38s .08s var(--wake);
+    --long: var(--unfold);
     --x: var(--short);
     --y: var(--long);
     transition: width var(--x), left var(--x), height var(--y), opacity .12s;
@@ -208,7 +212,7 @@ main :is(.picker, .compact #palette)[inert] {
   }
   /* The palette simply unfolds sideways from a full-height circle. */
   main.compact #palette[inert]::after {
-    --long: .18s .03s var(--fold);
+    --long: var(--fold-sideways);
     left: calc(var(--origin) - var(--tool-size) / 2);
     width: var(--tool-size);
     height: 100%;
@@ -721,13 +725,31 @@ main:has(#words:focus, #typesetting:not([inert]), #machineMenu:not([inert]), #pe
   pointer-events: none;
   opacity: 0;
   --shift: clamp(8px - var(--x), -50%, 100vw - var(--x) - 100% - 8px);
-  transform: translate(var(--shift), 6px) scale(.8);
-  transform-origin: 50% 100%;
-  transition: transform .32s var(--bounce), opacity .16s;
+  transform: translateX(var(--shift));
+  transition: none;
 }
 #stage .hardware:is(:focus-visible, .show, .turning)::after {
   opacity: 1;
-  transform: translateX(var(--shift));
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Reveal the readout from a circle over its dial, even when the label
+     is shifted away from a screen edge. Keep the text at full size. */
+  #stage .hardware::after {
+    --radius: calc(.5em + 9px);
+    --pivot: clamp(var(--radius), -1 * var(--shift), 100% - var(--radius));
+    clip-path: inset(0 calc(100% - var(--pivot) - var(--radius)) 0 calc(var(--pivot) - var(--radius)) round 32px);
+    color: transparent;
+    transition: clip-path var(--fold-sideways), color .08s ease-out, opacity .07s .15s;
+  }
+  #stage .hardware:is(:focus-visible, .show, .turning)::after {
+    clip-path: inset(0 0 0 0 round 32px);
+    color: var(--sky);
+    transition: clip-path var(--unfold), color .12s .2s, opacity .12s;
+  }
+  /* Adjacent knobs share the same space above the machine. */
+  #stage:has(.hardware:is(:focus-visible, .show, .turning)) .hardware:not(:focus-visible, .show, .turning)::after {
+    transition: none;
+  }
 }
 
 /* Keep the editor separate so it can move above the keyboard without
