@@ -62,7 +62,8 @@
 }
 /* Keep the controls and menu rows anchored on hover and press. */
 #dock :is(#machineOpen, #pen, #colourOpen),
-#dock :is(#machineMenu, #pens, #palette) button {
+#dock :is(#machineMenu, #pens) button,
+#palette button {
   transform: none;
   transition: color .16s, background-color .16s;
 }
@@ -117,11 +118,12 @@
   max-height: calc(100dvh - 155px);
 }
 /* Scroll the choices independently of the backdrop and the nozzle slider. */
-#machineMenu, #pens {
+.picker, #toolPanel {
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
-#machineOptions, #toolOptions {
+#machineOptions, #toolOptions, #typeOptions {
   position: relative;
   min-height: 0;
   overflow-y: auto;
@@ -145,7 +147,7 @@
 }
 /* Like the manual counter, grow a separate capsule behind the controls.
    The panel keeps its full dimensions throughout, including during a reversal. */
-#dock :is(#machineMenu, #pens, :where(.compact) #palette) {
+main :is(.picker, .compact #palette) {
   isolation: isolate;
   background: transparent;
   box-shadow: none;
@@ -153,13 +155,13 @@
   transform: none;
   transition: none;
 }
-#dock :is(#machineMenu, #pens, :where(.compact) #palette)::after {
+main :is(.picker, .compact #palette)::after {
   content: '';
   position: absolute;
   z-index: -1;
   pointer-events: none;
   left: 0;
-  /* Always grow upward from the gap above the input or trigger. */
+  /* Keep the edge closest to the trigger still. */
   bottom: 0;
   width: 100%;
   height: 100%;
@@ -170,7 +172,7 @@
 #dock #pens button {
   opacity: 1;
 }
-#dock :is(#machineMenu, #pens, :where(.compact) #palette)[inert] {
+main :is(.picker, .compact #palette)[inert] {
   visibility: hidden;
   pointer-events: none;
 }
@@ -178,8 +180,12 @@
   #dock .chevron {
     transition: transform .16s ease-in-out;
   }
-  /* Expand across the short axis first, then up the list or along the swatches. */
-  #dock :is(#machineMenu, #pens, :where(.compact) #palette)::after {
+  main :is(.picker, .compact #palette)[inert] {
+    --fold: cubic-bezier(.45, 0, .45, 1);
+    --flatten: .145s cubic-bezier(.36, 0, .45, 1);
+  }
+  /* Expand across the short axis first, then reveal the list. */
+  main :is(.picker, .compact #palette)::after {
     --short: .25s var(--wake);
     --long: .38s .08s var(--wake);
     --x: var(--short);
@@ -188,39 +194,54 @@
   }
   main.compact #dock #palette::after {
     --x: var(--long);
-    --y: var(--short);
+    --y: 0s;
   }
-  #dock :is(#machineMenu, #pens, :where(.compact) #palette)[inert]::after {
-    --short: .16s .14s;
-    --long: .22s .05s ease-in;
+  main :is(.picker, .compact #palette)[inert]::after {
+    /* Flatten the tall panels before drawing in the sides. */
+    --short: .115s .095s var(--fold);
+    --long: var(--flatten);
     left: calc(var(--origin, 50%) - 12px);
     width: 24px;
     height: 24px;
     opacity: 0;
-    transition: width var(--x), left var(--x), height var(--y), opacity .09s .23s;
+    transition: width var(--x), left var(--x), height var(--y), opacity .07s .15s;
   }
-  #machineOptions, #toolOptions { --delay: .21s; }
+  /* The palette simply unfolds sideways from a full-height circle. */
+  main.compact #palette[inert]::after {
+    --long: .18s .03s var(--fold);
+    left: calc(var(--origin) - var(--tool-size) / 2);
+    width: var(--tool-size);
+    height: 100%;
+  }
+  /* Let the rows fade as the moving edge passes over them. */
+  .picker > * { --delay: .21s; clip-path: inset(0); }
+  .picker[inert] > * { clip-path: inset(100% 0 0); }
+  main:not(.compact) #typesetting[inert] > * { clip-path: inset(0 0 100%); }
   /* Match the travel to the swatch spacing. */
   main.compact #palette button:nth-of-type(1) { --offset: 54%; --delay: .24s; }
   main.compact #palette button:nth-of-type(2) { --offset: 26%; --delay: .2s; }
   main.compact #palette button:nth-of-type(5) { --offset: -26%; --delay: .2s; }
   main.compact #palette button:nth-of-type(6) { --offset: -54%; --delay: .24s; }
-  main #dock :is(#machineMenu, #pens, :where(.compact) #palette) > * {
-    transform-origin: var(--origin, 50%) bottom;
+  main :is(.picker, .compact #palette) > * {
+    transform-origin: var(--origin, 50%) var(--edge, bottom);
     transition: transform .32s var(--delay, .14s) var(--wake), opacity .16s var(--delay, .14s);
   }
-  #dock :is(#machineMenu, #pens, :where(.compact) #palette)[inert] > * {
+  main :is(.picker, .compact #palette)[inert] > * {
     opacity: 0;
-    transform: translateX(var(--offset, 0px)) scale(.72);
-    transition: transform .18s ease-in, opacity .12s;
+    transform: scale(.72);
+    transition: transform .12s var(--fold), opacity .11s ease-in, clip-path var(--flatten);
   }
-  /* Finish the collapse unless a new picker opens or the phone's text
-     field is about to rise through the menu on its way above the keyboard. */
-  main:not(.compact:has(#words:focus)) #dock:not(:has([aria-expanded=true])) :is(#machineMenu, #pens, #palette)[inert] {
-    transition: visibility 0s .32s;
+  main.compact #palette[inert] > * {
+    transform: translateX(var(--offset, 0px));
+    transition: transform .12s var(--fold), opacity .08s ease-out;
   }
-  #dock :is(#machineMenu, #pens, :where(.compact) #palette):has(:focus-visible)::after,
-  #dock :is(#machineMenu, #pens, :where(.compact) #palette):has(:focus-visible) > * {
+  /* Skip the exit when a new panel opens or the keyboard lifts the field. */
+  main:not(.compact:has(#words:focus), :has(#type[aria-expanded=true], #dock [aria-expanded=true], #placement:not([inert])))
+    :is(.picker, .compact #palette)[inert] {
+    transition: visibility 0s .22s;
+  }
+  main :is(.picker, .compact #palette):has(:focus-visible)::after,
+  main :is(.picker, .compact #palette):has(:focus-visible) > * {
     transition: none;
   }
 }
@@ -247,6 +268,7 @@
   }
 }
 @media (max-width: 425px) {
+  #entry { --type-origin: 18.5px; }
   .field #type,
   .field #empty {
     width: 35px;
@@ -330,15 +352,24 @@ main.editing #studio {
   width: max-content;
 }
 #entry #typesetting {
+  --origin: var(--type-origin, calc(var(--control) / 2 + 1px));
+  --menu-shadow: inset 0 0 0 1px #0002, var(--shadow);
+  border: none;
+  padding: 1px;
+  overflow: visible;
   height: max-content;
   max-height: calc(
     100dvh - var(--control) - var(--gutter) - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
   );
-  overflow-y: auto;
-  scroll-padding-block: 12px;
-  overscroll-behavior: contain;
 }
-#entry :is(#typesetting, #placement)[inert],
+main:not(.compact) #typesetting { --edge: top; }
+main:not(.compact) #typesetting::after { top: 0; bottom: auto; }
+#typeOptions {
+  padding: 14px;
+  border-radius: inherit;
+  scroll-padding-block: 12px;
+}
+#entry #placement[inert],
 #entry:has(#typesetting:not([inert])) #placement {
   pointer-events: none;
   visibility: hidden;
@@ -347,12 +378,12 @@ main.editing #studio {
   transform: scale(0.96);
 }
 @media (prefers-reduced-motion: no-preference) {
-  #entry :is(#typesetting, #placement) {
+  #entry #placement {
     transition:
       opacity 0.18s ease-out,
       transform 0.32s var(--bounce);
   }
-  #entry :is(#typesetting, #placement)[inert],
+  #entry #placement[inert],
   #entry:has(#typesetting:not([inert])) #placement {
     transition:
       opacity 0.15s ease-in,
@@ -426,7 +457,7 @@ main.editing #lighting,
   }
 }
 @media (max-height: 730px) {
-  #entry #typesetting {
+  #typeOptions {
     padding: 10px;
   }
   #typesetting #breaks:not(:empty) {
