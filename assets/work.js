@@ -8,9 +8,51 @@ import { defaultGelForm, gelProfiles, gelValue, wholeText } from '../animation/g
 export const bed = { width: 2.97, depth: 2.1 }
 const park = { x: 1.425, z: -0.585, h: 0.048, bed }
 
+// Only slow down the approach to each letter, not the many short strokes
+// within a solid fill. Shared-axis nozzles revisit each letter on every layer.
+function gelTravel({ points, bodies }, form) {
+  const starts = wholeText(form)
+    ? bodies.flatMap(body => body.layers).sort((a, b) => a - b)
+    : bodies.map(body => body.start + 1)
+  const moves = []
+  for (const first of starts) {
+    for (let i = first; i < points.length && !points[i].ink; i++) {
+      const a = points[i - 1], b = points[i]
+      const distance = Math.hypot(b.x - a.x, b.z - a.z)
+      const seconds = distance
+        ? Math.max(0.16, 0.08 + 0.36 * distance)
+        : Math.max(0.035, 0.36 * Math.abs(b.h - a.h))
+      moves.push({ start: a.time, end: b.time, seconds, lateral: distance > 0 })
+    }
+  }
+  return moves
+}
+
+// Limit travel in playback seconds, after the long-print speedup. Spend
+// any leftover frame time at the next move's rate so the nozzle and ink
+// still use the same path clock, even when a frame straddles a lift.
+function advanceTime(clip, time, elapsed, pace) {
+  for (const { start, end, seconds, lateral } of clip.travel) {
+    if (time >= end) continue
+    if (time + elapsed * pace <= start) break
+    if (time < start) {
+      elapsed -= (start - time) / pace
+      time = start
+    }
+    const rate = Math.min(pace, (end - start) / seconds)
+    // Keep intermediate positions visible even after a dropped frame.
+    const step = lateral ? Math.min(elapsed * rate, (end - start) / 3) : elapsed * rate
+    if (time + step < end) return time + step
+    elapsed -= (end - time) / rate
+    time = end
+  }
+  return time + elapsed * pace
+}
+
 function pass(shot, drawing, from, bath) {
   const path = movement(shot, from, park, false, drawing, bath)
-  return { ...path, shot, write: 0, layerStart: 0 }
+  const travel = path.bodies ? gelTravel(path, shot.gelForm) : []
+  return { ...path, shot, travel, write: 0, layerStart: 0 }
 }
 
 // Each machine keeps its own surface. The last pass is live, earlier ones
@@ -86,7 +128,9 @@ export function work(machine, color) {
     state.drawing = drawing
     next.continuation = count > 0 || clip.continuation
     next.write = clip.write + time
-    state.time -= time
+    // The replacement nozzle has its own approach. Start at the handoff
+    // instead of carrying the old nozzle's partial move into the new path.
+    state.time = 0
     state.timeline = { bed, clips: [...clips, next] }
   }
   function reshape(relayout) {
@@ -182,11 +226,11 @@ export function work(machine, color) {
     if (state.running && !state.paused) {
       state.time = instant
         ? clip.base
-        : Math.min(clip.base, state.time + dt * state.speed * pace)
+        : Math.min(clip.base, advanceTime(clip, state.time, dt * state.speed, pace))
       if (pending && state.time >= pending.time) {
         continueGel()
         clip = current()
-        state.time = instant ? clip.base : Math.min(state.time, clip.base)
+        if (instant) state.time = clip.base
       }
       if (state.time >= clip.base) state.running = false
     }

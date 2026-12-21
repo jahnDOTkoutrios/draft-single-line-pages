@@ -91,6 +91,29 @@ const box = (key, x = 0, scale = 0.001) => ({
   scale,
   solidGlyphs: () => [{ key, x: x - 315 * scale, z: -410 * scale }],
 })
+
+test('even a slow frame at maximum speed shows Round and Strand crossing a short gap', () => {
+  for (const form of ['round', 'strand']) {
+    const job = work('gel', '#009ccc')
+    job.gelForm = form
+    job.speed = 4
+    job.start({
+      scale: 0.001,
+      solidGlyphs: () => [-0.32, 0.32].flatMap(x => box('—', x).solidGlyphs()),
+    })
+    const { points, bodies } = job.timeline.clips[0]
+    const start = points[bodies[1].start]
+    const end = points.find(p => p.time > start.time && p.x !== start.x)
+    job.time = start.time
+    const first = job.advance(0.12)
+    const second = job.advance(0.12)
+    assert.ok(!first.ink && !second.ink)
+    assert.ok(start.x < first.x && first.x < second.x && second.x < end.x, form)
+    job.advance(0, true)
+    assert.equal(job.running, false)
+  }
+})
+
 test('an interrupted pass supports only what was already printed and Clear removes it', () => {
   const job = work('gel', '#009ccc')
   job.start(box('—'))

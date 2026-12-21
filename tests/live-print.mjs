@@ -44,6 +44,36 @@ function printingB() {
   return { job, clip, a, b }
 }
 
+test('gel travels visibly without printing between letters, including every shared layer', () => {
+  const box = {
+    scale: 0.00035,
+    solidGlyphs: () => Array.from('DraftSingleLine', (key, i) => ({
+      key, x: -1 + (i % 5) * 0.28, z: -0.6 + Math.floor(i / 5) * 0.45,
+    })),
+  }
+  for (const form of ['solid', 'extrude', 'twist', 'revolve', 'twistAll', 'revolveAll']) {
+    const job = work('gel', '#009ccc')
+    job.gelForm = form
+    job.start(box)
+    const { points, bodies } = job.timeline.clips[0]
+    const frames = new Map()
+    for (let frame = 0; frame < 3600 && job.running; frame++) {
+      const tip = job.advance(1 / 30)
+      if (!tip.ink) frames.set(tip.index, (frames.get(tip.index) ?? 0) + 1)
+    }
+    assert.equal(job.running, false, form)
+    for (const body of bodies) {
+      const visits = form.endsWith('All') ? body.layers : [body.start + 1]
+      for (let i of visits) {
+        if (i === 1) continue
+        const from = points[i - 1]
+        while (points[i].x === from.x && points[i].z === from.z) i++
+        assert.ok(frames.get(i - 1) >= 4, `${form} skipped the trip to ${body.glyph.key} at point ${i}`)
+      }
+    }
+  }
+})
+
 test('shared axes stay fixed after the first mark, while ink can still change mid-layer', () => {
   const job = work('gel', '#009ccc')
   job.gelForm = 'twistAll'
@@ -148,6 +178,19 @@ test('changing the nozzle during travel starts it on the next untouched letter',
   assert.deepEqual(next.bodies.map(body => body.glyph.key), ['B', 'C'])
   const tip = job.advance(0)
   for (const axis of ['x', 'z', 'h']) assert.equal(tip[axis], head[axis])
+})
+
+test('a queued nozzle change starts the new route at the last printed point', () => {
+  const { job, clip, b } = printingB()
+  job.gelForm = 'solid'
+  assert.equal(job.reshape(), 'next letter')
+  const end = b.cuts.at(-1).time
+  job.time = end - 0.001
+  job.speed = 4
+  const tip = job.advance(0.12)
+  const last = position(clip, end)
+  assert.equal(job.timeline.clips.at(-1).shot.gelForm, 'solid')
+  for (const axis of ['x', 'z', 'h']) assert.equal(tip[axis], last[axis])
 })
 
 test('the last letter, an interrupted pass and a finished print survive later dial changes', () => {
