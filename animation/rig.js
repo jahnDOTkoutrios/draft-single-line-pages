@@ -777,19 +777,43 @@ export const cameras = {
   'Low angle': [-24, 22, 100],
 }
 
-export async function makeRig(canvas, paper, redraw = () => {}) {
-  const context = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true })
-  const renderer = context
-    ? new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, preserveDrawingBuffer: true })
-    : (await import('./software.js?v=15')).softwareRenderer(canvas, paper)
-  if (context) renderer.setClearColor(0xe9e9e9, 1)
-  const scene = new THREE.Scene()
-  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
-  const mount = new THREE.PerspectiveCamera(42, 1, 0.005, 60)
+// A browser can return a WebGL context that is already lost. Three reads
+// its attributes during construction. Retry once without multisampling,
+// then leave a fresh canvas for 2D because a WebGL canvas cannot switch APIs.
+export function machineDisplay(canvas, Renderer = THREE.WebGLRenderer) {
+  for (const antialias of [true, false]) {
+    const options = { antialias, alpha: false, preserveDrawingBuffer: true }
+    const context = canvas.getContext('webgl2', options)
+    if (!context) break
+    const available = () => !context.isContextLost() && context.getContextAttributes() != null
+    if (available()) {
+      try {
+        const renderer = new Renderer({ canvas, context, ...options })
+        if (available()) return { canvas, context, renderer }
+        renderer.dispose()
+      } catch (error) {
+        if (available()) throw error
+      }
+    }
+    const replacement = canvas.cloneNode(false)
+    canvas.replaceWith(replacement)
+    canvas = replacement
+  }
+  return { canvas, context: null, renderer: null }
+}
+
+export async function makeRig(element, paper, redraw = () => {}) {
   const [gltf, shadowMap] = await Promise.all([
     new THREE.GLTFLoader().loadAsync(new URL('../plotter.glb?v=3', import.meta.url).href),
     new THREE.TextureLoader().loadAsync(new URL('../shadow.png', import.meta.url).href),
   ])
+  const display = machineDisplay(element)
+  const { canvas, context } = display
+  const renderer = display.renderer ?? (await import('./software.js?v=15')).softwareRenderer(canvas, paper)
+  if (context) renderer.setClearColor(0xe9e9e9, 1)
+  const scene = new THREE.Scene()
+  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
+  const mount = new THREE.PerspectiveCamera(42, 1, 0.005, 60)
   const setLighting = context ? lighting(scene, renderer) : null
   if (context) batchVents(gltf.scene)
   const shadow = new THREE.Mesh(
@@ -1256,7 +1280,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     }
   }
   return {
-    resize, setBed, prepareGel, render, captureFrames, beginTrace, traceFrame, tracePNG, stillFrame, renderStill, hardware: !!context,
+    canvas, resize, setBed, prepareGel, render, captureFrames, beginTrace, traceFrame, tracePNG, stillFrame, renderStill, hardware: !!context,
     supportsStudio, beginStudio, endStudio, readyLighting, enableLighting: baked && (value => baked.enable(value)),
   }
 }

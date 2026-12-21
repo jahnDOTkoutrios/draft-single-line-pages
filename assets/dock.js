@@ -90,9 +90,9 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
       main.style.removeProperty('--lift')
       // Keep tab order in sync with the visible controls. Leave the input
       // mounted so the keyboard stays open when the viewport changes.
-      const models = get('models')
-      const first = compact ? get('actions') : get('dock')
-      if (models.parentElement !== first) first.prepend(models)
+      const stylus = get('stylus')
+      const next = get(compact ? 'actions' : 'colourOpen')
+      if (stylus.nextElementSibling !== next) next.before(stylus)
       const row = compact ? entry : get('actions')
       if (draw.parentElement !== row) row.append(draw)
       get('colourOpen').hidden = !compact || get('palette').hidden

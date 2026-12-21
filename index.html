@@ -11,9 +11,9 @@
     <title>Draft Single Line</title>
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
-    <script type="module" crossorigin src="./assets/plotter.js?v=68"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=69"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css?v=2">
-    <link rel="stylesheet" href="./assets/machines.css?v=34" />
+    <link rel="stylesheet" href="./assets/machines.css?v=35" />
     <link rel="stylesheet" href="./assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="./assets/focus.css?v=1" />
     <script type="module" src="./assets/focus.js?v=1"></script>
@@ -117,6 +117,13 @@
         <p id="hint" role="status"></p>
       </div>
       <div id="dock" aria-label="Drawing controls" role="group">
+        <div id="models" class="unit">
+          <button id="machineOpen" type="button" aria-controls="machineMenu" aria-expanded="false" aria-haspopup="menu" aria-label="Change machine">
+            <span id="machineIcon"></span><span id="machineName">Pen plotter</span>
+            <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 10 4.5-4 4.5 4"/></svg>
+          </button>
+          <div id="machineMenu" role="menu" aria-label="Change machine" inert></div>
+        </div>
         <div id="stylus" class="unit">
           <button type="button" id="pen" aria-controls="pens" aria-expanded="false">
             <span id="tool"></span><span id="pen-name" class="sr">Fineliner</span>
@@ -138,13 +145,6 @@
           <div id="pairInk" hidden><label>Left <input type="color" id="leftInk"></label><label>Right <input type="color" id="rightInk"></label></div>
         </div>
         <div id="actions" class="unit">
-          <div id="models" class="unit">
-            <button id="machineOpen" type="button" aria-controls="machineMenu" aria-expanded="false" aria-haspopup="menu" aria-label="Change machine">
-              <span id="machineIcon"></span><span id="machineName">Pen plotter</span>
-              <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 10 4.5-4 4.5 4"/></svg>
-            </button>
-            <div id="machineMenu" role="menu" aria-label="Change machine" inert></div>
-          </div>
           <button type="button" id="clear" aria-label="Clear paper">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path

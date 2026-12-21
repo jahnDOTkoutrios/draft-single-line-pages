@@ -1,5 +1,5 @@
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=53'
+import { makeRig } from '../animation/rig.js?v=54'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=20'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=6'
@@ -8,13 +8,12 @@ import { bed, work } from './work.js?v=13'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=21'
-import { mobileDock } from './dock.js?v=4'
+import { mobileDock } from './dock.js?v=5'
 import { exportDrawing } from './still.js?v=7'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
 const words = el('words'),
-  canvas = el('machine'),
   draw = el('draw'),
   status = el('status')
 const sound = machineSound()
@@ -33,18 +32,14 @@ const paint = paperRenderer(paper, matchMedia('(pointer:coarse)').matches ? 1400
 let lastFrame, exporting = false
 let active,
   rig,
+  canvas,
+  view,
   queued,
   last,
   placing = false,
   size = 100,
   anchor = null
 const textControls = typesetting(edit, () => size)
-const view = controls(
-  canvas,
-  request,
-  { box: guide, place, play, clear, tools: () => tools.open(true) },
-  reduced,
-)
 
 function request() {
   queued ??= requestAnimationFrame(frame)
@@ -370,7 +365,7 @@ function picker(button, menu) {
 const models = picker(el('machineOpen'), el('machineMenu'))
 const tools = picker(el('pen'), el('pens'))
 const colours = picker(el('colourOpen'), el('palette'))
-mobileDock(view.resize, colours, textControls.close)
+mobileDock(() => view?.resize(), colours, textControls.close)
 const icon = (id) => '<svg viewBox="0 0 32 28" aria-hidden="true">' + machineArt[id] + '</svg>'
 function toolIcon(key) {
   return active.machine === 'gel'
@@ -612,7 +607,14 @@ async function init() {
   el('palette').inert = true
   refresh()
   try {
-    rig = await makeRig(canvas, paper, request)
+    rig = await makeRig(el('machine'), paper, request)
+    canvas = rig.canvas
+    view = controls(
+      canvas,
+      request,
+      { box: guide, place, play, clear, tools: () => tools.open(true) },
+      reduced,
+    )
     if (rig.enableLighting && new URLSearchParams(location.search).get('lighting') === 'cycles') {
       const group = document.createElement('div')
       group.id = 'lighting'

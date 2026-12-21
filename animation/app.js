@@ -3,7 +3,7 @@ import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=8'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=53'
+import { makeRig, cameras } from './rig.js?v=54'
 import {
   detailRenderer,
   penAt,
@@ -24,8 +24,8 @@ import { study, crossCuts } from './study.js'
 import { videoFormat, renderVideo } from './export.js?v=8'
 
 const el = (id) => document.getElementById(id)
-const canvas = el('canvas'),
-  frame = el('frame'),
+let canvas
+const frame = el('frame'),
   wordField = document.querySelector('.wordField')
 const paper = document.createElement('canvas')
 let paint, detail, renderQuality, previewMode
@@ -2820,13 +2820,14 @@ async function init() {
   }
   el('fpsLabel').textContent = el('fps').value + ' fps'
   const assets = await Promise.all([
-    makeRig(canvas, paper, () => {
+    makeRig(el('canvas'), paper, () => {
       rendered = null
       if (initialized && !running && !playing) draw(time)
     }),
     document.fonts?.load('35px Draft').catch(() => undefined),
   ])
   rig = assets[0]
+  canvas = rig.canvas
   detail = detailRenderer(!rig.hardware)
   el('fpsLabel').setAttribute(
     'aria-description',

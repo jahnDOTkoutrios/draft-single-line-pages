@@ -122,15 +122,6 @@
 #positionText:disabled {
   color: #999;
 }
-#actions #machineOpen {
-  height: 100%;
-  width: 78px;
-  padding: 0;
-  gap: 7px;
-}
-#actions #machineName {
-  display: none;
-}
 #actions {
   z-index: 5;
   position: relative;
@@ -591,7 +582,7 @@ main.editing #lighting,
 #stylus :is(#tool, .tool):has(.doubleNib) { transform: rotate(-30deg); }
 /* Keep the selectors in place as machine names change and the six
    swatches give way to the double fineliner's two ink controls. */
-#dock > #models #machineOpen { width: var(--machine-width); }
+main:not(.compact) #machineOpen { width: var(--machine-width); }
 #machineName { flex: 1; text-align: left; white-space: nowrap; }
 main:not(.compact) #stylus { flex: none; --i: 1; }
 main:not(.compact) #palette { --i: 2; width: 245px; justify-content: center; }
@@ -711,16 +702,17 @@ main.compact #dock {
 main.compact #dock:has(#palette[hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 main.compact #dock #actions { display: contents; }
 main.compact #dock #models { position: static; height: var(--tool-size); }
-main.compact #dock :is(#stylus, #colourOpen),
-main.compact #dock #actions :is(#machineOpen, #clear) {
+main.compact #dock :is(#stylus, #colourOpen, #machineOpen),
+main.compact #dock #actions #clear {
   height: var(--tool-size);
   width: 100%;
   border-radius: 40px;
   box-shadow: var(--shadow);
   background: white;
 }
-main.compact #dock #actions #machineOpen[aria-expanded=true] { background: var(--ink); }
-main.compact #dock #pen { width: 100%; padding: 0; gap: 7px; }
+main.compact #machineName { display: none; }
+main.compact #dock #machineOpen[aria-expanded=true] { background: var(--ink); }
+main.compact #dock :is(#machineOpen, #pen) { width: 100%; padding: 0; gap: 7px; }
 main.compact #dock #models svg { display: block; }
 main.compact #colourOpen { gap: 7px; }
 main.compact #colourOpen::before {
@@ -760,7 +752,8 @@ main.compact #dock :is(#machineMenu, #pens) {
   max-height: calc(var(--available) - var(--bottom) - var(--tool-size) - var(--menu-gap) - var(--top-inset) - var(--control) - 8px);
   overscroll-behavior: contain;
 }
-main.compact #dock #machineMenu { left: auto; right: 0; transform-origin: 40% bottom; }
+main.compact #dock #pens { left: 50%; translate: -65% 0; transform-origin: 65% bottom; }
+main.compact #dock:has(#palette[hidden]) #pens { translate: -50% 0; transform-origin: center bottom; }
 main.compact #entry :is(#typesetting, #placement, #hint, #lighting) {
   top: auto;
   bottom: calc(100% + var(--space));
@@ -832,7 +825,7 @@ main.compact.wide #dock #palette { left: auto; right: 0; width: max(100%, 270px)
 main.compact.wide #palette button::before { width: 23px; }
 main.compact.wide #palette button::after { width: 29px; }
 main.compact.wide #dock :is(#machineOpen, #pen, #colourOpen) { gap: 4px; }
-main.compact.wide #dock #pens { left: 50%; translate: -50% 0; transform-origin: center bottom; }
+main.compact.wide #dock #stylus #pens { left: auto; right: 0; translate: none; transform-origin: calc(100% - 32px) bottom; }
 main.compact.wide .nozzles #toolOptions {
   display: grid;
   grid-template-columns: max-content max-content;
