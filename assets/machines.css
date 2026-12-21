@@ -194,7 +194,7 @@ main :is(.picker, .compact #palette)[inert] {
     --long: var(--unfold);
     --x: var(--short);
     --y: var(--long);
-    transition: width var(--x), left var(--x), height var(--y), opacity .12s;
+    transition: width var(--x), left var(--x), height var(--y), opacity var(--fade, .12s);
   }
   main.compact #dock #palette::after {
     --x: var(--long);
@@ -208,7 +208,7 @@ main :is(.picker, .compact #palette)[inert] {
     width: 24px;
     height: 24px;
     opacity: 0;
-    transition: width var(--x), left var(--x), height var(--y), opacity .07s .15s;
+    --fade: .07s .15s;
   }
   /* The palette simply unfolds sideways from a full-height circle. */
   main.compact #palette[inert]::after {
@@ -218,19 +218,18 @@ main :is(.picker, .compact #palette)[inert] {
     height: 100%;
   }
   /* Let the rows fade as the moving edge passes over them. */
-  .picker > * { --delay: .21s; clip-path: inset(0); }
-  .picker[inert] > * { clip-path: inset(100% 0 0); }
-  main:not(.compact) #typesetting[inert] > * { clip-path: inset(0 0 100%); }
+  #dock .picker > * { --delay: .21s; clip-path: inset(0); }
+  #dock .picker[inert] > * { clip-path: inset(100% 0 0); }
   /* Match the travel to the swatch spacing. */
   main.compact #palette button:nth-of-type(1) { --offset: 54%; --delay: .24s; }
   main.compact #palette button:nth-of-type(2) { --offset: 26%; --delay: .2s; }
   main.compact #palette button:nth-of-type(5) { --offset: -26%; --delay: .2s; }
   main.compact #palette button:nth-of-type(6) { --offset: -54%; --delay: .24s; }
-  main :is(.picker, .compact #palette) > * {
-    transform-origin: var(--origin, 50%) var(--edge, bottom);
+  main :is(#dock .picker, .compact #palette) > * {
+    transform-origin: var(--origin, 50%) bottom;
     transition: transform .32s var(--delay, .14s) var(--wake), opacity .16s var(--delay, .14s);
   }
-  main :is(.picker, .compact #palette)[inert] > * {
+  main :is(#dock .picker, .compact #palette)[inert] > * {
     opacity: 0;
     transform: scale(.72);
     transition: transform .12s var(--fold), opacity .11s ease-in, clip-path var(--flatten);
@@ -239,10 +238,37 @@ main :is(.picker, .compact #palette)[inert] {
     transform: translateX(var(--offset, 0px));
     transition: transform .12s var(--fold), opacity .08s ease-out;
   }
+  /* The tall Aa panel reveals full-size rows. Keep its clipping edge
+     aligned with the backdrop, including when a tap reverses the motion. */
+  #typesetting {
+    --travel: .34s .055s cubic-bezier(.25, .78, .23, 1);
+    --hide-after: .18s;
+  }
+  #typesetting[inert] { --travel: .145s cubic-bezier(.3, 0, .45, 1); }
+  main #typesetting.picker::after {
+    --x: .19s var(--wake);
+    --y: var(--travel);
+  }
+  main #typesetting.picker[inert]::after {
+    --x: .11s .07s var(--fold);
+    --fade: .135s .045s ease-in-out;
+  }
+  #typeOptions {
+    clip-path: inset(0 round 15px);
+    transition: clip-path var(--travel), opacity .16s .11s ease-out;
+  }
+  #typesetting[inert] > * {
+    /* The 24px capsule includes 1px of padding at the anchored edge. */
+    --crop: calc(100% - 23px);
+    clip-path: inset(0 0 var(--crop) round 15px);
+    opacity: 0;
+    transition: clip-path var(--travel), opacity .09s ease-in-out;
+  }
+  main.compact #typesetting[inert] > * { clip-path: inset(var(--crop) 0 0 round 15px); }
   /* Skip the exit when a new panel opens or the keyboard lifts the field. */
   main:not(.compact:has(#words:focus), :has(#type[aria-expanded=true], #dock [aria-expanded=true], #placement:not([inert])))
     :is(.picker, .compact #palette)[inert] {
-    transition: visibility 0s .22s;
+    transition: visibility 0s var(--hide-after, .22s);
   }
   main :is(.picker, .compact #palette):has(:focus-visible)::after,
   main :is(.picker, .compact #palette):has(:focus-visible) > * {
@@ -366,7 +392,6 @@ main.editing #studio {
     100dvh - var(--control) - var(--gutter) - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
   );
 }
-main:not(.compact) #typesetting { --edge: top; }
 main:not(.compact) #typesetting::after { top: 0; bottom: auto; }
 #typeOptions {
   padding: 14px;

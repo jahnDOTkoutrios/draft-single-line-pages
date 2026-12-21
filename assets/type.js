@@ -186,9 +186,9 @@ export function typesetting(edit, size) {
   function show(open) {
     closeList()
     panel.inert = !open
-    if (open) el('typeOptions').scrollTop = 0
     toggle.setAttribute('aria-expanded', String(open))
     refresh()
+    if (open) el('typeOptions').scrollTop = 0
   }
   toggle.onclick = () => show(panel.inert)
   function focus(index) {
