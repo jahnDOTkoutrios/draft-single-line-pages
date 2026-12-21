@@ -440,11 +440,13 @@ main.editing #lighting,
 #exportCameras button:focus-visible { outline-offset: -2px; }
 #closeExport { background: #eee; width: 44px; height: 44px; margin-left: auto; flex: none; }
 #exportFrame {
+  position: relative;
   margin: 12px 0;
   border-radius: 12px;
   overflow: hidden;
   background: #e9e9e9;
 }
+#exportFrame .tracePreview { position: absolute; inset: 0; pointer-events: none; }
 #exportFrame[role=button] { cursor: pointer; touch-action: manipulation; }
 #exportPreview #exportFrame :is(canvas, img) {
   display: block;

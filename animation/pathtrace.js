@@ -3,7 +3,7 @@
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
-import { balanceLights, filterRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=7'
+import { balanceLights, filterRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=8'
 import { traceBead } from './trace-gel.js'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -309,12 +309,15 @@ export function traceSession(compact = false) {
         filter.resolve(target, renderer, quad, scene, view, samples, bath, radius)
       tracer.setScene(scene, view)
       const gl = renderer.getContext()
+      const total = cols * rows
       for (let row = 0; row < rows; row++)
         for (let col = 0; col < cols; col++) {
+          const index = row * cols + col
           const x = Math.floor((col * width) / cols),
             y = Math.floor((row * height) / rows)
           const w = Math.floor(((col + 1) * width) / cols) - x,
             h = Math.floor(((row + 1) * height) / rows) - y
+          progress?.(index / total, false, { x, y, w, h })
           // Sample across tile boundaries, then read back only the interior.
           const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height, radius)
           origin?.set(x - left, height - y - h - bottom)
@@ -330,9 +333,10 @@ export function traceSession(compact = false) {
             if (gl.isContextLost()) throw new Error('Path tracing lost its graphics context.')
             tracer.renderSample()
             if (mirror && tracer.samples > 0 && ++submitted % 4 === 0) await finishSample(gl, signal)
-            progress?.((row * cols + col + tracer.samples / samples) / (cols * rows))
+            if (tracer.samples < samples) progress?.((index + tracer.samples / samples) / total)
             await yieldFrame()
           }
+          signal?.throwIfAborted()
           // Present after the final sample, then synchronise the readback. A
           // cross-context drawImage can silently return transparent pixels under
           // GPU memory pressure, even with a valid drawing buffer size.
@@ -344,6 +348,9 @@ export function traceSession(compact = false) {
             tracer.pausePathTracing = false
           }
           copyPixels(gl, output, x, y, w, h, left, bottom)
+          // Let the preview copy the finished interior synchronously. The
+          // accumulation buffers and padded tile edges never leave the GPU.
+          progress?.((index + 1) / total, false, { x, y, w, h, image })
         }
       unfinishedImage = null
       return image

@@ -113,16 +113,22 @@ function makeGuide(source, bath, paper) {
   // Reserve independent guide ranges for the tray and the print, even
   // with white silicone. A single grazing normal must not isolate a pixel.
   const silicone = bath && source.transmission > 0 && source.transmission < 1
-  const normalWeight = silicone ? '.13' : '.15'
   // Keep white paint distinct from silicone, the steel rails and the
   // narrow rim of the tank. Only the housing gets the broad paint filter.
   const paint = bath && source.userData.paintedHousing
+  // The plotter and CNC use different finishes for the same hardware.
+  // Exclude mirrors, printed surfaces and the textured workpiece.
+  const metal = !paint && !paper && !source.userData.shadowReceiver && !source.transmission &&
+    source.metalness >= .5 && source.roughness >= .16 && source.roughness <= .35 &&
+    !source.map && !source.normalMap && !source.vertexColors
+  const normalWeight = metal ? '.32' : silicone ? '.13' : '.15'
   // The plotter legends share a texture with a large expanse of paint.
   // Its printed ink is in guide RGB, so it can still reject neighbours.
   const legends = ['Fascia', 'Scale', 'Control'].includes(source.name)
   const matte = !bath && source.roughness >= .4 && source.metalness < .35 &&
     (!source.map || legends) && !source.normalMap && !source.vertexColors
-  let alpha = '.75 + .24 * n.z'
+  let alpha = '.75 + .24 * max(0., n.z)'
+  if (metal) alpha = '.60'
   if (matte) alpha = '.32 + .16 * n.z'
   if (paint) alpha = '.45'
   if (source.userData.shadowReceiver || paper) alpha = '0.'
@@ -136,7 +142,7 @@ function makeGuide(source, bath, paper) {
     shader.fragmentShader = 'varying vec3 guideNormal;\n' + shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `vec3 n = guideNormal / max(length(guideNormal), 1e-5);
-       gl_FragColor = vec4(.70 * sqrt(max(diffuseColor.rgb, vec3(0.))) + ${normalWeight} * (1. + n), ${alpha});`,
+       gl_FragColor = vec4(${metal ? '.36' : '.70'} * sqrt(max(diffuseColor.rgb, vec3(0.))) + ${normalWeight} * (1. + n), ${alpha});`,
     )
   }
   return guide
@@ -155,6 +161,22 @@ const fragment = `
   }
   bool isPaint(vec4 g) {
     return bath && abs(g.a - .45) < .01;
+  }
+  bool isMetal(vec4 g) {
+    return abs(g.a - .60) < .01;
+  }
+
+  // On a cylinder the normal changes across the rail, but stays constant
+  // along its length. Orient the wide pass using that axis, independent of
+  // camera angle. Flat panels keep the ordinary two-dimensional footprint.
+  mat2 metalKernel(ivec2 p, ivec2 limit) {
+    ivec2 x = ivec2(3, 0), y = ivec2(0, 3);
+    vec3 gx = texelFetch(guide, min(p+x,limit), 0).rgb - texelFetch(guide, max(p-x,ivec2(0)), 0).rgb;
+    vec3 gy = texelFetch(guide, min(p+y,limit), 0).rgb - texelFetch(guide, max(p-y,ivec2(0)), 0).rgb;
+    float xx = dot(gx,gx), yy = dot(gy,gy), xy = dot(gx,gy);
+    if (max(xx,yy) < .0002) return mat2(8.);
+    vec2 across = normalize(xx > yy ? vec2(xx,xy) : vec2(xy,yy));
+    return mat2(7. * vec2(-across.y, across.x), 1.5 * across);
   }
 
   // Follow the least-changing axis across a stair step or a single noisy
@@ -184,8 +206,9 @@ const fragment = `
     bool matte = !bath && ref.a >= .05 && ref.a < .5;
     bool paint = isPaint(ref);
     bool silicone = isPrint(ref);
+    bool metal = isMetal(ref);
     if (stride == 0) return finishEdge(p, limit, center);
-    if (stride == 8 && !floorPixel && !matte && !paint && !silicone) return center;
+    if (stride == 8 && !floorPixel && !matte && !paint && !silicone && !metal) return center;
 
     vec3 base = sqrt(max(center, vec3(0.)));
     vec4 sum = vec4(0.), nearby = vec4(0.);
@@ -196,7 +219,13 @@ const fragment = `
     float guideWeight = silicone ? (stride == 1 ? 42. : 230.) : 155.;
     float sensitivity = strength;
     float falloff = floorPixel || matte ? 1. : silicone ? 1.45 : 1.28;
-    if (silicone && stride == 8) {
+    mat2 kernel = mat2(float(stride));
+    if (metal) {
+      guideWeight = stride == 1 ? 260. : stride == 2 ? 620. : 1100.;
+      sensitivity *= stride < 4 ? .45 : stride == 4 ? .6 : 1.1;
+      falloff = stride == 8 ? .32 : .85;
+      if (stride == 8) kernel = metalKernel(p, limit);
+    } else if (silicone && stride == 8) {
       // Only average along a bead. Keep the narrow reflected softboxes
       // separate from the much darker body colour.
       guideWeight = 430.;
@@ -225,9 +254,10 @@ const fragment = `
     int radius = !silicone && stride == 8 ? filterRadius : 2;
     for (int j = -radius; j <= radius; j++) {
       for (int i = -radius; i <= radius; i++) {
-        ivec2 q = clamp(p + ivec2(i,j) * stride, ivec2(0), limit);
+        ivec2 q = clamp(p + ivec2(round(kernel * vec2(i,j))), ivec2(0), limit);
         vec4 neighbor = texelFetch(guide, q, 0);
         vec4 dg = neighbor - ref;
+        if (metal != isMetal(neighbor)) continue;
         if (paint && !isPaint(neighbor)) continue;
         if (stride == 8 && floorPixel != (neighbor.a < .05)) continue;
         // Don't borrow light from the tray or a different pigment.

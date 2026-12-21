@@ -136,13 +136,17 @@ test('switching gel and standard shots restores guides and outputs only the fina
   ground.userData.shadowReceiver = true
   const finish = new MeshStandardMaterial({ roughness: .48 })
   finish.userData.paintedHousing = true
-  const rail = new MeshStandardMaterial({ metalness: .81 })
+  const rail = new MeshStandardMaterial({ metalness: .81, roughness: .26 })
   const mesh = { isMesh: true, material: ground }
   const sheet = { isMesh: true, name: 'A4_2', material: finish }
   const housing = { isMesh: true, material: finish }
   const metal = { isMesh: true, material: rail }
+  const beam = { isMesh: true, material: new MeshStandardMaterial({ metalness: .53, roughness: .32 }) }
+  const mirror = { isMesh: true, material: new MeshStandardMaterial({ metalness: .99, roughness: .105 }) }
+  const textured = { isMesh: true, material: new MeshStandardMaterial({ metalness: .79, roughness: .24, vertexColors: true }) }
+  const plate = { isMesh: true, name: 'MachinedPlate', material: rail }
   const tank = { isMesh: true, visible: true, material: { transmission: 1 } }
-  const scene = { children: [mesh, tank, housing, sheet, metal] }
+  const scene = { children: [mesh, tank, housing, sheet, metal, beam, mirror, textured, plate] }
   const uniforms = { map: {} }
   const passes = [], guides = []
   let current = target
@@ -153,11 +157,14 @@ test('switching gel and standard shots restores guides and outputs only the fina
     render() {
       assert.equal(current.samples, 4)
       guides.push(housing.material)
-      const paintKey = housing.material.customProgramCacheKey()
-      assert.notEqual(paintKey, metal.material.customProgramCacheKey())
-      assert.notEqual(paintKey, mesh.material.customProgramCacheKey())
+      const key = part => part.material.customProgramCacheKey()
+      assert.notEqual(key(housing), key(metal))
+      assert.notEqual(key(housing), key(mesh))
+      assert.equal(key(beam), key(metal))
+      assert.notEqual(key(mirror), key(metal))
+      assert.notEqual(key(textured), key(metal))
       if (guides.length === 2) {
-        const key = part => part.material.customProgramCacheKey()
+        assert.equal(key(plate), key(mesh))
         assert.equal(key(sheet), key(mesh))
         assert.notEqual(key(sheet), key(housing))
         assert.notEqual(key(metal), key(housing))
@@ -193,6 +200,9 @@ test('switching gel and standard shots restores guides and outputs only the fina
     ground.dispose()
     finish.dispose()
     rail.dispose()
+    beam.material.dispose()
+    mirror.material.dispose()
+    textured.material.dispose()
   }
 })
 
