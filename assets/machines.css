@@ -734,7 +734,7 @@ main.compact #dock #palette {
   border-radius: 40px;
   padding: 0 10px;
   box-shadow: var(--shadow);
-  transform-origin: 37% bottom;
+  transform-origin: 63% bottom;
   animation: none;
 }
 main.compact #palette::before { content: none; }
@@ -752,7 +752,7 @@ main.compact #dock :is(#machineMenu, #pens) {
   max-height: calc(var(--available) - var(--bottom) - var(--tool-size) - var(--menu-gap) - var(--top-inset) - var(--control) - 8px);
   overscroll-behavior: contain;
 }
-main.compact #dock #pens { left: 50%; translate: -65% 0; transform-origin: 65% bottom; }
+main.compact #dock #pens { left: 50%; translate: -35% 0; transform-origin: 35% bottom; }
 main.compact #dock:has(#palette[hidden]) #pens { translate: -50% 0; transform-origin: center bottom; }
 main.compact #entry :is(#typesetting, #placement, #hint, #lighting) {
   top: auto;

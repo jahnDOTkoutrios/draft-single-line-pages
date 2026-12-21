@@ -88,11 +88,8 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
       main.classList.remove('keyboard')
       main.style.removeProperty('--editor-offset')
       main.style.removeProperty('--lift')
-      // Keep tab order in sync with the visible controls. Leave the input
-      // mounted so the keyboard stays open when the viewport changes.
-      const stylus = get('stylus')
-      const next = get(compact ? 'actions' : 'colourOpen')
-      if (stylus.nextElementSibling !== next) next.before(stylus)
+      // Only the print button changes rows. The machine, tool and colour
+      // controls stay in the same visual and keyboard order at every size.
       const row = compact ? entry : get('actions')
       if (draw.parentElement !== row) row.append(draw)
       get('colourOpen').hidden = !compact || get('palette').hidden
