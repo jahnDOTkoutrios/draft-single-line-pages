@@ -1038,17 +1038,17 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     const tilt = (shot.tilt * Math.PI) / 180
     const scale = shot.zoom / 100
     const visible = shot.viewport?.visible ?? 1
-    const follow = shot.camera === 'Follow pen'
-    const attached = shot.camera === 'Pen mount'
+    const follow = shot.follow ?? Number(shot.camera === 'Follow pen')
+    const mounted = shot.mounted ?? Number(shot.camera === 'Pen mount')
+    const wide = Math.max(0, 1 - follow - mounted)
     camera.rotation.set(-tilt, yaw, 0, 'YXZ')
     let distance = 12
-    if (attached) {
-      camera.aspect = aspect
-      camera.fov =
-        (2 * Math.atan(Math.tan((Math.PI * 42) / 360) / Math.min(visible, aspect) / scale) * 180) / Math.PI
-      distance = 0.57
-      camera.position.set(point.x, 0.361 + point.h, point.z)
-    } else {
+    const tangent = Math.tan((Math.PI * 42) / 360) / Math.min(visible, aspect) / scale
+    const closeHeight = 0.57 * tangent
+    const followHeight = Math.max(1.13 / visible, 1.58 / aspect) / scale
+    let halfHeight = closeHeight
+    camera.position.set(0, 0, 0)
+    if (wide > 0) {
       const width = bed.width + 1.23,
         depth = bed.depth + 0.9
       const x = Math.abs(Math.cos(yaw)),
@@ -1067,7 +1067,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       let frameWidth = extentX,
         shiftX = 0,
         low = bottom
-      if (machine === 'mirror' && !follow && !shot.paper) {
+      if (machine === 'mirror' && !shot.paper) {
         const arm = armSize(bed)
         const baseX = arm.x * Math.cos(yaw) - arm.z * Math.sin(yaw)
         const baseZ = arm.x * Math.sin(yaw) + arm.z * Math.cos(yaw)
@@ -1082,22 +1082,54 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       // The writing area is offset to leave room for the carriage at the back.
       // The interactive page uses the full canvas, with controls above and below the bed.
       const viewport = shot.viewport
-      let halfHeight = Math.max(frameWidth / aspect, (top - low) / (viewport?.height ?? 1)) * 0.565
-      if (follow) halfHeight = Math.max(1.13 / visible, 1.58 / aspect)
-      else if (shot.paper) halfHeight = (bed.depth - 0.7) / 2
+      halfHeight = shot.paper
+        ? (bed.depth - 0.7) / 2
+        : Math.max(frameWidth / aspect, (top - low) / (viewport?.height ?? 1)) * 0.565
       halfHeight /= scale
-      camera.top = halfHeight
-      camera.bottom = -halfHeight
-      camera.left = -halfHeight * aspect
-      camera.right = halfHeight * aspect
-      if (follow) camera.position.set(focus.x, machine === 'gel' ? 0.326 + point.h : 0.44, focus.z)
-      else if (shot.paper) camera.position.set(0, 0.326, 0.16)
+      if (shot.paper) camera.position.set(0, 0.326, 0.16)
       else {
-        camera.position.set(0, 0, 0)
         camera.translateX(shiftX)
         camera.translateY((top + low) / 2)
         if (viewport) camera.translateY((viewport.center * 2 - 1) * halfHeight)
       }
+    }
+    if (follow || mounted) {
+      // Pan in proportion to the visible span so the nib stays in frame
+      // even when pulling out from a corner of the bed.
+      const tool = follow + mounted
+      const mountShare = mounted / tool
+      const toolHeight = followHeight ** (1 - mountShare) * closeHeight ** mountShare
+      const span = halfHeight ** wide * toolHeight ** tool
+      const pan = Math.abs(halfHeight - toolHeight) < 1e-6 ? tool :
+        (halfHeight - span) / (halfHeight - toolHeight)
+      const p = camera.position.multiplyScalar(1 - pan)
+      const track = pan * (1 - mountShare)
+      const ride = pan * mountShare
+      if (track) {
+        p.x += focus.x * track
+        p.z += focus.z * track
+        p.y += (machine === 'gel' ? 0.326 + point.h : 0.44) * track
+      }
+      if (ride) {
+        p.x += point.x * ride
+        p.z += point.z * ride
+        p.y += (0.361 + point.h) * ride
+      }
+      halfHeight = span
+    }
+    if (camera.isPerspectiveCamera) {
+      // Dolly back as the field of view narrows. At the orthographic end
+      // rays become parallel without changing the scale at the focus plane.
+      camera.aspect = aspect
+      camera.fov = 2 * Math.atan(tangent * mounted) * 180 / Math.PI
+      distance = halfHeight / (tangent * mounted)
+      camera.near = Math.max(0.005, distance - 12)
+      camera.far = Math.max(60, distance + 12)
+    } else {
+      camera.top = halfHeight
+      camera.bottom = -halfHeight
+      camera.left = -halfHeight * aspect
+      camera.right = halfHeight * aspect
     }
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
