@@ -51,7 +51,7 @@ test('flat viewer drags advance once on release, unless a second finger joins', 
     parentElement: { clientHeight: 600, classList: { contains: () => false } } }
   const canvas = { parentElement: stage, clientWidth: 800, clientHeight: 600,
     dataset: {}, setAttribute() {}, setPointerCapture() {} }
-  const elements = { '#entry': { offsetTop: 30, offsetHeight: 40 }, '#dock': { offsetTop: 530 },
+  const elements = { '#entry': { offsetTop: 530, offsetHeight: 40 }, '#dock': { offsetTop: 530 },
     '#guide': { toggleAttribute() {} }, '#words': {} }
   const globals = {
     document: { querySelectorAll: () => [], querySelector: id => elements[id], getElementById() {} },
@@ -80,7 +80,10 @@ test('flat viewer drags advance once on release, unless a second finger joins', 
     canvas.onlostpointercapture(e)
   }
   assert.equal(canvas.dataset.view, 'top')
-  assert.equal(view.pose(0).zoom, 150)
+  const { zoom, viewport } = view.pose(0)
+  assert.equal(zoom, 150)
+  assert.equal(viewport.center, 0.5)
+  assert.equal(viewport.height, 460 / 600)
   canvas.onpointerdown(down)
   canvas.onpointermove(moved)
   assert.equal(view.pose(0).panX ?? 0, 0)

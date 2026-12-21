@@ -49,13 +49,14 @@ export function controls(canvas, request, actions, reduced) {
     // The portfolio can extend the canvas behind Safari's bars. Measure the
     // controls in canvas coordinates and gestures in the visible area.
     visibleHeight = stage.parentElement.clientHeight
-    // On a phone the text row sits above the tools. Frame the model between
-    // the shortcuts and that row, independent of the keyboard animation.
+    // Keep the desktop bed centred with equal space above and below.
+    // Compact layouts reserve the top shortcut and one or two lower rows.
     const compact = stage.parentElement.classList.contains('compact')
     const studio = getComputedStyle(document.getElementById('studio'))
+    const controlsTop = Math.min(entry.offsetTop, dock.offsetTop)
     const top = (compact ? parseFloat(studio.top) + parseFloat(studio.height)
-      : entry.offsetTop + entry.offsetHeight) - stage.offsetTop
-    const bottom = (compact ? Math.min(entry.offsetTop, dock.offsetTop) : dock.offsetTop) - stage.offsetTop
+      : visibleHeight - controlsTop) - stage.offsetTop
+    const bottom = controlsTop - stage.offsetTop
     viewport = {
       center: (bottom + top) / (2 * height),
       height: Math.max(100, bottom - top) / height,

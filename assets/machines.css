@@ -17,33 +17,23 @@
 }
 #studio {
   position: absolute;
-  top: calc(env(safe-area-inset-top) + var(--gutter));
-  translate: 0 var(--editor-offset, 0px);
-}
-#models {
-  position: relative;
-  z-index: 1;
+  bottom: var(--bottom);
+  left: max(var(--gutter), env(safe-area-inset-left));
+  display: grid;
+  place-items: center;
+  width: var(--control);
   height: var(--control);
-  --machine-width: 213px;
-  --i: 0;
-}
-#studio {
-  right: max(var(--gutter), env(safe-area-inset-right));
   color: var(--ink);
-  text-decoration: none;
+  background: white;
+  border-radius: 50%;
+  box-shadow: var(--shadow);
   transition: transform 0.28s var(--bounce);
 }
-#studio,
-#machineOpen {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  height: var(--control);
-  padding: 0 18px;
-  border-radius: 100px;
-  background: white;
-  box-shadow: var(--shadow);
+#studio span, #machineName, #clear span, #draw span {
+  display: none;
+}
+#models {
+  --machine-width: 213px;
 }
 #studio:focus-visible {
   outline: 2px solid #0074da;
@@ -52,10 +42,6 @@
 #models svg:not(.chevron) {
   width: 26px;
   height: 24px;
-}
-#machineOpen[aria-expanded='true'] {
-  background: var(--ink);
-  color: white;
 }
 #machineOpen[aria-expanded='true'] #machineIcon {
   color: var(--sky);
@@ -128,10 +114,6 @@
 #positionText:disabled {
   color: #999;
 }
-#actions {
-  z-index: 5;
-  position: relative;
-}
 /* Fade the whole menu in place, keeping the icons and text at their final size. */
 #dock :is(#machineMenu, #pens, #palette) {
   transform: none;
@@ -156,28 +138,6 @@
     transition: opacity .12s ease-in, visibility 0s .12s;
   }
 }
-@media (max-width: 1080px), (max-height: 520px) and (orientation: landscape) {
-  #studio {
-    width: var(--control);
-    padding: 0;
-  }
-  #studio span,
-  #clear span,
-  #draw span {
-    display: none;
-  }
-  #dock #actions #clear,
-  #dock #actions #draw {
-    width: var(--control);
-    flex: none;
-  }
-  #actions #clear svg,
-  #actions #draw svg {
-    display: block;
-    width: 22px;
-    height: 22px;
-  }
-}
 @media (max-width: 425px) {
   .field #type,
   .field #empty {
@@ -190,13 +150,7 @@
 main:not(.editing) #entry:has(#typesetting[inert]) {
   z-index: 2;
 }
-/* Give the focused editor the full row while the host is panned by the keyboard. */
-main.editing #entry {
-  left: 50%;
-  width: min(460px, calc(100% - 30px));
-  max-width: none;
-  z-index: 6;
-}
+main.editing #entry { z-index: 6; }
 main.editing #studio {
   visibility: hidden;
 }
@@ -236,20 +190,7 @@ main.editing #studio {
     height: 100%;
     --bottom: var(--gutter);
   }
-  #entry,
-  #studio {
-    top: var(--gutter);
-  }
-  main:not(.editing) :is(#entry, #studio) {
-    translate: none;
-  }
 }
-@container plotter (max-height: 520px) and (orientation: landscape) {
-  main #dock {
-    --inset: 15px;
-  }
-}
-
 #entry :is(#typesetting, #placement) {
   left: 50%;
   translate: -50% 0;
@@ -321,13 +262,6 @@ main.editing #studio {
 main.editing #lighting,
 #entry:has(#typesetting:not([inert]), #placement:not([inert])) #lighting {
   visibility: hidden;
-}
-@media (min-width: 860px) {
-  #lighting {
-    top: 50%;
-    right: calc(50% + 50vw - var(--gutter));
-    transform: translate(100%, -50%);
-  }
 }
 @media (max-width: 760px) {
   #typesetting .type-heading {
@@ -574,22 +508,6 @@ main.editing #lighting,
 #pairInk input::-webkit-color-swatch { border: 0; border-radius: 50%; }
 #pairInk input::-moz-color-swatch { border: 0; border-radius: 50%; }
 #stylus :is(#tool, .tool):has(.doubleNib) { transform: rotate(-30deg); }
-/* Keep the selectors in place as machine names change and the six
-   swatches give way to the double fineliner's two ink controls. */
-main:not(.compact) #machineOpen { width: var(--machine-width); }
-#machineName { flex: 1; text-align: left; white-space: nowrap; }
-main:not(.compact) #stylus { flex: none; --i: 1; }
-main:not(.compact) #palette { --i: 2; width: 245px; justify-content: center; }
-main:not(.compact) #actions { --i: 3; }
-main:not(.compact) #pen { width: 78px; padding: 0; gap: 7px; }
-main:not(.compact) #pens { left: 50%; translate: -50% 0; }
-/* Let the gaps between colours contract before the tool or terminal is crowded. */
-@media (min-width: 761px) and (max-width: 1120px) and (min-height: 521px) {
-  #palette { min-width: 0; padding-inline: 8px; }
-  #palette button { min-width: 0; }
-  #palette button::before { max-width: 76%; height: auto; aspect-ratio: 1; }
-  #palette button::after { max-width: calc(100% - 4px); height: auto; aspect-ratio: 1; }
-}
 /* Only the touch targets and brief readouts are in the document. */
 #stage .hardware {
   position: absolute;
@@ -632,25 +550,48 @@ main:has(#words:focus, #typesetting:not([inert]), #machineMenu:not([inert]), #pe
   transform: translateX(var(--shift));
 }
 
-/* Keep the editor separate so it can move above the keyboard without
-   rebuilding the input or interrupting typing. */
-main.compact {
-  --side: max(15px, env(safe-area-inset-left), env(safe-area-inset-right));
-  --row: min(390px, 100% - 2 * var(--side));
+/* The desktop groups sit on either side of the centre gap. Keep both
+   groups the same width, even on machines without a colour selector. */
+main {
   --space: 10px;
-  --control: 48px;
+  --row: min(414px, 50% - var(--gutter) - var(--control) - 42px);
   --tool-size: var(--control);
-  --bottom: max(10px, env(safe-area-inset-bottom));
-  --menu-gap: calc(var(--control) + 2 * var(--space));
+  --menu-gap: var(--space);
   --available: 100dvh;
   --top-inset: calc(var(--gutter) + env(safe-area-inset-top));
 }
+main:not(.compact) #dock {
+  left: calc(50% - 18px);
+  transform: translateX(-100%);
+}
+main:not(.compact) #entry {
+  left: calc(50% + 18px);
+  bottom: var(--bottom);
+  transform: translateY(var(--lift, 0px));
+}
+main:not(.compact) #dock #pens { left: 50%; translate: -50% 0; }
+main:not(.compact) #dock #palette {
+  /* Centre over the third of four equally spaced buttons. */
+  left: calc(62.5% + var(--space) / 8);
+  translate: -50% 0;
+  width: 245px;
+  justify-content: center;
+}
+main.compact {
+  --side: max(15px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --row: min(390px, 100% - 2 * var(--side));
+  --control: 48px;
+  --bottom: max(10px, env(safe-area-inset-bottom));
+  --menu-gap: calc(var(--control) + 2 * var(--space));
+}
 @container plotter (min-width: 1px) {
+  main {
+    --available: 100cqh;
+    --top-inset: var(--gutter);
+  }
   main.compact {
     --side: 15px;
     --bottom: 10px;
-    --available: 100cqh;
-    --top-inset: var(--gutter);
   }
 }
 main.compact #studio {
@@ -659,22 +600,23 @@ main.compact #studio {
   top: var(--top-inset);
 }
 /* Keep the machine centred in the space above the moving editor. */
-main.compact #stage { translate: 0 calc(var(--lift, 0px) / 2); }
-main.compact #entry {
-  left: 50%;
+main #stage { translate: 0 calc(var(--lift, 0px) / 2); }
+main #entry {
   top: auto;
-  bottom: calc(var(--bottom) + var(--tool-size) + var(--space));
   width: var(--row);
   max-width: none;
   gap: var(--space);
   translate: none;
+}
+main.compact #entry {
+  left: 50%;
+  bottom: calc(var(--bottom) + var(--tool-size) + var(--space));
   transform: translate(-50%, var(--lift, 0px));
 }
-main.compact #entry > .field { width: auto; margin: 0; flex: 1; min-width: 0; }
-main.compact.legacy-host #entry .field { margin-right: 0; }
+main #entry > .field { width: auto; margin: 0; flex: 1; min-width: 0; }
 main.compact #words { font-size: 16px; }
 main.compact #empty:disabled { display: none; }
-main.compact #draw {
+main #draw {
   pointer-events: auto;
   flex: none;
   width: var(--control);
@@ -683,8 +625,11 @@ main.compact #draw {
   color: white;
   box-shadow: var(--shadow);
 }
-main.compact #draw svg, main.compact #clear svg { display: block; width: 22px; height: 22px; }
-main.compact #dock {
+main #draw svg, main #clear svg { display: block; width: 22px; height: 22px; }
+/* Match the machine and nozzle strokes at 22px. */
+main #clear svg { stroke-width: 1.37; }
+main #dock {
+  --i: 0;
   display: grid;
   width: var(--row);
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -692,33 +637,30 @@ main.compact #dock {
   padding: 0;
   visibility: visible;
 }
-main.compact #dock:has(#palette[hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-main.compact #dock #actions { display: contents; }
-main.compact #dock #models { position: static; height: var(--tool-size); }
-main.compact #dock :is(#stylus, #colourOpen, #machineOpen),
-main.compact #dock #actions #clear {
+main #dock:has(#palette[hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+main #dock #models { height: var(--tool-size); }
+main #dock :is(#stylus, #colourOpen, #machineOpen, #clear) {
   height: var(--tool-size);
   width: 100%;
   border-radius: 40px;
   box-shadow: var(--shadow);
   background: white;
 }
-main.compact #machineName { display: none; }
-main.compact #dock #machineOpen[aria-expanded=true] { background: var(--ink); }
-main.compact #dock :is(#machineOpen, #pen) { width: 100%; padding: 0; gap: 7px; }
-main.compact #dock #models svg { display: block; }
-main.compact #colourOpen { gap: 7px; }
-main.compact #colourOpen::before {
+main #dock #machineOpen[aria-expanded=true] { background: var(--ink); color: white; }
+main #dock :is(#machineOpen, #pen) { width: 100%; padding: 0; gap: 7px; }
+main #dock #models svg { display: block; }
+main #colourOpen { gap: 7px; }
+main #colourOpen::before {
   content: '';
   border-radius: 50%;
   width: 24px;
   height: 24px;
   background: var(--ink-one);
 }
-main.compact #colourOpen.paired::before {
+main #colourOpen.paired::before {
   background: linear-gradient(60deg, var(--ink-one) 47%, white 47% 53%, var(--ink-two) 53%);
 }
-main.compact #dock #palette {
+main #dock #palette {
   position: absolute;
   bottom: calc(100% + var(--menu-gap));
   left: 0;
@@ -729,18 +671,18 @@ main.compact #dock #palette {
   box-shadow: var(--shadow);
   animation: none;
 }
-main.compact #palette::before { content: none; }
-main.compact #palette button { flex: 1; min-width: 0; }
+main #palette::before { content: none; }
+main #palette button { flex: 1; min-width: 0; }
 main.compact #palette button::before { width: clamp(22px,6.7vw,27px); }
 main.compact #palette button::after { width: clamp(28px,8.5vw,34px); }
-main.compact #dock :is(#machineMenu, #pens) {
+main #dock :is(#machineMenu, #pens) {
   bottom: calc(100% + var(--menu-gap));
   max-height: calc(var(--available) - var(--bottom) - var(--tool-size) - var(--menu-gap) - var(--top-inset) - var(--control) - 8px);
   overscroll-behavior: contain;
 }
 main.compact #dock #pens { left: 50%; translate: -35% 0; }
 main.compact #dock:has(#palette[hidden]) #pens { translate: -50% 0; }
-main.compact #entry :is(#typesetting, #placement, #hint, #lighting) {
+main #entry :is(#typesetting, #placement, #hint, #lighting) {
   top: auto;
   bottom: calc(100% + var(--space));
   transform-origin: center bottom;
@@ -749,26 +691,26 @@ main.compact #entry #typesetting {
   width: 100%;
   max-height: calc(var(--available) - var(--bottom) - var(--tool-size) - 2 * var(--space) - var(--top-inset) - 2 * var(--control) - 8px);
 }
-main.compact #entry #placementHint { top: auto; bottom: calc(100% + 6px); }
-main.compact #hint { margin: 0; }
-main.compact :is(#hint, #lighting) { left: 50%; translate: -50% 0; width: max-content; max-width: 100%; }
-main.compact #entry #lighting { right: auto; transform: none; }
-main.compact #entry :is(#typesetting, #placement)[inert] { transform: translateY(8px) scale(.96); }
-main.compact:has(#typesetting:not([inert])) #hint,
-main.compact:has(#dock [aria-expanded=true]) #entry :is(#placement, #hint, #lighting) { visibility: hidden; }
-main.compact.keyboard #dock {
+main #entry #placementHint { top: auto; bottom: calc(100% + 6px); }
+main #hint { margin: 0; }
+main :is(#hint, #lighting) { left: 50%; translate: -50% 0; width: max-content; max-width: 100%; }
+main #entry #lighting { right: auto; transform: none; }
+main #entry :is(#typesetting, #placement)[inert] { transform: translateY(8px) scale(.96); }
+main:has(#typesetting:not([inert])) #hint,
+main:has(#dock [aria-expanded=true]) #entry :is(#placement, #hint, #lighting) { visibility: hidden; }
+main.keyboard #dock {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
   translate: 0 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  main.compact { --slide: .36s cubic-bezier(.22,.7,.25,1); }
-  main.compact #entry { transition: transform var(--slide); }
+  main { --slide: .36s cubic-bezier(.22,.7,.25,1); }
+  main #entry { transition: transform var(--slide); }
   main.compact.wide #entry { transition: transform var(--slide), width var(--slide), left var(--slide); }
-  main.compact #stage { transition: opacity .48s var(--wake), translate var(--slide), scale var(--slide); }
-  main.compact #dock { transition: opacity .16s, translate .2s, visibility 0s; }
-  main.compact.keyboard #dock { transition-delay: 0s, 0s, .16s; }
+  main #stage { transition: opacity .48s var(--wake), translate var(--slide), scale var(--slide); }
+  main #dock { transition: opacity .16s, translate .2s, visibility 0s; }
+  main.keyboard #dock { transition-delay: 0s, 0s, .16s; }
 }
 /* A short landscape window can hold the same controls on one line. */
 main.compact.wide {
