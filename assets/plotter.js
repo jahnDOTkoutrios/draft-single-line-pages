@@ -1,6 +1,6 @@
 import { toolLabel } from '../animation/silicone.js'
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=56'
+import { makeRig } from '../animation/rig.js?v=57'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=20'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=6'
@@ -29,8 +29,9 @@ const palette = {
 }
 const surfaces = new Map()
 const paper = document.createElement('canvas')
-const paint = paperRenderer(paper, matchMedia('(pointer:coarse)').matches ? 1400 : 2100)
-let lastFrame, exporting = false
+const coarse = matchMedia('(pointer:coarse)').matches
+const paint = paperRenderer(paper, coarse ? 1400 : 2100)
+let lastFrame, exporting = false, contextLost = false
 let active,
   rig,
   canvas,
@@ -47,15 +48,16 @@ function request() {
 }
 function frame(now) {
   queued = null
-  if (exporting || !rig || !active || document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
+  if (contextLost || exporting || !rig || !active || document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
   const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
   last = now
   const { running, machine, color, tool, speed } = active
   const moving = running && !active.paused
+  const pixelBudget = rig.hardware ? 4600000 : coarse || moving ? 1300000 : 2600000
   const ratio = Math.min(
     2.25,
     devicePixelRatio,
-    Math.sqrt((rig.hardware ? 4600000 : 1300000) / (canvas.clientWidth * canvas.clientHeight)),
+    Math.sqrt(pixelBudget / (canvas.clientWidth * canvas.clientHeight)),
   )
   rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving)
   if (machine === 'gel') {
@@ -133,7 +135,7 @@ document.addEventListener('keydown', async event => {
     if (!event.repeat) play()
     return
   }
-  if (event.repeat || !lastFrame || exporting || el('stage').inert || active.timeline !== lastFrame.shot.timeline) return
+  if (event.repeat || !lastFrame || contextLost || exporting || el('stage').inert || active.timeline !== lastFrame.shot.timeline) return
   event.preventDefault()
   exporting = true
   sound.motion(active.machine, lastFrame.point, false, 0)
@@ -634,8 +636,16 @@ async function init() {
       }
       el('entry').append(group)
     }
+    // Keep the print at the last visible point while the browser restores
+    // the renderer. Resume through the existing controls and timeline.
+    canvas.addEventListener('webglcontextlost', event => {
+      event.preventDefault()
+      contextLost = true
+      last = null
+      if (lastFrame) sound.motion(active.machine, lastFrame.point, false, 0)
+    })
     canvas.addEventListener('webglcontextrestored', () => {
-      view.use(rig.setBed(bed, 'high', active.machine))
+      contextLost = false
       request()
     })
     choose('plotter')

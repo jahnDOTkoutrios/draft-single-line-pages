@@ -3,7 +3,7 @@ import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { drill } from './drill.js?v=2'
 import { printer } from './printer.js?v=4'
 import { gel } from './gel.js?v=21'
-import { cyclesLighting } from './cycles.js?v=4'
+import { cyclesLighting } from './cycles.js?v=5'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
 import { mirror, armSize } from './mirror.js?v=3'
@@ -780,8 +780,8 @@ export const cameras = {
 // A browser can return a WebGL context that is already lost. Three reads
 // its attributes during construction. Retry once without multisampling,
 // then leave a fresh canvas for 2D because a WebGL canvas cannot switch APIs.
-export function machineDisplay(canvas, Renderer = THREE.WebGLRenderer) {
-  for (const antialias of [true, false]) {
+export function machineDisplay(canvas, Renderer = THREE.WebGLRenderer, modes = [true, false]) {
+  for (const antialias of modes) {
     const options = { antialias, alpha: false, preserveDrawingBuffer: true }
     const context = canvas.getContext('webgl2', options)
     if (!context) break
@@ -802,15 +802,32 @@ export function machineDisplay(canvas, Renderer = THREE.WebGLRenderer) {
   return { canvas, context: null, renderer: null }
 }
 
+// Both immediate attempts can land in the same graphics reset. Give WebGL
+// time to recover before committing the replacement canvas to 2D and binding
+// the controls. Unsupported browsers never claimed the original canvas.
+export async function openMachineDisplay(
+  canvas,
+  Renderer,
+  wait = ms => new Promise(resolve => setTimeout(resolve, ms)),
+) {
+  let display = machineDisplay(canvas, Renderer)
+  if (display.canvas === canvas) return display
+  for (const delay of [250, 900]) {
+    if (display.context) break
+    await wait(delay)
+    display = machineDisplay(display.canvas, Renderer, [false])
+  }
+  return display
+}
+
 export async function makeRig(element, paper, redraw = () => {}) {
   const [gltf, shadowMap] = await Promise.all([
     new THREE.GLTFLoader().loadAsync(new URL('../plotter.glb?v=3', import.meta.url).href),
     new THREE.TextureLoader().loadAsync(new URL('../shadow.png', import.meta.url).href),
   ])
-  const display = machineDisplay(element)
+  const display = await openMachineDisplay(element)
   const { canvas, context } = display
-  const renderer = display.renderer ?? (await import('./software.js?v=16')).softwareRenderer(canvas, paper)
-  if (context) renderer.setClearColor(0xe9e9e9, 1)
+  const renderer = display.renderer ?? (await import('./software.js?v=17')).softwareRenderer(canvas, paper)
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
   const mount = new THREE.PerspectiveCamera(42, 1, 0.005, 60)
@@ -868,6 +885,31 @@ export async function makeRig(element, paper, redraw = () => {}) {
     return lighting
   }
   let baked = makeLighting()
+  if (context) {
+    // Drop Three's old GPU handles while the context is lost. Disposing
+    // them later (e.g. on a machine switch) targets the new context.
+    canvas.addEventListener('webglcontextlost', () => {
+      baked?.releaseTextures()
+      scene.environment?.dispose()
+      scene.traverse(part => {
+        part.shadow?.dispose()
+        if (!part.isMesh) return
+        part.geometry.dispose()
+        part.material.map?.dispose()
+        part.material.dispose()
+      })
+    })
+    // The scene and ink stay in memory for Three to upload on restore.
+    const resetDisplay = () => {
+      renderer.setClearColor(0xe9e9e9, 1)
+      renderer.shadowMap.needsUpdate = true
+    }
+    resetDisplay()
+    canvas.addEventListener('webglcontextrestored', () => {
+      resetDisplay()
+      redraw()
+    })
+  }
   function applyLighting() {
     const machine = scene.userData.machine
     const width = bed.width + 1.23, depth = bed.depth + .9

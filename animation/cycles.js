@@ -180,10 +180,13 @@ function receiver(material, map, amount, position, bed, machine, contacts) {
 export function cyclesLighting(refresh, contacts, amount = { value: 1 }) {
   let controller, texture, projection, cached, pending = Promise.resolve(0)
   const position = new Vector3()
-  function clear() {
-    controller?.abort()
+  function releaseTextures() {
     texture?.dispose()
     projection?.dispose()
+  }
+  function clear() {
+    controller?.abort()
+    releaseTextures()
     texture = projection = null
     pending = Promise.resolve(0)
   }
@@ -235,6 +238,7 @@ export function cyclesLighting(refresh, contacts, amount = { value: 1 }) {
   }
   return {
     clear,
+    releaseTextures,
     position,
     floorMap: () => projection,
     active: () => !!texture && !!amount.value,

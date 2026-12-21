@@ -9,6 +9,9 @@ export function softwareRenderer(canvas, paper) {
   const surface = image.getContext('2d', { alpha: false })
   const textures = new WeakMap()
   const buffers = new WeakMap()
+  // The caller already sized the output for the screen. Limit only the
+  // moving CPU raster, keeping a smaller working set on touch devices.
+  const movingPixels = globalThis.matchMedia?.('(pointer: coarse)').matches ? 450000 : 1300000
   let pixels,
     depth,
     width,
@@ -18,20 +21,25 @@ export function softwareRenderer(canvas, paper) {
     fast = false
   function setSize(w, h, quick, quality = 'high') {
     fast = quick
-    canvas.width = w
-    canvas.height = h
+    // The viewer calls this every frame. Setting either dimension, even
+    // to the same value, clears the canvas and resets its drawing state.
+    if (canvas.width !== w) canvas.width = w
+    if (canvas.height !== h) canvas.height = h
     filtered = !quick && quality !== 'draft'
+    output.imageSmoothingQuality = filtered ? 'high' : quick ? 'medium' : 'low'
     const ultra = filtered && quality === 'ultra'
     // Supersample within a fixed pixel budget, independent of export size.
     const budget = ultra ? 6000000 : 1600000
     const scale = quick
-      ? Math.min(1, Math.sqrt(235000 / (w * h)))
+      ? Math.min(1, Math.sqrt(movingPixels / (w * h)))
       : filtered
         ? Math.min(ultra ? 3 : 2, Math.max(1, Math.sqrt(budget / (w * h))))
         : 1
-    width = image.width = Math.max(1, Math.round(w * scale))
-    height = image.height = Math.max(1, Math.round(h * scale))
-    output.imageSmoothingQuality = filtered ? 'high' : 'low'
+    const nextWidth = Math.max(1, Math.round(w * scale))
+    const nextHeight = Math.max(1, Math.round(h * scale))
+    if (width === nextWidth && height === nextHeight) return
+    width = nextWidth
+    height = nextHeight
     pixels = surface.createImageData(width, height)
     bytes = new Uint32Array(pixels.data.buffer)
     depth = new Float32Array(bytes.length)
@@ -334,7 +342,7 @@ export function softwareRenderer(canvas, paper) {
           const left = Math.floor(tx),
             top = Math.floor(ty)
           const i = 4 * (top * tex.width + left)
-          if (filtered || mat.shadow || mat.decal) {
+          if (filtered || mat.shadow || mat.decal || mat.sheet) {
             const next = left === tex.width - 1 ? i : i + 4
             const row = top === tex.height - 1 ? 0 : tex.width * 4
             const fx = tx - left,
@@ -577,8 +585,15 @@ export function softwareRenderer(canvas, paper) {
         else if (a.z >= 0.008 || b.z >= 0.008 || c.z >= 0.008) clipped(a, b, c, mat)
       }
     }
-    surface.putImageData(pixels, 0, 0)
-    if (!layer) output.drawImage(image, 0, 0, canvas.width, canvas.height)
+    if (layer) return
+    if (width === canvas.width && height === canvas.height) {
+      output.putImageData(pixels, 0, 0)
+    } else {
+      if (image.width !== width) image.width = width
+      if (image.height !== height) image.height = height
+      surface.putImageData(pixels, 0, 0)
+      output.drawImage(image, 0, 0, canvas.width, canvas.height)
+    }
   }
 
   // With the orthographic camera directly overhead, translation and rotation
@@ -607,8 +622,8 @@ export function softwareRenderer(canvas, paper) {
     layer = name
     fast = false
     filtered = true
-    width = image.width = Math.round(w * density)
-    height = image.height = Math.round(h * density)
+    width = Math.round(w * density)
+    height = Math.round(h * density)
     pixels = surface.createImageData(width, height)
     bytes = new Uint32Array(pixels.data.buffer)
     depth = new Float32Array(bytes.length)
@@ -619,8 +634,6 @@ export function softwareRenderer(canvas, paper) {
     result.getContext('2d').putImageData(pixels, 0, 0)
     layer = null
     ;({ pixels, depth, bytes, width, height, filtered, fast } = saved)
-    image.width = width
-    image.height = height
     return (ctx, cx, cz) => ctx.drawImage(result, cx - w / 2, cz - h / 2, w, h)
   }
   function topView(scene, camera) {
