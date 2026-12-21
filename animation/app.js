@@ -3,7 +3,7 @@ import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=8'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=48'
+import { makeRig, cameras } from './rig.js?v=49'
 import {
   detailRenderer,
   penAt,
@@ -560,14 +560,14 @@ function restore(from, to) {
   if (previousRatio !== project.ratio) resize()
   historyButtons()
 }
-function frameAt(seconds) {
+function frameAt(seconds, preview = !playing && !running ? previewPose : null) {
   const index = currentClip(timeline, seconds),
     section = timeline.clips[index]
   seconds = clamp(seconds, section.start, section.end)
   const point = position(section, seconds)
   const fraction = localFraction(section, seconds)
   const camera = { ...section.shot, ...poseAt(section.shot, fraction) }
-  if (previewPose && !playing && !running) Object.assign(camera, previewPose)
+  if (preview) Object.assign(camera, preview)
   let scene = section
   for (const key of section.shot.keys) {
     if (key.at > fraction + 1e-9) break
@@ -575,7 +575,7 @@ function frameAt(seconds) {
     if (key.scene) camera.paper = key.paper
   }
   const previous = timeline.clips[index - 1]
-  const move = previewPose && !playing && !running ? null : shotTransition(previous, section, fraction)
+  const move = preview ? null : shotTransition(previous, section, fraction)
   if (move) {
     Object.assign(camera, move)
     // A fresh sheet can reset the carriage. Start from the last visible tool
@@ -606,8 +606,8 @@ function frameAt(seconds) {
   }
   return { section, index, scene, shot, point, focus }
 }
-function draw(seconds) {
-  const { section, index, shot, point, focus } = frameAt(seconds)
+function draw(seconds, preview) {
+  const { section, index, shot, point, focus } = frameAt(seconds, preview)
   const updated = paint(timeline, index, point)
   if (
     !updated &&
@@ -2401,7 +2401,7 @@ function exportsUI() {
   const dialog = el('exportDialog')
   const quality = el('exportQuality')
   const rayTrace = el('videoRayTrace')
-  const traceVideo = () => quality.value === 'ultra' && rayTrace.checked && rig.supportsStudio
+  const traceEnabled = () => quality.value === 'ultra' && rayTrace.checked && rig.supportsStudio
   const fps = el('fps'),
     res = el('resolution')
   const message = el('exportMessage'),
@@ -2416,32 +2416,40 @@ function exportsUI() {
     info = el('exportInfo'),
     resultPanel = el('exportResult')
   const scenePanel = el('blenderResult')
-  let blender = false
+  let blender = false, still = false
+  function clearFrame() {
+    el('frameResult').hidden = true
+    el('framePreview').removeAttribute('src')
+    resetFile('frame')
+  }
   let check = 0,
     last = null,
     cacheRequest = 0
   function settings() {
     preview.pause()
+    clearFrame()
     scenePanel.hidden = true
     resetFile('glb')
     resetFile('blenderSetup')
     rayTrace.checked = false
     resultPanel.hidden = true
-    el('lastVideo').hidden = blender || !last
+    el('lastVideo').hidden = blender || still || !last
     start.hidden = el('settings').hidden = false
     message.textContent = ''
     dialog.scrollTop = 0
     details()
   }
-  function chooseFormat(scene) {
-    blender = scene
-    el('videoMode').setAttribute('aria-pressed', String(!scene))
-    el('blenderMode').setAttribute('aria-pressed', String(scene))
-    quality.labels[0].hidden = quality.parentElement.hidden = scene
+  const formats = ['video', 'frame', 'blender']
+  function chooseFormat(mode) {
+    blender = mode === 'blender'
+    still = mode === 'frame'
+    for (const name of formats) el(name + 'Mode').setAttribute('aria-pressed', String(mode === name))
+    quality.labels[0].hidden = quality.parentElement.hidden = blender
+    for (const field of [range, fps]) field.labels[0].hidden = field.parentElement.hidden = still
     settings()
   }
-  el('blenderMode').onclick = () => chooseFormat(true)
-  el('videoMode').onclick = () => chooseFormat(false)
+  for (const name of formats) el(name + 'Mode').onclick = () => chooseFormat(name)
+  el('newFrameExport').onclick = settings
   el('newSceneExport').onclick = settings
   function showResult(fresh = false) {
     if (!last) return
@@ -2475,7 +2483,7 @@ function exportsUI() {
       ? 'Saved in this browser on ' + new Date(stamp).toLocaleString() + '.'
       : ''
     last = record
-    el('lastVideo').hidden = blender || !resultPanel.hidden || !!running
+    el('lastVideo').hidden = blender || still || !resultPanel.hidden || !!running
   }
   function restoreVideo() {
     const token = ++cacheRequest
@@ -2505,6 +2513,7 @@ function exportsUI() {
     }
   }
   dialog.onclose = () => {
+    clearFrame()
     preview.pause()
     resetFile('glb')
     resetFile('blenderSetup')
@@ -2521,7 +2530,7 @@ function exportsUI() {
     el('videoRayOption').hidden = blender || quality.value !== 'ultra'
     const { offset, duration } = bounds()
     const skipped = timeline.clips.findIndex(c => c.bathFull && c.end > offset && c.start < offset + duration)
-    if (skipped !== -1)
+    if (!still && skipped !== -1)
       message.textContent = 'Shot ' + two(skipped + 1) + ' has no room in the gel. Its print will be skipped.'
     if (blender) {
       info.textContent = 'GLB · ' + clock(bounds().duration) + ' · ' + project.ratio +
@@ -2533,11 +2542,18 @@ function exportsUI() {
     rayTrace.disabled = !rig.supportsStudio
     el('videoRayUnavailable').hidden = !rayTrace.disabled
     if (quality.value !== 'ultra' || rayTrace.disabled) rayTrace.checked = false
-    const traced = traceVideo()
+    const traced = traceEnabled()
     if (studio && !rig.supportsStudio) {
       info.textContent =
         'Studio needs WebGL 2 with floating-point colour buffers. Choose Ultra on this device.'
       start.textContent = 'Studio unavailable'
+      return
+    }
+    if (still) {
+      info.textContent = 'PNG · Shot ' + two(active + 1) + ' · ' + clock(time) +
+        (traced ? ' · Ray tracing at 20 samples per pixel' : '')
+      start.disabled = false
+      start.textContent = 'Export current frame'
       return
     }
     let format
@@ -2583,7 +2599,7 @@ function exportsUI() {
     for (const entry of res.options) {
       entry.textContent = dimensions(+entry.value).join(' × ') + (entry.value === '540' ? ' · Test' : '')
     }
-    chooseFormat(false)
+    chooseFormat('video')
     dialog.showModal()
     if (!last) restoreVideo()
   }
@@ -2616,10 +2632,12 @@ function exportsUI() {
     el('progress').hidden = el('cancel').hidden = false
     el('progress').value = 0
     const studio = !blender && quality.value === 'studio'
-    const traced = !blender && traceVideo()
+    const traced = !blender && traceEnabled()
     let label = traced ? 'Ray tracing' : 'Rendering',
       prev = -1
-    message.textContent = 'Preparing video…'
+    message.textContent = still ? 'Preparing frame…' : 'Preparing video…'
+    const frameTime = time
+    const framePose = previewPose
     let secondary, tracing
     try {
       rendered = null
@@ -2669,19 +2687,41 @@ function exportsUI() {
         currentBed = null
       }
       configureRender(studio ? 'ultra' : quality.value)
-      if (traced) tracing = await rig.beginTrace()
+      if (traced && !still) tracing = await rig.beginTrace()
       const factor =
         studio && rig.hardware
           ? Math.max(1, Math.min(2, Math.sqrt((studio ? 5e6 : 9e6) / (width * height))))
           : 1
       rig.resize(Math.round(width * factor), Math.round(height * factor))
-      const video = traced || factor > 1 ? (secondary = document.createElement('canvas')) : canvas
+      const video = (traced && !still) || factor > 1 ? (secondary = document.createElement('canvas')) : canvas
       let ctx
       if (video !== canvas) {
         video.width = width
         video.height = height
         ctx = video.getContext('2d', { alpha: false })
         ctx.imageSmoothingQuality = 'high'
+      }
+      if (still) {
+        const { signal } = running
+        await rig.readyLighting(timeline.clips[currentClip(timeline, frameTime)].machine)
+        signal.throwIfAborted()
+        draw(frameTime, framePose)
+        if (ctx) ctx.drawImage(canvas, 0, 0, width, height)
+        const blob = traced
+          ? await rig.tracePNG(width, height, signal, (p, retry) => {
+              el('progress').value = p
+              message.textContent = retry ? 'Retrying with smaller tiles…' : 'Ray tracing ' + Math.floor(p * 100) + '%'
+            })
+          : await new Promise(resolve => video.toBlob(resolve, 'image/png'))
+        signal.throwIfAborted()
+        if (!blob) throw new Error('Could not encode the frame.')
+        const name = 'Draft-shot-' + two(active + 1) + '-' + clock(frameTime).replace(':', '-') + '.png'
+        el('framePreview').src = attachFile('frame', el('downloadFrame'), blob, name)
+        el('frameResult').hidden = false
+        info.textContent = 'PNG · ' + width + ' × ' + height + ' · ' + clock(frameTime)
+        message.textContent = ''
+        dialog.scrollTop = 0
+        return
       }
       const result = await renderVideo({
         framesOnly: studio || traced,
@@ -2741,13 +2781,13 @@ function exportsUI() {
         })
     } catch (error) {
       start.hidden = el('settings').hidden = false
-      el('lastVideo').hidden = blender || !last
+      el('lastVideo').hidden = blender || still || !last
       const cancelled = error.name === 'AbortError'
       message.textContent = cancelled
         ? 'Export cancelled.'
         : 'Export failed. ' + error.message + (blender ? '' : ' Try a smaller size or a different browser.')
       el('retrySmall').hidden =
-        blender || studio ||
+        blender || still || studio ||
         cancelled ||
         (+res.value <= 720 && +fps.value <= 30 && quality.value === 'draft')
     } finally {

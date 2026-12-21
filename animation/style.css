@@ -2443,6 +2443,7 @@ dialog .heading {
   background: var(--field);
 }
 .exportType button {
+  padding-inline: 5px;
   flex: 1;
   min-height: 36px;
   color: var(--sub);
@@ -2452,18 +2453,18 @@ dialog .heading {
   background: white;
   box-shadow: 0 1px 5px #0001;
 }
-#blenderResult {
+#frameResult, #blenderResult {
   display: grid;
   gap: 12px;
 }
 #downloadSetup {
   background: var(--field);
 }
-#blenderResult > a {
+#frameResult > a, #blenderResult > a {
   cursor: pointer;
   text-decoration: none;
 }
-#blenderResult > a:focus-visible,
+#frameResult > a:focus-visible, #blenderResult > a:focus-visible,
 .exportType button:focus-visible {
   outline: 1.5px solid var(--sub);
 }
@@ -2479,7 +2480,7 @@ dialog .heading {
 #forgetVideo {
   min-height: 32px;
 }
-#videoPreview {
+#framePreview, #videoPreview {
   display: block;
   width: 100%;
   max-height: min(30dvh, 256px);
@@ -2541,7 +2542,7 @@ dialog .heading {
   text-overflow: ellipsis;
 }
 #exportResult,
-#videoPreview {
+#framePreview, #videoPreview {
   min-width: 0;
 }
 #exportDialog,

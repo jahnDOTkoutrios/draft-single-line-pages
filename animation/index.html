@@ -7,11 +7,11 @@
     <title>Draft Single Line · Animation Studio</title>
     <meta name="description" content="Animate six machines, from pen plotter to gel printer. Export a video or an animated GLB for Blender." />
     <link rel="icon" href="../mark.svg" />
-    <link rel="stylesheet" href="style.css?v=15" />
+    <link rel="stylesheet" href="style.css?v=16" />
     <link rel="stylesheet" href="../assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="../assets/focus.css?v=1" />
     <script type="module" src="../assets/focus.js?v=1"></script>
-    <script type="module" src="app.js?v=46"></script>
+    <script type="module" src="app.js?v=47"></script>
   </head>
   <body>
     <header>
@@ -1557,6 +1557,7 @@ Simple lettering</button>
         <div id="settings">
           <div class="exportType" role="group" aria-label="Export format">
             <button id="videoMode" aria-pressed="true">Video</button>
+            <button id="frameMode" aria-pressed="false">Frame</button>
             <button id="blenderMode" aria-pressed="false">Blender</button>
           </div>
           <label for="exportQuality">Render quality</label>
@@ -1622,6 +1623,11 @@ Simple lettering</button>
   <path d="M12 7v5l4 2" />
 </svg>
 Last export</button>
+        <div id="frameResult" hidden>
+          <img id="framePreview" alt="Exported frame" />
+          <a id="downloadFrame" class="primary wide">Download PNG</a>
+          <button id="newFrameExport" class="wide">Back to settings</button>
+        </div>
         <div id="blenderResult" hidden>
           <h3>Blender scene ready</h3>
           <p id="blenderMeta"></p>

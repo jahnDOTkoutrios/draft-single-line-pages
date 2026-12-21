@@ -1151,6 +1151,18 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   function traceFrame(session, width, height, signal) {
     return session.frame(scene, model, camera, width, height, 8, signal)
   }
+  async function tracePNG(width, height, signal, progress, lens = camera, surfaceOnly = false) {
+    const { traceStill } = await loadTracer()
+    // Twenty paths complete both the four-source studio cycle and
+    // the five-source gel cycle before the edge-aware resolve.
+    const image = await traceStill(scene, model, lens, width, height, 20, signal, progress, surfaceOnly)
+    try {
+      signal?.throwIfAborted()
+      return await new Promise(resolve => image.toBlob(resolve, 'image/png'))
+    } finally {
+      image.width = image.height = 1
+    }
+  }
   function stillFrame(shot, angle) {
     const surfaceOnly = !angle
     const pose = angle ?? { yaw: 0, tilt: 90, zoom: 100 }
@@ -1218,16 +1230,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
         for (const part of hidden) part.visible = false
       }
       if (trace) {
-        const { traceStill } = await loadTracer()
-        // Twenty paths complete both the four-source studio cycle and
-        // the five-source gel cycle before the edge-aware resolve.
-        const image = await traceStill(scene, model, lens, width, height, 20, signal, progress, surfaceOnly)
-        try {
-          signal?.throwIfAborted()
-          return await new Promise(resolve => image.toBlob(resolve, 'image/png'))
-        } finally {
-          image.width = image.height = 1
-        }
+        return await tracePNG(width, height, signal, progress, lens, surfaceOnly)
       }
       const factor = previewCanvas ? (context ? 1280 : 800) / Math.max(width, height) : 1
       resize(Math.round(width * factor), Math.round(height * factor), false)
@@ -1254,7 +1257,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     }
   }
   return {
-    resize, setBed, prepareGel, render, captureFrames, beginTrace, traceFrame, stillFrame, renderStill, hardware: !!context,
+    resize, setBed, prepareGel, render, captureFrames, beginTrace, traceFrame, tracePNG, stillFrame, renderStill, hardware: !!context,
     supportsStudio, beginStudio, endStudio, readyLighting, enableLighting: baked && (value => baked.enable(value)),
   }
 }
