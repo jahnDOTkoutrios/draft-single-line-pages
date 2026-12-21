@@ -10,10 +10,10 @@ export function editorLift(entry, bottom, top, iphone, installed) {
 
 // The homepage extends its iframe under Safari's bars. Measure the main
 // panel, which always occupies the visible area inside the safe insets.
-export function setupDock(resizeView, closeTypesetting) {
+export function mobileDock(resizeView, colours, closeTypesetting) {
   const main = document.querySelector('main')
   const get = id => document.getElementById(id)
-  const words = get('words'), entry = get('entry'), dock = get('dock')
+  const words = get('words'), entry = get('entry'), draw = get('draw')
   const viewport = window.visualViewport
   const embedded = window.parent !== window
   const iphone = /iPhone|iPod/.test(navigator.userAgent)
@@ -35,8 +35,14 @@ export function setupDock(resizeView, closeTypesetting) {
     frame = null
     const active = document.activeElement === words
     const rect = main.getBoundingClientRect()
-    const editing = active && (compact || touch.matches)
+    const editing = active && (compact || (embedded && touch.matches))
     main.classList.toggle('editing', editing)
+    if (!compact) {
+      const pan = (viewport?.offsetTop ?? 0) - rect.top + main.scrollTop
+      const inset = editing ? Math.max(clippedTop, main.clientHeight * .29) : 0
+      main.style.setProperty('--editor-offset', Math.max(0, pan, inset) + 'px')
+      return
+    }
 
     // Measure against the untransformed row so intermediate animation
     // frames cannot feed their own offset back into the next calculation.
@@ -71,21 +77,23 @@ export function setupDock(resizeView, closeTypesetting) {
   }
   function layout() {
     const w = main.clientWidth, h = main.clientHeight
-    // Two control groups and both corner shortcuts need room on one line.
-    const short = h <= 520 && w > h
-    const compactLayout = w <= 1080 || short
-    const landscape = short && w >= 560
-    if (compact !== compactLayout || wide !== landscape) {
+    const phone = w <= 760 || (w > h && h <= 520)
+    const landscape = phone && w >= 560 && h <= 520 && w > h
+    if (compact !== phone || wide !== landscape) {
       lastKeyboard = 0
-      compact = compactLayout
+      compact = phone
       wide = landscape
       main.classList.toggle('compact', compact)
       main.classList.toggle('wide', wide)
       main.classList.remove('keyboard')
+      main.style.removeProperty('--editor-offset')
       main.style.removeProperty('--lift')
-      // Match tab order to the visible groups without detaching the input.
-      if (compact && entry.nextElementSibling !== dock) entry.after(dock)
-      if (!compact && entry.previousElementSibling !== dock) entry.before(dock)
+      // Only the print button changes rows. The machine, tool and colour
+      // controls stay in the same visual and keyboard order at every size.
+      const row = compact ? entry : get('actions')
+      if (draw.parentElement !== row) row.append(draw)
+      get('colourOpen').hidden = !compact || get('palette').hidden
+      colours.open(false)
       resizeView()
     }
     schedule()
@@ -107,8 +115,8 @@ export function setupDock(resizeView, closeTypesetting) {
   new ResizeObserver(layout).observe(main)
   words.addEventListener('focus', () => {
     focusHeight = main.clientHeight
-    if (compact || touch.matches) closeTypesetting()
-    if (touch.matches && !legacy) {
+    if (compact) closeTypesetting()
+    if (compact && touch.matches && !legacy) {
       // Restore the dock if a physical keyboard leaves the viewport intact.
       endOpening()
       opening = setTimeout(() => {
@@ -127,7 +135,7 @@ export function setupDock(resizeView, closeTypesetting) {
   })
   // Keep focus until the click lands. Cancelling pointerdown would also
   // suppress WebKit's synthetic click after a touch.
-  for (const button of [get('draw'), get('type'), get('empty')]) {
+  for (const button of [draw, get('type'), get('empty')]) {
     button.addEventListener('mousedown', e => {
       if (document.activeElement === words) e.preventDefault()
     })

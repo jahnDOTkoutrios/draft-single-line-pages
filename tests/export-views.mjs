@@ -51,7 +51,7 @@ test('flat viewer drags advance once on release, unless a second finger joins', 
     parentElement: { clientHeight: 600, classList: { contains: () => false } } }
   const canvas = { parentElement: stage, clientWidth: 800, clientHeight: 600,
     dataset: {}, setAttribute() {}, setPointerCapture() {} }
-  const elements = { '#entry': { offsetTop: 530, offsetHeight: 40 }, '#dock': { offsetTop: 530 },
+  const elements = { '#entry': { offsetTop: 30, offsetHeight: 40 }, '#dock': { offsetTop: 530 },
     '#guide': { toggleAttribute() {} }, '#words': {} }
   const globals = {
     document: { querySelectorAll: () => [], querySelector: id => elements[id], getElementById() {} },

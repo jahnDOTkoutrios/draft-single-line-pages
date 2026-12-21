@@ -8,8 +8,8 @@ import { layout, readText, typesetting, setGelForm } from './type.js?v=12'
 import { bed, work } from './work.js?v=14'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=22'
-import { setupDock } from './dock.js?v=7'
+import { controls } from './view.js?v=23'
+import { mobileDock } from './dock.js?v=8'
 import { exportDrawing } from './still.js?v=7'
 import { dial, notify } from './dials.js?v=3'
 
@@ -323,7 +323,7 @@ function picker(button, menu) {
   function open(on) {
     if (on) for (const other of pickers) if (other !== open) other(false)
     button.setAttribute('aria-expanded', String(on))
-    menu.inert = !on
+    menu.inert = !on && !button.hidden
     if (menu.id === 'pens') {
       menu.setAttribute('aria-hidden', String(!on))
       if (on && active.machine === 'gel') {
@@ -371,7 +371,7 @@ function picker(button, menu) {
 const models = picker(el('machineOpen'), el('machineMenu'))
 const tools = picker(el('pen'), el('pens'))
 const colours = picker(el('colourOpen'), el('palette'))
-setupDock(() => view?.resize(), textControls.close)
+mobileDock(() => view?.resize(), colours, textControls.close)
 const icon = (id) => '<svg viewBox="0 0 32 28" aria-hidden="true">' + machineArt[id] + '</svg>'
 function toolIcon(key) {
   return active.machine === 'gel'
@@ -398,7 +398,7 @@ for (const [name, color] of Object.entries(palette)) {
   item.onclick = () => {
     active.change({ color: item.value })
     updateTools()
-    colours.close()
+    if (!el('colourOpen').hidden) colours.close()
   }
   el('palette').append(item)
 }
@@ -492,7 +492,7 @@ function choose(id, incoming) {
     row.setAttribute('aria-checked', String(row.dataset.model === id))
   el('palette').setAttribute('aria-label', model.color + ' colour')
   el('palette').hidden = id === 'drill'
-  el('colourOpen').hidden = id === 'drill'
+  el('colourOpen').hidden = id === 'drill' || !document.querySelector('main').classList.contains('compact')
   colours.open(false)
   el('clear').setAttribute('aria-label', 'Clear ' + model.surface)
   const gel = id === 'gel'
