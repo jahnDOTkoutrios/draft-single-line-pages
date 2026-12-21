@@ -65,6 +65,8 @@ test('flat viewer drags advance once on release, unless a second finger joins', 
   const view = controls(canvas, () => {}, { box() {} }, false)
   view.use({ getObjectByName() {} })
   view.overlay({ left: -1, right: 1 })
+  canvas.onkeydown({ key: ' ', preventDefault: () => assert.fail('Space must reach the print shortcut') })
+  assert.equal(canvas.dataset.view, 'angled')
   canvas.onkeydown({ key: 'Enter', preventDefault() {} })
   const down = { pointerId: 1, button: 0, isPrimary: true, clientX: 100, clientY: 100, timeStamp: 0 }
   const moved = { ...down, clientX: 150, timeStamp: 700 }

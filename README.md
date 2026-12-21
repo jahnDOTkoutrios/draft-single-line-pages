@@ -2,6 +2,8 @@
 
 [Plotter](https://jahndotkoutrios.github.io/draft-single-line-pages/) · [Animation Studio](https://jahndotkoutrios.github.io/draft-single-line-pages/animation/) · **[Browse the export archive](https://jahndotkoutrios.github.io/draft-single-line-pages/archive/)**
 
+Press **Space** to start, pause or resume a print. When the machine has focus, **Enter** cycles the camera. In the text field, **Space** inserts a space and **Enter** starts a new print.
+
 [![One shot across the Pen Plotter, CNC Mill, 3D Printer, Embroidery, Mirror Loom and Gel Printer](archive/previews/overview.jpg)](https://jahndotkoutrios.github.io/draft-single-line-pages/archive/)
 
 ## Overprints · Edition 01

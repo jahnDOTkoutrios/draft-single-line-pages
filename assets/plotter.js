@@ -7,7 +7,7 @@ import { layout, readText, typesetting, setGelForm } from './type.js?v=12'
 import { bed, work } from './work.js?v=13'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=20'
+import { controls } from './view.js?v=21'
 import { mobileDock } from './dock.js?v=4'
 import { exportDrawing } from './still.js?v=6'
 import { dial, notify } from './dials.js?v=3'
@@ -112,12 +112,32 @@ document.addEventListener('visibilitychange', () => {
   request()
 })
 
+function canTogglePrint() {
+  return active && !exporting && !el('stage').inert && !document.querySelector('main [aria-expanded="true"]')
+}
+// The homepage keeps focus until the first click inside its embedded viewer.
+if (window.parent !== window && document.querySelector('meta[name="plotter-viewport"]')) {
+  window.addEventListener('message', ({ source, data }) => {
+    if (source === window.parent && data?.type === 'plotter-play' && canTogglePrint()) play()
+  })
+}
+
 document.addEventListener('keydown', async event => {
   const key = event.key.toLowerCase()
-  if (!['e', 's'].includes(key) || event.repeat || event.isComposing || event.defaultPrevented ||
+  if (![' ', 'e', 's'].includes(key) || event.isComposing || event.defaultPrevented ||
       event.ctrlKey || event.metaKey || event.altKey || event.target.isContentEditable ||
-      event.target.closest?.('input, textarea, select, [role="textbox"], dialog') ||
-      !lastFrame || exporting || el('stage').inert || active.timeline !== lastFrame.shot.timeline) return
+      event.target.closest?.('input, textarea, select, [role="textbox"], dialog')) return
+  if (key === ' ') {
+    // Keep Space local to open menus and keyboard-focused controls. A mouse
+    // click on Clear or a colour can leave a dock button focused as well.
+    if (event.shiftKey || !canTogglePrint()) return
+    if (event.target !== draw && event.target.closest?.('button, a, [role="button"]') &&
+        !event.target.matches('.quiet-focus #dock button')) return
+    event.preventDefault()
+    if (!event.repeat) play()
+    return
+  }
+  if (event.repeat || !lastFrame || exporting || el('stage').inert || active.timeline !== lastFrame.shot.timeline) return
   event.preventDefault()
   exporting = true
   sound.motion(active.machine, lastFrame.point, false, 0)

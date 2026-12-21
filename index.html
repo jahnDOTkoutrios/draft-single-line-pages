@@ -11,7 +11,7 @@
     <title>Draft Single Line</title>
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
-    <script type="module" crossorigin src="./assets/plotter.js?v=66"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=67"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css?v=2">
     <link rel="stylesheet" href="./assets/machines.css?v=33" />
     <link rel="stylesheet" href="./assets/checkbox.css?v=1" />
@@ -25,7 +25,7 @@
         <canvas
           id="machine"
           tabindex="0"
-          aria-keyshortcuts="Enter Space"
+          aria-keyshortcuts="Enter"
           aria-label="3D pen plotter. Drag in flat view to follow the tool. Drag in other views to turn. Pinch or scroll to zoom, double click to reset."
         ></canvas>
         <svg id="guide" hidden aria-hidden="true"><polygon/><path/></svg>
@@ -153,7 +153,7 @@
             </svg>
             <span>Clear</span>
           </button>
-          <button type="button" id="draw">
+          <button type="button" id="draw" aria-keyshortcuts="Space">
             <svg viewBox="0 0 20 20" aria-hidden="true">
               <path class="play" d="M5 3.8Q5 2 6.6 3L17 9q1.6 1 0 2L6.6 17Q5 18 5 16.2Z" />
               <path class="pause" d="M5 3h3.5v14H5zM12 3h3.5v14H12z" />

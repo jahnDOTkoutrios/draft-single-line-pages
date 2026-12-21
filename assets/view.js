@@ -334,7 +334,7 @@ export function controls(canvas, request, actions, reduced) {
     )
   canvas.onkeydown = (e) => {
     if (placing) return
-    if (['Enter', ' '].includes(e.key)) {
+    if (e.key === 'Enter') {
       e.preventDefault()
       if (!e.repeat) toggleView()
     }
