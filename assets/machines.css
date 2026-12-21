@@ -343,7 +343,8 @@ main.editing #studio {
   pointer-events: none;
   visibility: hidden;
   opacity: 0;
-  transform: translateY(-8px) scale(0.96);
+  /* Scale from the edge facing the text field, including above it on mobile. */
+  transform: scale(0.96);
 }
 @media (prefers-reduced-motion: no-preference) {
   #entry :is(#typesetting, #placement) {
@@ -822,7 +823,6 @@ main.compact #entry #placementHint { top: auto; bottom: calc(100% + 6px); }
 main.compact #hint { margin: 0; }
 main.compact :is(#hint, #lighting) { left: 50%; translate: -50% 0; width: max-content; max-width: 100%; }
 main.compact #entry #lighting { right: auto; transform: none; }
-main.compact #entry :is(#typesetting, #placement)[inert] { transform: translateY(8px) scale(.96); }
 main.compact:has(#typesetting:not([inert])) #hint,
 main.compact:has(#dock [aria-expanded=true]) #entry :is(#placement, #hint, #lighting) { visibility: hidden; }
 main.compact.keyboard #dock {
