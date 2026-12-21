@@ -141,6 +141,64 @@ def mixed_silicone(material):
         surface.inputs["Emission Strength"].default_value = .065
 
 
+def gel_materials(scene):
+    # Older GLBs include a mesh and an animated pivot for each trapped
+    # bubble. Remove only those objects, never the acrylic diffuser panels.
+    prints = set()
+    panels = set()
+    bubbles = []
+    for obj in scene.objects:
+        if obj.name.split(".")[0] == "Gel bubble":
+            bubbles.append(obj)
+        if obj.type != "MESH" or not obj.active_material:
+            continue
+        mat = obj.active_material
+        if obj.name.split(".")[0] == "GelPrint":
+            prints.add(mat)
+        elif mat.name.split(".")[0] in {"gel", "acrylic"}:
+            panels.add(mat)
+    if bubbles:
+        bpy.data.batch_remove(ids=bubbles)
+
+    for mat in panels:
+        liquid = mat.name.split(".")[0] == "gel"
+        surface = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        surface.inputs["Base Color"].default_value = (.90, .965, 1, 1) if liquid else (.985, .996, 1, 1)
+        surface.inputs["Roughness"].default_value = .014 if liquid else .035
+        surface.inputs["IOR"].default_value = 1.345 if liquid else 1.49
+        surface.inputs["Transmission Weight"].default_value = 1
+
+    # Animated rings are open meshes. Use surface transmission, avoiding
+    # volume boundaries at each new ring. Keep the existing pigment, coat
+    # and finish attributes so a nozzle change also blends the highlights.
+    for mat in prints:
+        tree = mat.node_tree
+        surface = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+        surface.inputs["IOR"].default_value = 1.37
+        rough = surface.inputs["Roughness"]
+        response = (("Roughness", .38, .065), ("Transmission Weight", -.79, .83))
+        if not rough.is_linked:
+            squared = rough.default_value ** 2
+            for name, scale, offset in response:
+                surface.inputs[name].default_value = scale * squared + offset
+            continue
+        finish = rough.links[0].from_socket
+        square = tree.nodes.new("ShaderNodeMath")
+        square.operation = "MULTIPLY"
+        square.location = surface.location + Vector((-440, 290))
+        for socket in square.inputs[:2]:
+            tree.links.new(finish, socket)
+        for i, (name, scale, offset) in enumerate(response):
+            curve = tree.nodes.new("ShaderNodeMath")
+            curve.operation = "MULTIPLY_ADD"
+            curve.label = name
+            curve.location = surface.location + Vector((-210, 360 - i * 220))
+            tree.links.new(square.outputs[0], curve.inputs[0])
+            curve.inputs[1].default_value = scale
+            curve.inputs[2].default_value = offset
+            tree.links.new(curve.outputs[0], surface.inputs[name])
+
+
 def studio(scene):
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 96
@@ -216,6 +274,7 @@ def import_draft(path):
             overprint(material)
         elif material.name.split(".")[0] == "Mixed silicone":
             mixed_silicone(material)
+    gel_materials(scene)
     visible_frames(scene)
     camera_cuts(scene, settings["cameras"])
     studio(scene)

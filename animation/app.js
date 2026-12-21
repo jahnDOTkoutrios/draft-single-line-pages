@@ -2664,7 +2664,7 @@ function exportsUI() {
         const stem = 'Draft-' + project.ratio.replace(':', 'x') + (range.value === 'shot' ? '-shot-' + two(active + 1) : '')
         attachFile('glb', el('downloadGLB'), blob, stem + '.glb')
         const setup = el('downloadSetup')
-        setup.href = './draft_blender.py?v=2'
+        setup.href = './draft_blender.py?v=3'
         setup.download = stem + '.py'
         try {
           const response = await fetch(setup.href, { signal: running.signal })
