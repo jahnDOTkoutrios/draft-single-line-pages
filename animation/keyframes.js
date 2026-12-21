@@ -108,3 +108,53 @@ export function poseAt(shot, fraction) {
   }
   return pose(from)
 }
+
+// Blend the two tool views independently so an interrupted move can turn
+// toward any stop while the focus continues to track the live tool.
+export function interpolateView(from, target, fraction) {
+  const t = fraction * fraction * (3 - 2 * fraction)
+  const mix = (a, b) => a + (b - a) * t
+  const turn = ((target.yaw - from.yaw) % 360 + 540) % 360 - 180
+  const mounted = mix(from.mounted ?? Number(from.camera === 'Pen mount'), Number(target.camera === 'Pen mount'))
+  return {
+    yaw: from.yaw + turn * t, tilt: mix(from.tilt, target.tilt), zoom: mix(from.zoom, target.zoom),
+    panX: mix(from.panX ?? 0, target.panX ?? 0), panY: mix(from.panY ?? 0, target.panY ?? 0),
+    follow: mix(from.follow ?? Number(from.camera === 'Follow pen'), Number(target.camera === 'Follow pen')),
+    mounted,
+    camera: mounted > 0.001 ? 'Pen mount' : undefined,
+  }
+}
+
+// Overhead drags translate in screen space. Other views orbit their own pivot.
+export function dragView(view, dx, dy, width, height, visibleHeight = height) {
+  if (view.camera === 'Overhead') return {
+    panX: clamp((view.panX ?? 0) - dx / width, -0.45, 0.45),
+    panY: clamp((view.panY ?? 0) + dy / height, -0.45, 0.45),
+  }
+  const mounted = view.camera === 'Pen mount'
+  const k = (mounted ? 85 : 218) / Math.min(width, visibleHeight)
+  const yaw = view.yaw - dx * k
+  return {
+    yaw: mounted ? clamp(yaw, -70, 70) : ((yaw % 360 + 540) % 360) - 180,
+    tilt: clamp(view.tilt + dy * k, 5, mounted ? 40 : 90),
+  }
+}
+
+// A move belongs to the incoming shot. Stop before its first explicit key.
+export function shotTransition(previous, section, fraction) {
+  if (!previous || !section.shot.transition) return null
+  const shot = section.shot
+  const end = Math.min(shot.transition / (section.end - section.start), shot.keys[0]?.at ?? 1)
+  if (fraction >= end) return null
+  const from = poseAt(previous.shot, 1)
+  const paper = previous.shot.keys.findLast(key => key.scene)?.paper ?? previous.shot.paper
+  const target = poseAt(shot, fraction)
+  const progress = fraction / end
+  const t = progress * progress * (3 - 2 * progress)
+  return {
+    ...interpolateView(from, target, progress),
+    paper: Number(!!paper) * (1 - t) + Number(!!shot.paper) * t,
+    fromCamera: from.camera,
+    remaining: 1 - t,
+  }
+}

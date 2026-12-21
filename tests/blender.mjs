@@ -48,7 +48,7 @@ test('GLB follows video timestamps, shot end, projection changes and camera move
     const frame = times.push(seconds) - 1
     camera.top = 2 + frame
     camera.position.x = frame * 10
-    return {model, camera: frame < 2 ? camera : attached, index: 0, scene: frame < 2 ? 0 : 1}
+    return {model, camera: frame < 2 ? camera : attached, index: 0, scene: 0}
   }}))
   assert.deepEqual(times, [2, 2 + 1/24, 2 + 2/24, settings.upper])
   const animation = doc.animations[0], cuts = doc.asset.extras.draft.cameras

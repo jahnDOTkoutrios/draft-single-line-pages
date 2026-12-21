@@ -754,7 +754,7 @@ input[type='range']::-moz-range-thumb {
 #keySettings {
   padding-top: 9px;
 }
-#cameraPanel #sceneLabel {
+#cameraPanel #sceneLabel, #cameraPanel #transitionRow > label {
   width: 81px;
   white-space: nowrap;
   font-size: 15px;

@@ -140,6 +140,9 @@ export function glbFile(draft) {
     draft.cameras.push({ name, first, projection: type, values })
     return {
       pose(view, frame) {
+        // The moving lens may come close to the tip after a distant dolly.
+        props.znear = Math.min(props.znear, view.near * unit)
+        props.zfar = Math.max(props.zfar, view.far * unit)
         path.pose(view, frame)
         values.push(view.isPerspectiveCamera ? view.fov * Math.PI / 180 : 2 * view.top * unit)
       },

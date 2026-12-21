@@ -7,11 +7,11 @@
     <title>Draft Single Line · Animation Studio</title>
     <meta name="description" content="Animate six machines, from pen plotter to gel printer. Export a video or an animated GLB for Blender." />
     <link rel="icon" href="../mark.svg" />
-    <link rel="stylesheet" href="style.css?v=14" />
+    <link rel="stylesheet" href="style.css?v=15" />
     <link rel="stylesheet" href="../assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="../assets/focus.css?v=1" />
     <script type="module" src="../assets/focus.js?v=1"></script>
-    <script type="module" src="app.js?v=45"></script>
+    <script type="module" src="app.js?v=46"></script>
   </head>
   <body>
     <header>
@@ -633,6 +633,17 @@ Machine</button>
   <rect x="2" y="6" width="14" height="12" rx="2" />
 </svg>
 <select id="camera" aria-label="Scene view mode" data-field="camera"></select>
+                </div>
+              </div>
+              <div class="line" id="transitionRow" hidden>
+                <label for="shotTransition">Entry</label>
+                <div class="select">
+                  <select id="shotTransition" aria-label="Camera transition from previous shot">
+                    <option value="0">Cut</option>
+                    <option value="0.3">Glide 0.3s</option>
+                    <option value="0.6">Glide 0.6s</option>
+                    <option value="1.2">Glide 1.2s</option>
+                  </select>
                 </div>
               </div>
               <div class="line sceneActions">

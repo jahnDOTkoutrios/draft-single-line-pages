@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { dragView, shotTransition } from '../animation/keyframes.js'
 import { cameraPose, interpolateView, nextView } from '../assets/view.js'
 import { cameras } from '../animation/rig.js'
 
@@ -43,4 +44,29 @@ test('camera moves can be interrupted without cutting to a new angle or focus', 
     assert.equal(pose.tilt, target.tilt)
     assert.equal(pose.yaw, target.yaw)
   }
+})
+
+test('drag pans overhead, orbits follow and limits movement on the mount', () => {
+  const move = mode => dragView(cameraPose(mode, false, false, 100), 200, 100, 800, 400)
+  assert.deepEqual(move('top'), { panX: -0.25, panY: 0.25 })
+  assert.deepEqual(move('follow'), { yaw: -129, tilt: 90 })
+  assert.deepEqual(move('attached'), { yaw: -24.5, tilt: 40 })
+})
+
+test('shot entry glides use the outgoing final key and finish before the first incoming key', () => {
+  const previous = { shot: { camera: 'Studio', keys: [
+    { at: 1, camera: 'Follow pen', yaw: 170, tilt: 50, zoom: 150, scene: true },
+  ] } }
+  const shot = { camera: 'Overhead', paper: true, yaw: -170, tilt: 90, zoom: 100,
+    keys: [{ at: 0.25, camera: 'Studio', scene: true }] }
+  const section = { start: 5, end: 7, shot }
+  assert.equal(shotTransition(previous, section, 0), null)
+  shot.transition = 1.2
+  assert.equal(shotTransition(null, section, 0), null)
+  assert.equal(shotTransition(previous, section, 0).follow, 1)
+  const mid = shotTransition(previous, section, 0.125)
+  assert.deepEqual([mid.yaw, mid.tilt, mid.zoom, mid.follow, mid.paper], [180, 70, 125, 0.5, 0.5])
+  assert.equal(shotTransition(previous, section, 0.25), null)
+  shot.transition = 0.3
+  assert.equal(shotTransition(previous, section, 0.15), null)
 })

@@ -1,4 +1,4 @@
-import { glbFile } from './glb.js?v=3'
+import { glbFile } from './glb.js?v=4'
 import { inkMeshes, inkSheet } from './ink-mesh.js?v=3'
 import { paperRenderer } from './sequence.js?v=19'
 import { machines } from './machines.js?v=35'
@@ -279,7 +279,7 @@ export async function renderGLB({ width, height, fps, duration, offset, upper, t
   const frames = Math.ceil(fps * duration)
   if (!Number.isSafeInteger(frames) || frames < 1) throw new Error('Choose a valid timeline length.')
   const file = glbFile({ width, height, fps, frames, cameras: [] })
-  let model, machine, camera, cut, previous, sheet, ink, material
+  let model, machine, camera, cut, perspective, previous, sheet, ink, material
   const marks = []
   function finishSheet(end) {
     for (const [id, first] of marks) file.visible(id, first, end)
@@ -298,7 +298,9 @@ export async function renderGLB({ width, height, fps, duration, offset, upper, t
       machine = mechanism(file, model, timeline, clip.machine)
     }
     machine.capture(frame, clip.layerStart)
-    if (cut !== scene) {
+    // GLB cameras have a fixed projection even when the lens is animated.
+    if (cut !== scene || perspective !== lens.isPerspectiveCamera) {
+      perspective = lens.isPerspectiveCamera
       camera?.finish()
       camera = file.camera('Shot ' + (index + 1) + ' · ' + (frame + 1), lens, frame)
       cut = scene

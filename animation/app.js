@@ -2,8 +2,8 @@ import { drafts, videoCache } from './storage.js'
 import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=8'
 import { specimen, overprintsReel } from './specimen.js?v=4'
-import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView } from './keyframes.js?v=2'
-import { makeRig, cameras } from './rig.js?v=45'
+import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
+import { makeRig, cameras } from './rig.js?v=48'
 import {
   detailRenderer,
   penAt,
@@ -430,6 +430,7 @@ function normalizeProject(value) {
     if (item.drained === true) result.drained = true
     result.fresh = item.fresh === true
     result.paper = item.paper === true
+    if ([0.3, 0.6, 1.2].includes(item.transition)) result.transition = item.transition
     result.keys = importKeys(result, item.keys)
     if (/^#[a-f0-9]{6}$/i.test(item.color2)) result.color2 = item.color2
     result.color = item.color
@@ -573,7 +574,22 @@ function frameAt(seconds) {
     if (key.scene || key.ease === 'cut') scene = key
     if (key.scene) camera.paper = key.paper
   }
-  const focus = camera.camera === 'Follow pen' ? focusPoint(section, seconds) : point
+  const previous = timeline.clips[index - 1]
+  const move = previewPose && !playing && !running ? null : shotTransition(previous, section, fraction)
+  if (move) {
+    Object.assign(camera, move)
+    // A fresh sheet can reset the carriage. Start from the last visible tool
+    // position rather than jumping to the next shot's parked head.
+    if (move.fromCamera === 'Follow pen' || move.fromCamera === 'Pen mount') {
+      const tip = position(previous, previous.end)
+      const tracking = move.fromCamera === 'Follow pen'
+      const center = tracking ? focusPoint(previous, previous.end) : tip
+      camera.priorTool = { x: center.x, z: center.z, y: tracking
+        ? previous.machine === 'gel' ? 0.326 + tip.h : 0.44
+        : 0.361 + tip.h }
+    }
+  }
+  const focus = camera.follow || camera.camera === 'Follow pen' ? focusPoint(section, seconds) : point
   const pen = section.swap && point.time < 0.16 ? section.previous : penAt(section, point.time)
   const shot = {
     ...camera,
@@ -599,7 +615,7 @@ function draw(seconds) {
     rendered === section &&
     point.time === section.base &&
     section.lastTime === point.time &&
-    !section.shot.keys.length
+    !section.shot.transition && !section.shot.keys.length
   )
     return
   paper.detail = playing
@@ -1199,6 +1215,8 @@ function updateCameraPanel(preserve) {
   const mounted = mode === 'Pen mount'
   el('sceneLabel').textContent = 'Scene ' + two(scenes.indexOf(scene) + 1)
   el('camera').value = mode
+  el('transitionRow').hidden = active === 0
+  el('shotTransition').value = String(selected().transition ?? 0)
   el('paper').checked = scene.start.paper
   el('paper').parentElement.hidden = mounted || mode === 'Follow pen'
   const split = el('splitScene')
@@ -1334,6 +1352,16 @@ function splitScene() {
   updateKeys()
 }
 function bindCamera() {
+  el('shotTransition').onchange = e => {
+    if (!active) return
+    pause()
+    record()
+    const duration = Number(e.target.value)
+    if (duration) selected().transition = duration
+    else delete selected().transition
+    updateKeys()
+    poster = true
+  }
   el('splitScene').onclick = splitScene
   el('resetView').onclick = () => editCamera(preset(currentScene().start.camera))
   el('staticView').onclick = () => {
@@ -2319,7 +2347,8 @@ function gestures() {
   function updateCamera(values) {
     if (running) return
     if (playing) pause()
-    previewPose = pose({ ...preview(), ...values })
+    const next = { ...preview(), ...values }
+    previewPose = { ...pose(next), panX: next.panX, panY: next.panY }
     el('resetPreview').hidden = false
     draw(time)
   }
@@ -2344,12 +2373,7 @@ function gestures() {
     if (!dx && !dy) return
     if (dist) zoom(distance() / dist)
     else {
-      const k = 220 / Math.min(canvas.clientWidth, canvas.clientHeight)
-      const yaw = preview().yaw - dx * k
-      updateCamera({
-        yaw: ((((yaw + 540) % 360) + 360) % 360) - 180,
-        tilt: preview().tilt + dy * k,
-      })
+      updateCamera(dragView(preview(), dx, dy, canvas.clientWidth, canvas.clientHeight))
     }
   }
   canvas.addEventListener(
@@ -2605,7 +2629,7 @@ function exportsUI() {
       if (blender) {
         message.textContent = 'Preparing scene…'
         info.textContent = ''
-        const { renderGLB } = await import('./blender.js?v=4')
+        const { renderGLB } = await import('./blender.js?v=5')
         running.signal.throwIfAborted()
         const capture = rig.captureFrames()
         const blob = await renderGLB({

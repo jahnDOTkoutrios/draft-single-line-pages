@@ -1,3 +1,5 @@
+import { interpolateView, dragView } from '../animation/keyframes.js?v=3'
+export { interpolateView }
 import { Raycaster, Plane, Vector3 } from '../animation/vendor.js?v=6'
 import { clamp } from '../animation/sequence.js?v=15'
 import { bed } from './work.js?v=9'
@@ -13,21 +15,6 @@ export function cameraPose(mode, portrait, bath, zoom) {
   if (mode === 'attached') return { camera: 'Pen mount', yaw: 18, tilt: 23, zoom }
   if (mode === 'top') return { camera: 'Overhead', yaw: 0, tilt: 90, zoom }
   return { yaw: bath ? 13 : portrait ? 15 : 20, tilt: bath ? 55 : portrait ? 52 : 45, zoom }
-}
-
-// Blend the two tool views independently so an interrupted move can turn
-// toward any stop while the focus continues to track the live tool.
-export function interpolateView(from, target, fraction) {
-  const t = fraction * fraction * (3 - 2 * fraction)
-  const mix = (a, b) => a + (b - a) * t
-  const turn = ((target.yaw - from.yaw) % 360 + 540) % 360 - 180
-  const mounted = mix(from.mounted, Number(target.camera === 'Pen mount'))
-  return {
-    yaw: from.yaw + turn * t, tilt: mix(from.tilt, target.tilt), zoom: target.zoom,
-    follow: mix(from.follow, Number(target.camera === 'Follow pen')),
-    mounted,
-    camera: mounted > 0.001 ? 'Pen mount' : undefined,
-  }
 }
 
 export function controls(canvas, request, actions, reduced) {
@@ -52,7 +39,7 @@ export function controls(canvas, request, actions, reduced) {
     yaw = 0,
     tilt = 0,
     zoom = 100
-  let transition, current
+  let transition, current, panX = 0, panY = 0
   const stage = canvas.parentElement
   let drag, stations, targets, width, height, visibleHeight, viewport
 
@@ -180,7 +167,7 @@ export function controls(canvas, request, actions, reduced) {
   }
   function reset() {
     zoom = 100
-    yaw = tilt = 0
+    yaw = tilt = panX = panY = 0
     request()
   }
   function setPlacing(value) {
@@ -193,7 +180,7 @@ export function controls(canvas, request, actions, reduced) {
     for (const element of hardware) element.inert = value
     if (value) {
       // Finish any view transition before mapping touches to the work surface.
-      yaw = tilt = 0
+      yaw = tilt = panX = panY = 0
       if (bathView || mode === 'follow' || mode === 'attached') setView('top')
       transition = current = null
     }
@@ -203,6 +190,7 @@ export function controls(canvas, request, actions, reduced) {
       const duration = next === 'attached' || current.mounted ? 0.72 : next === 'follow' ? 0.58 : 0.42
       transition = { from: current, duration, elapsed: 0 }
     }
+    if (mode !== next) yaw = tilt = panX = panY = 0
     mode = next
     canvas.dataset.view = mode
     canvas.setAttribute('aria-description', labels[views.indexOf(mode)] + ' view')
@@ -287,10 +275,16 @@ export function controls(canvas, request, actions, reduced) {
     f.moved += Math.hypot(dx, dy)
     if (d) scale(distance() / d)
     else if (!f.pinched && !pinch && f.moved >= 6) {
-      if (mode !== 'angled') setView('angled')
-      const k = 218 / Math.min(width, visibleHeight)
-      yaw -= dx * k
-      tilt = clamp(tilt + dy * k, -34, bathView ? 35 : 38)
+      const base = cameraPose(mode, width < visibleHeight, bathView, zoom)
+      const moved = dragView({ ...base, yaw: base.yaw + yaw, tilt: base.tilt + tilt, panX, panY },
+        dx, dy, width, height, visibleHeight)
+      if (mode === 'top') {
+        panX = moved.panX
+        panY = moved.panY
+      } else {
+        yaw = moved.yaw - base.yaw
+        tilt = moved.tilt - base.tilt
+      }
       request()
     }
   }
@@ -371,7 +365,7 @@ export function controls(canvas, request, actions, reduced) {
     request()
   }
   function pose(dt) {
-    if (!fingers.size && !keys.size && (yaw || tilt)) {
+    if (mode === 'angled' && !fingers.size && !keys.size && (yaw || tilt)) {
       const k = reduced ? 0 : Math.exp(-dt / 0.145)
       yaw = ((((yaw % 360) + 540) % 360) - 180) * k
       tilt *= k
@@ -380,10 +374,10 @@ export function controls(canvas, request, actions, reduced) {
     }
     const portrait = width < visibleHeight
     const target = cameraPose(mode, portrait, bathView, zoom)
-    if (mode === 'angled') {
-      target.yaw += yaw
-      target.tilt += tilt
-    }
+    target.yaw += yaw
+    target.tilt += tilt
+    target.panX = panX
+    target.panY = panY
     if (transition) {
       // The first frame after idle may include seconds of idle time.
       if (transition.started) transition.elapsed += dt
@@ -398,7 +392,7 @@ export function controls(canvas, request, actions, reduced) {
   function exportViews(shot) {
     const poses = Object.fromEntries(views.map(id => [id, cameraPose(id, width < visibleHeight, bathView, shot.zoom)]))
     // Keep a hand-rotated view without capturing an unfinished transition.
-    if (mode === 'angled' && !transition) poses.angled = { yaw: shot.yaw, tilt: shot.tilt, zoom: shot.zoom }
+    if (!transition) Object.assign(poses[mode], { yaw: shot.yaw, tilt: shot.tilt, panX, panY })
     return { mode, poses }
   }
   return { use, pose, overlay, resize, setPlacing, exportViews }

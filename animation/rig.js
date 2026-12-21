@@ -1067,7 +1067,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       let frameWidth = extentX,
         shiftX = 0,
         low = bottom
-      if (machine === 'mirror' && !shot.paper) {
+      if (machine === 'mirror') {
         const arm = armSize(bed)
         const baseX = arm.x * Math.cos(yaw) - arm.z * Math.sin(yaw)
         const baseZ = arm.x * Math.sin(yaw) + arm.z * Math.cos(yaw)
@@ -1082,15 +1082,16 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       // The writing area is offset to leave room for the carriage at the back.
       // The interactive page uses the full canvas, with controls above and below the bed.
       const viewport = shot.viewport
-      halfHeight = shot.paper
-        ? (bed.depth - 0.7) / 2
-        : Math.max(frameWidth / aspect, (top - low) / (viewport?.height ?? 1)) * 0.565
-      halfHeight /= scale
-      if (shot.paper) camera.position.set(0, 0.326, 0.16)
-      else {
-        camera.translateX(shiftX)
-        camera.translateY((top + low) / 2)
-        if (viewport) camera.translateY((viewport.center * 2 - 1) * halfHeight)
+      const paperWeight = Number(shot.paper || 0)
+      const full = Math.max(frameWidth / aspect, (top - low) / (viewport?.height ?? 1)) * 0.565
+      halfHeight = (full + ((bed.depth - 0.7) / 2 - full) * paperWeight) / scale
+      camera.translateX(shiftX)
+      camera.translateY((top + low) / 2)
+      if (viewport) camera.translateY((viewport.center * 2 - 1) * halfHeight)
+      if (paperWeight) {
+        camera.position.multiplyScalar(1 - paperWeight)
+        camera.position.y += 0.326 * paperWeight
+        camera.position.z += 0.16 * paperWeight
       }
     }
     if (follow || mounted) {
@@ -1103,8 +1104,14 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       const pan = Math.abs(halfHeight - toolHeight) < 1e-6 ? tool :
         (halfHeight - span) / (halfHeight - toolHeight)
       const p = camera.position.multiplyScalar(1 - pan)
-      const track = pan * (1 - mountShare)
-      const ride = pan * mountShare
+      const prior = shot.priorTool ? pan * shot.remaining / tool : 0
+      if (prior) {
+        p.x += shot.priorTool.x * prior
+        p.y += shot.priorTool.y * prior
+        p.z += shot.priorTool.z * prior
+      }
+      const track = pan * (1 - mountShare) - (shot.fromCamera === 'Follow pen' ? prior : 0)
+      const ride = pan * mountShare - (shot.fromCamera === 'Pen mount' ? prior : 0)
       if (track) {
         p.x += focus.x * track
         p.z += focus.z * track
@@ -1131,6 +1138,8 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       camera.left = -halfHeight * aspect
       camera.right = halfHeight * aspect
     }
+    if (shot.panX) camera.translateX(2 * halfHeight * aspect * shot.panX)
+    if (shot.panY) camera.translateY(2 * halfHeight * shot.panY)
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
   }
@@ -1177,6 +1186,8 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
       lens.zoom = pose.zoom / 100
       lens.position.set(center.x, 12, center.z)
       lens.rotation.set(-Math.PI / 2, 0, 0, 'YXZ')
+      if (pose.panX) lens.translateX(width * pose.panX / lens.zoom)
+      if (pose.panY) lens.translateY(depth * pose.panY / lens.zoom)
       lens.updateProjectionMatrix()
     } else {
       positionCamera(lens, { ...pose, machine: shot.machine }, tip, tip, w / h)
