@@ -3,7 +3,17 @@ import { MeshBasicMaterial, HalfFloatType, Vector2, Float32BufferAttribute } fro
 // Corrections for three-gpu-pathtracer 0.0.24. At the exit face eta > 1,
 // so pow(negative, 2.) is undefined in GLSL. diffuseEval already accounts
 // for the non-transmitted fraction, so applying it again darkens the print.
-export function transmissionShader(shader) {
+export function transmissionShader(shader, { bath = false } = {}) {
+  if (bath) {
+    // Match the shadow rays. Tint once on entry, then let the distance
+    // travelled through the bead determine absorption at the exit.
+    // Thin sheets have no second face. The bundle includes two versions
+    // of transmissionEval, with the inactive one first.
+    shader = shader.replaceAll(
+      'color = surf.transmission * surf.color;',
+      'color = surf.transmission * (surf.frontFace || surf.thinFilm ? surf.color : vec3(1.));',
+    )
+  }
   return shader
     .replace('pow( ( 1.0 - eta ) / ( 1.0 + eta ), 2.0 )', 'pow( abs( 1.0 - eta ) / ( 1.0 + eta ), 2.0 )')
     .replace('color *= 1.0 - surf.transmission;', '')

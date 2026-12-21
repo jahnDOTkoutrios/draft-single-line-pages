@@ -15,6 +15,19 @@ test('the pinned tracer handles exit rays and applies the diffuse fraction once'
   assert.ok(shader.includes('vec3 radiance = gl_FragColor.rgb;'))
 })
 
+test('only bath exports skip the second surface tint and still absorb light through the volume', () => {
+  const bundle = readFileSync(new URL('../animation/pathtracer-deps.js', import.meta.url), 'utf8')
+  // The bundle has an earlier, commented-out transmissionEval.
+  const source = bundle.slice(bundle.indexOf('float iorRatioToF0'))
+  const active = shader => shader.replace(/\/\*[\s\S]*?\*\//g, '')
+  const bath = active(transmissionShader(source, { bath: true }))
+  const tint = 'color = surf.transmission * surf.color;'
+  assert.ok(active(transmissionShader(source)).includes(tint))
+  assert.ok(!bath.includes(tint))
+  assert.ok(bath.includes('surf.frontFace || surf.thinFilm ? surf.color : vec3(1.)'))
+  assert.ok(bath.includes('transmissionAttenuation( surfaceHit.dist, surf.attenuationColor, surf.attenuationDistance )'))
+})
+
 test('silicone transmits colour through its volume without tinting the live material', () => {
   for (const hex of [0xff8000, 0x005fff, 0x171920]) {
     const color = new Color(hex)

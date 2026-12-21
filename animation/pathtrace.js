@@ -3,7 +3,7 @@
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
-import { balanceLights, filterRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=8'
+import { balanceLights, filterRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=9'
 import { traceBead } from './trace-gel.js'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -149,6 +149,7 @@ export function traceSession(compact = false) {
   const origin = balanceLights(shader)
   const standardShader = shader.fragmentShader
   const opticalShader = transmissionShader(standardShader)
+  const bathShader = transmissionShader(standardShader, { bath: true })
   tracer.stableNoise = true
   tracer.bounces = 3
   tracer.filterGlossyFactor = 0.22
@@ -234,7 +235,9 @@ export function traceSession(compact = false) {
       // Bound repeated internal reflections between the arm's nested
       // covers. Restore the normal traversal limit when a film cuts away.
       tracer.transmissiveBounces = mirror ? 6 : 10
-      const fragment = optical || source.userData.machine === 'printer' ? opticalShader : standardShader
+      let fragment = standardShader
+      if (bath) fragment = bathShader
+      else if (mirror || source.userData.machine === 'printer') fragment = opticalShader
       if (shader.fragmentShader !== fragment) {
         shader.fragmentShader = fragment
         shader.needsUpdate = true
