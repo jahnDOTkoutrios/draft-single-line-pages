@@ -114,12 +114,14 @@ function makeGuide(source, bath, paper) {
   // with white silicone. A single grazing normal must not isolate a pixel.
   const silicone = bath && source.transmission > 0 && source.transmission < 1
   const normalWeight = silicone ? '.13' : '.15'
-  // Keep the receiver class separate from the pigment in RGB. Reserve
-  // the middle band for plain matte finishes or the bath's silicone.
+  // Keep white paint distinct from silicone, the steel rails and the
+  // narrow rim of the tank. Only the housing gets the broad paint filter.
+  const paint = bath && source.userData.paintedHousing
   const matte = !bath && source.roughness >= .4 && source.metalness < .3 &&
     !source.map && !source.normalMap && !source.vertexColors
   let alpha = '.75 + .24 * n.z'
   if (matte) alpha = '.32 + .16 * n.z'
+  if (paint) alpha = '.45'
   if (source.userData.shadowReceiver || paper) alpha = '0.'
   if (silicone) alpha = '.25 + .08 * n.z'
   guide.customProgramCacheKey = () => alpha
@@ -141,11 +143,15 @@ const fragment = `
   uniform sampler2D map;
   uniform sampler2D guide;
   uniform int stride;
+  uniform int paintRadius;
   uniform float strength;
   uniform bool bath;
   uniform bool finalPass;
   bool isPrint(vec4 g) {
     return bath && g.a > .1 && g.a < .4;
+  }
+  bool isPaint(vec4 g) {
+    return bath && abs(g.a - .45) < .01;
   }
 
   // Follow the least-changing axis across a stair step or a single noisy
@@ -173,9 +179,10 @@ const fragment = `
   vec3 denoise(ivec2 p, ivec2 limit, vec3 center, vec4 ref) {
     bool floorPixel = ref.a < .05;
     bool matte = !bath && ref.a >= .05 && ref.a < .5;
+    bool paint = isPaint(ref);
     bool silicone = isPrint(ref);
     if (stride == 0) return finishEdge(p, limit, center);
-    if (stride == 8 && !floorPixel && !matte) return center;
+    if (stride == 8 && !floorPixel && !matte && !paint) return center;
 
     vec3 base = sqrt(max(center, vec3(0.)));
     vec4 sum = vec4(0.), nearby = vec4(0.);
@@ -183,6 +190,7 @@ const fragment = `
     // rejection only for the first pass, before resolving fine highlights.
     float guideWeight = silicone ? (stride == 1 ? 42. : 230.) : 155.;
     float sensitivity = strength;
+    float falloff = floorPixel || matte ? 1. : silicone ? 1.75 : 1.28;
     if (floorPixel) {
       // Suppress noise on the sheet without averaging across ink edges.
       sensitivity *= bath ? .22 : (stride < 4 ? .33 : .65);
@@ -190,12 +198,20 @@ const fragment = `
     } else if (matte) {
       sensitivity *= .6;
       guideWeight = 240.;
+    } else if (paint) {
+      // Remove the residual broad mottling on flat paint, but reject
+      // changes in the face normal more strongly near the rounded edges.
+      sensitivity *= stride < 4 ? .16 : .5;
+      guideWeight = stride < 4 ? 350. : 1250.;
+      falloff = stride == 8 && paintRadius > 2 ? .31 : .82;
     }
-    for (int j = -2; j <= 2; j++) {
-      for (int i = -2; i <= 2; i++) {
+    int radius = paint && stride == 8 ? paintRadius : 2;
+    for (int j = -radius; j <= radius; j++) {
+      for (int i = -radius; i <= radius; i++) {
         ivec2 q = clamp(p + ivec2(i,j) * stride, ivec2(0), limit);
         vec4 neighbor = texelFetch(guide, q, 0);
         vec4 dg = neighbor - ref;
+        if (paint && !isPaint(neighbor)) continue;
         // Don't borrow light from the tray or a different pigment.
         if (silicone && (!isPrint(neighbor) || dot(dg.rgb,dg.rgb) > .0324)) continue;
         vec3 c = max(texelFetch(map, q, 0).rgb, vec3(0.));
@@ -204,7 +220,7 @@ const fragment = `
         if (stride == 1) penalty = min(penalty, silicone ? .15 : bath ? .72 : .8);
         if (silicone && stride == 2) penalty = min(penalty, 3.);
         if (bath && !silicone && stride == 2) penalty = min(penalty, 2.);
-        float radius2 = float(i*i + j*j) * (floorPixel || matte ? 1. : silicone ? 1.75 : 1.28);
+        float radius2 = float(i*i + j*j) * falloff;
         sum += vec4(c, 1.) * exp2(-.45 * radius2 - guideWeight * dot(dg,dg) - penalty);
         if (silicone && stride == 4)
           nearby += vec4(c, 1.) * exp2(-.18 * radius2 - 6. * dot(dg,dg));
@@ -235,9 +251,14 @@ const fragment = `
     }
   }`
 
-// Each pass reaches two taps either side. The edge pass adds one pixel.
-export function tileWindow(x, y, w, h, width, height) {
-  const border = 2 * (1 + 2 + 4 + 8) + 1
+// Only high-resolution views of the gel housing need a wider final pass.
+export function paintRadius(bath, surfaceOnly, width, height) {
+  return bath && !surfaceOnly && Math.max(width, height) >= 3000 ? 4 : 2
+}
+
+// Sum the reach of all four passes plus one pixel for the edge pass.
+export function tileWindow(x, y, w, h, width, height, radius = 2) {
+  const border = 2 * (1 + 2 + 4) + radius * 8 + 1
   const left = Math.min(x, border), top = Math.min(y, border)
   const right = Math.min(width - x - w, border), bottom = Math.min(height - y - h, border)
   return { left, top, bottom, tw: w + left + right, th: h + top + bottom }
@@ -247,7 +268,7 @@ export function createResolve(compact = false) {
   let guide, scratch
   // The same ground can appear in both kinds of shot during a video.
   const standardGuides = new Map(), gelGuides = new Map(), paperGuides = new Map()
-  function resolve(target, renderer, quad, scene, camera, samples, bath) {
+  function resolve(target, renderer, quad, scene, camera, samples, bath, radius = 2) {
     if (!guide) {
       guide = target.clone()
       guide.depthBuffer = true
@@ -259,7 +280,7 @@ export function createResolve(compact = false) {
       scratch.texture.type = HalfFloatType
       quad.material.fragmentShader = fragment
       Object.assign(quad.material.uniforms, {
-        bath: { value: false }, finalPass: { value: false },
+        bath: { value: false }, finalPass: { value: false }, paintRadius: { value: 2 },
         guide: { value: guide.texture }, stride: { value: 1 }, strength: { value: 1 },
       })
       quad.material.needsUpdate = true
@@ -288,6 +309,7 @@ export function createResolve(compact = false) {
       renderer.render(scene, camera)
       const u = quad.material.uniforms
       u.bath.value = bath
+      u.paintRadius.value = radius
       // Reuse the accumulation buffer on alternating passes.
       for (const [step, input, output, k] of [
         [1, target, scratch, .22], [2, scratch, target, 1.2], [4, target, scratch, 5],

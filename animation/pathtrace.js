@@ -3,7 +3,7 @@
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
-import { balanceLights, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=5'
+import { balanceLights, paintRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=6'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -262,10 +262,11 @@ export function traceSession(compact = false) {
       // Camera view offsets address the original image, preserving pixel pitch
       // and the projection at every join. Build the BVH once per frame.
       const tileSize = compact ? 512 : bath ? 896 : 1280
+      const radius = paintRadius(bath, surfaceOnly, width, height)
       const cols = Math.ceil(width / tileSize),
         rows = Math.ceil(height / tileSize)
       tracer.renderToCanvasCallback = (target, renderer, quad) =>
-        filter.resolve(target, renderer, quad, scene, view, samples, bath)
+        filter.resolve(target, renderer, quad, scene, view, samples, bath, radius)
       tracer.setScene(scene, view)
       const gl = renderer.getContext()
       for (let row = 0; row < rows; row++)
@@ -275,7 +276,7 @@ export function traceSession(compact = false) {
           const w = Math.floor(((col + 1) * width) / cols) - x,
             h = Math.floor(((row + 1) * height) / rows) - y
           // Sample across tile boundaries, then read back only the interior.
-          const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height)
+          const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height, radius)
           origin?.set(x - left, height - y - h - bottom)
           renderer.setSize(tw, th, false)
           view.setViewOffset(width, height, x - left, y - top, tw, th)

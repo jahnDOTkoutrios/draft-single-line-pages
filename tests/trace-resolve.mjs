@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MeshStandardMaterial } from '../animation/vendor.js'
 import { tracedSilicone, tracedMedium, tracedFilament } from '../animation/pathtrace.js'
-import { balanceLights, createResolve, exportGeometry, tileWindow, transmissionShader } from '../animation/trace-resolve.js'
+import { balanceLights, createResolve, exportGeometry, paintRadius, tileWindow, transmissionShader } from '../animation/trace-resolve.js'
 
 test('the pinned tracer handles exit rays and applies the diffuse fraction once', () => {
   const bundle = readFileSync(new URL('../animation/pathtracer-deps.js', import.meta.url), 'utf8')
@@ -98,6 +98,20 @@ test('mid-buffer silicone and cut faces keep only their visible triangles', () =
   assert.equal(geometry.drawRange.start, 3)
 })
 
+test('only large gel machine exports widen the paint filter and tile overlap', () => {
+  for (const [w, h] of [[3840, 2160], [2160, 3840], [4096, 2922]]) {
+    const radius = paintRadius(true, false, w, h)
+    assert.equal(radius, 4)
+    assert.equal(paintRadius(true, true, w, h), 2)
+    assert.equal(paintRadius(false, false, w, h), 2)
+    const tile = tileWindow(512, 512, 512, 512, w, h, radius)
+    assert.deepEqual(tile, { left: 47, top: 47, bottom: 47, tw: 606, th: 606 })
+    const edge = tileWindow(w - 512, h - 512, 512, 512, w, h, radius)
+    assert.deepEqual(edge, { left: 47, top: 47, bottom: 0, tw: 559, th: 559 })
+  }
+  assert.equal(paintRadius(true, false, 1920, 1080), 2)
+})
+
 test('the denoising margin spans all filter taps without extending past image edges', () => {
   for (const [width, height] of [[4096, 2922], [4096, 2896], [2160, 3840], [1080, 720]]) {
     const cols = Math.ceil(width / 1280), rows = Math.ceil(height / 1280)
@@ -122,6 +136,7 @@ test('switching gel and standard shots restores guides and outputs only the fina
   const ground = new MeshStandardMaterial()
   ground.userData.shadowReceiver = true
   const finish = new MeshStandardMaterial({ roughness: .48 })
+  finish.userData.paintedHousing = true
   const rail = new MeshStandardMaterial({ metalness: .81 })
   const mesh = { isMesh: true, material: ground }
   const sheet = { isMesh: true, name: 'A4_2', material: finish }
@@ -139,6 +154,9 @@ test('switching gel and standard shots restores guides and outputs only the fina
     render() {
       assert.equal(current.samples, 4)
       guides.push(housing.material)
+      const paintKey = housing.material.customProgramCacheKey()
+      assert.notEqual(paintKey, metal.material.customProgramCacheKey())
+      assert.notEqual(paintKey, mesh.material.customProgramCacheKey())
       if (guides.length === 2) {
         const key = part => part.material.customProgramCacheKey()
         assert.equal(key(sheet), key(mesh))
@@ -159,7 +177,8 @@ test('switching gel and standard shots restores guides and outputs only the fina
   }
   try {
     for (const bath of [true, false, true]) {
-      filter.resolve(target, renderer, quad, scene, {}, 8, bath)
+      filter.resolve(target, renderer, quad, scene, {}, 8, bath, bath ? 4 : 2)
+      assert.equal(uniforms.paintRadius.value, bath ? 4 : 2)
       assert.deepEqual(passes.splice(0), [1, 2, 4, 8, 0])
       assert.equal(current, target)
       assert.equal(mesh.material, ground)

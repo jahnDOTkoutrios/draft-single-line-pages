@@ -492,6 +492,7 @@ export function gel({ model, bed, group, plaque, detail }) {
   const tray = mat(0xf0faff, 0.46, 0.06),
     seal = mat(0x9caec0)
   shell.emissive.setHex(0x474e53)
+  shell.userData.paintedHousing = true
   function piece(parent, geo, finish, x, y, z, name) {
     const mesh = new T.Mesh(geo, finish)
     mesh.position.set(x, y, z)
