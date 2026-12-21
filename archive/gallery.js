@@ -34,7 +34,7 @@ function addRow(section, item, first = false) {
 }
 
 async function init() {
-  const catalog = await (await fetch('catalog.json?v=2')).json()
+  const catalog = await (await fetch('catalog.json?v=3')).json()
   for (const still of catalog.stills ?? []) finished.set(still.file, still.url)
   for (const scene of catalog.scenes) {
     const base = scene.file.slice(0, -4)

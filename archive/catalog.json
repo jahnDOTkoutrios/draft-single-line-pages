@@ -128,6 +128,20 @@
   ],
   "studies": [
     {
+      "name": "Gel Printer · Translucent silicone",
+      "file": "06-Gel-Printer.blend",
+      "bytes": 86183805,
+      "sha256": "f97b4bd962f250ab310005a1ef25b86b28313aeee5a9a77fe6b7d584feaa9c39",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-gel-materials-v3/06-Gel-Printer.blend"
+    },
+    {
+      "name": "Gel Printer · Final frame in Full HD",
+      "file": "06-Gel-Printer-Frame-0982.png",
+      "bytes": 2404015,
+      "sha256": "21a21ba0094f80b000a533b1daaff6d48e523c63f21285c70b4b96bdcefcf5fa",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-gel-materials-v3/06-Gel-Printer-Frame-0982.png"
+    },
+    {
       "name": "Three original Blender scenes",
       "file": "Draft-Blender.zip",
       "bytes": 18656828,

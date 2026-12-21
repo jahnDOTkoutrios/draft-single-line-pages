@@ -25,9 +25,9 @@ Each ZIP includes the editable Blender 5 scene, animated GLB, importer, Studio s
 
 The Pen Plotter ZIP above includes the corrected Blender scene and all 16 updated previews. [Compare the corners](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-pen-strokes-v2/Comparison.png) or [download the revised Shot 13 in 4K](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-pen-strokes-v2/01-Pen-Plotter-Shot-13.png). The [original ZIP](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/01-Pen-Plotter.zip) and original stills remain available.
 
-### Gel Printer · colour blend
+### Gel Printer · translucent silicone
 
-[Download the updated 16-shot Blender scene and comparison](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-gel-blend-v2). Edition 01 remains available above.
+[Download the Blender film scene](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-gel-materials-v3/06-Gel-Printer.blend) or [inspect the final frame in Full HD](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-gel-materials-v3/06-Gel-Printer-Frame-0982.png). The film uses a clear bath without bubbles. Polished silicone lets more light through than matte silicone. The [earlier colour blend study](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-gel-blend-v2) and Edition 01 remain available.
 
 In Animation Studio, change colour within a Gel Printer shot and export to Blender. The new pigment blends over about 2½ strand widths of fresh gel. Travel moves pause the blend. Round strokes also soften where they meet their own letter. Each shot starts with its selected colour.
 
