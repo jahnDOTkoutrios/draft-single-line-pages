@@ -327,7 +327,7 @@ function picker(button, menu) {
     if (menu.id === 'pens') {
       menu.setAttribute('aria-hidden', String(!on))
       if (on && active.machine === 'gel') {
-        // Keep the outgoing menu at its current height while it fades.
+        // Keep the outgoing menu at its current height while it closes.
         // Lay out the new nozzle's slider before centering its row.
         syncNozzleSetting()
         const list = el('toolOptions')
@@ -388,7 +388,7 @@ for (const [id, model] of Object.entries(machines)) {
     models.close()
     switchMachine(id)
   }
-  el('machineMenu').append(row)
+  el('machineOptions').append(row)
 }
 for (const [name, color] of Object.entries(palette)) {
   const item = document.createElement('button')
@@ -488,7 +488,7 @@ function choose(id, incoming) {
       model.label +
       '. Tap or press Enter to cycle through 3D, flat, tool-follow and tool-mounted views. Drag in flat view to follow the tool. Drag in other views to turn. Pinch or scroll to zoom, double click to reset.',
   )
-  for (const row of el('machineMenu').children)
+  for (const row of el('machineOptions').children)
     row.setAttribute('aria-checked', String(row.dataset.model === id))
   el('palette').setAttribute('aria-label', model.color + ' colour')
   el('palette').hidden = id === 'drill'
