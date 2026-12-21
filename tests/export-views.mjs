@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { dragView, shotTransition } from '../animation/keyframes.js'
-import { cameraPose, interpolateView, nextView } from '../assets/view.js'
+import { cameraPose, controls, interpolateView, nextView } from '../assets/view.js'
 import { cameras } from '../animation/rig.js'
 
 test('the machine and its export preview cycle through the same four views in both directions', () => {
@@ -46,7 +46,56 @@ test('camera moves can be interrupted without cutting to a new angle or focus', 
   }
 })
 
-test('drag pans overhead, orbits follow and limits movement on the mount', () => {
+test('flat viewer drags advance once on release, unless a second finger joins', t => {
+  const stage = { addEventListener() {}, offsetTop: 0,
+    parentElement: { clientHeight: 600, classList: { contains: () => false } } }
+  const canvas = { parentElement: stage, clientWidth: 800, clientHeight: 600,
+    dataset: {}, setAttribute() {}, setPointerCapture() {} }
+  const elements = { '#entry': { offsetTop: 30, offsetHeight: 40 }, '#dock': { offsetTop: 530 },
+    '#guide': { toggleAttribute() {} }, '#words': {} }
+  const globals = {
+    document: { querySelectorAll: () => [], querySelector: id => elements[id], getElementById() {} },
+    window: stage, ResizeObserver: class { observe() {} }, getComputedStyle: () => ({}),
+  }
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key)
+    t.after(() => original ? Object.defineProperty(globalThis, key, original) : delete globalThis[key])
+    globalThis[key] = value
+  }
+  const view = controls(canvas, () => {}, { box() {} }, false)
+  view.use({ getObjectByName() {} })
+  view.overlay({ left: -1, right: 1 })
+  canvas.onkeydown({ key: 'Enter', preventDefault() {} })
+  const down = { pointerId: 1, button: 0, isPrimary: true, clientX: 100, clientY: 100, timeStamp: 0 }
+  const moved = { ...down, clientX: 150, timeStamp: 700 }
+  canvas.onpointerdown(down)
+  canvas.onpointermove(moved)
+  const second = { ...down, pointerId: 2, isPrimary: false }
+  canvas.onpointerdown(second)
+  canvas.onpointermove({ ...second, clientX: 75 })
+  for (const e of [second, moved]) {
+    canvas.onpointerup(e)
+    canvas.onlostpointercapture(e)
+  }
+  assert.equal(canvas.dataset.view, 'top')
+  assert.equal(view.pose(0).zoom, 150)
+  canvas.onpointerdown(down)
+  canvas.onpointermove(moved)
+  assert.equal(view.pose(0).panX ?? 0, 0)
+  canvas.onpointerup(moved)
+  canvas.onlostpointercapture(moved)
+  assert.equal(canvas.dataset.view, 'follow')
+  assert.equal(view.pose(0).follow, 0)
+  assert.equal(view.pose(.29).follow, .5)
+  assert.equal(view.pose(.29).zoom, 150)
+  canvas.onpointerdown(down)
+  canvas.onpointermove(moved)
+  canvas.onpointerup(moved)
+  assert.equal(canvas.dataset.view, 'follow')
+  assert.notEqual(view.pose(0).yaw, -20)
+})
+
+test('Animation Studio drag pans overhead, orbits follow and limits movement on the mount', () => {
   const move = mode => dragView(cameraPose(mode, false, false, 100), 200, 100, 800, 400)
   assert.deepEqual(move('top'), { panX: -0.25, panY: 0.25 })
   assert.deepEqual(move('follow'), { yaw: -129, tilt: 90 })

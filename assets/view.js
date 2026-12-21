@@ -39,7 +39,7 @@ export function controls(canvas, request, actions, reduced) {
     yaw = 0,
     tilt = 0,
     zoom = 100
-  let transition, current, panX = 0, panY = 0
+  let transition, current
   const stage = canvas.parentElement
   let drag, stations, targets, width, height, visibleHeight, viewport
 
@@ -167,7 +167,7 @@ export function controls(canvas, request, actions, reduced) {
   }
   function reset() {
     zoom = 100
-    yaw = tilt = panX = panY = 0
+    yaw = tilt = 0
     request()
   }
   function setPlacing(value) {
@@ -180,7 +180,7 @@ export function controls(canvas, request, actions, reduced) {
     for (const element of hardware) element.inert = value
     if (value) {
       // Finish any view transition before mapping touches to the work surface.
-      yaw = tilt = panX = panY = 0
+      yaw = tilt = 0
       if (bathView || mode === 'follow' || mode === 'attached') setView('top')
       transition = current = null
     }
@@ -190,7 +190,7 @@ export function controls(canvas, request, actions, reduced) {
       const duration = next === 'attached' || current.mounted ? 0.72 : next === 'follow' ? 0.58 : 0.42
       transition = { from: current, duration, elapsed: 0 }
     }
-    if (mode !== next) yaw = tilt = panX = panY = 0
+    if (mode !== next) yaw = tilt = 0
     mode = next
     canvas.dataset.view = mode
     canvas.setAttribute('aria-description', labels[views.indexOf(mode)] + ' view')
@@ -252,6 +252,7 @@ export function controls(canvas, request, actions, reduced) {
       x: e.clientX,
       y: e.clientY,
       moved: e.isPrimary ? 0 : Infinity,
+      mode,
       start: e.timeStamp,
     })
     if (fingers.size > 1) for (const f of fingers.values()) f.pinched = true
@@ -274,31 +275,25 @@ export function controls(canvas, request, actions, reduced) {
     f.y = e.clientY
     f.moved += Math.hypot(dx, dy)
     if (d) scale(distance() / d)
-    else if (!f.pinched && !pinch && f.moved >= 6) {
+    else if (mode !== 'top' && !f.pinched && !pinch && f.moved >= 6) {
       const base = cameraPose(mode, width < visibleHeight, bathView, zoom)
-      const moved = dragView({ ...base, yaw: base.yaw + yaw, tilt: base.tilt + tilt, panX, panY },
+      const moved = dragView({ ...base, yaw: base.yaw + yaw, tilt: base.tilt + tilt },
         dx, dy, width, height, visibleHeight)
-      if (mode === 'top') {
-        panX = moved.panX
-        panY = moved.panY
-      } else {
-        yaw = moved.yaw - base.yaw
-        tilt = moved.tilt - base.tilt
-      }
+      yaw = moved.yaw - base.yaw
+      tilt = moved.tilt - base.tilt
       request()
     }
   }
   canvas.onpointerup = (e) => {
     if (placing) return
     const f = fingers.get(e.pointerId)
-    if (
-      !f ||
-      f.pinched ||
-      pinch ||
-      f.moved + Math.hypot(e.clientX - f.x, e.clientY - f.y) >= 6 ||
-      e.timeStamp - f.start > 450
-    )
+    if (!f || f.pinched || pinch || !Number.isFinite(f.moved)) return
+    // Wait for release so a second finger can still turn a drag into a pinch.
+    if (f.moved + Math.hypot(e.clientX - f.x, e.clientY - f.y) >= 6) {
+      if (f.mode === 'top' && mode === 'top') toggleView()
       return
+    }
+    if (e.timeStamp - f.start > 450) return
     if (mode === 'follow' || mode === 'attached') return toggleView()
     const hit = target(e)
     if (hit)
@@ -376,8 +371,6 @@ export function controls(canvas, request, actions, reduced) {
     const target = cameraPose(mode, portrait, bathView, zoom)
     target.yaw += yaw
     target.tilt += tilt
-    target.panX = panX
-    target.panY = panY
     if (transition) {
       // The first frame after idle may include seconds of idle time.
       if (transition.started) transition.elapsed += dt
@@ -392,7 +385,7 @@ export function controls(canvas, request, actions, reduced) {
   function exportViews(shot) {
     const poses = Object.fromEntries(views.map(id => [id, cameraPose(id, width < visibleHeight, bathView, shot.zoom)]))
     // Keep a hand-rotated view without capturing an unfinished transition.
-    if (!transition) Object.assign(poses[mode], { yaw: shot.yaw, tilt: shot.tilt, panX, panY })
+    if (!transition) Object.assign(poses[mode], { yaw: shot.yaw, tilt: shot.tilt })
     return { mode, poses }
   }
   return { use, pose, overlay, resize, setPlacing, exportViews }

@@ -7,7 +7,7 @@ import { layout, readText, typesetting, setGelForm } from './type.js?v=12'
 import { bed, work } from './work.js?v=13'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=19'
+import { controls } from './view.js?v=20'
 import { mobileDock } from './dock.js?v=4'
 import { exportDrawing } from './still.js?v=6'
 import { dial, notify } from './dials.js?v=3'
@@ -466,7 +466,7 @@ function choose(id, incoming) {
     'aria-label',
     '3D ' +
       model.label +
-      '. Tap or press Enter to cycle through 3D, flat, tool-follow and tool-mounted views. Drag to turn, pinch or scroll to zoom, double click to reset.',
+      '. Tap or press Enter to cycle through 3D, flat, tool-follow and tool-mounted views. Drag in flat view to follow the tool. Drag in other views to turn. Pinch or scroll to zoom, double click to reset.',
   )
   for (const row of el('machineMenu').children)
     row.setAttribute('aria-checked', String(row.dataset.model === id))
