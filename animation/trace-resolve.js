@@ -29,14 +29,17 @@ export function balanceLights(material) {
   const init = 'rng_initialize( gl_FragCoord.xy, seed );'
   const index = '( uint( gl_FragCoord.x ) << 16 ) | uint( gl_FragCoord.y )'
   const direct = 'vec3 directLightContribution('
-  if (![condition, sample, init, index, direct].every(part => shader.includes(part))) return
+  const jitter = 'vec2 ruv = rand2( 0 );'
+  const lobe = 'float r = rand( 15 );'
+  const random = 'void getLobeWeights('
+  if (![condition, sample, init, index, direct, random, jitter, lobe].every(part => shader.includes(part))) return
   // Use full-image coordinates, so overlapping pixels take the same paths.
   const origin = new Vector2()
   material.uniforms.traceOrigin = { value: origin }
   material.fragmentShader = shader
     .replace(init, 'vec2 pixelXY = gl_FragCoord.xy + traceOrigin; rng_initialize(pixelXY, seed);')
     .replace(index, '(uint(pixelXY.x) << 16) | uint(pixelXY.y)')
-    .replace(direct, `
+    .replace(random, `
       uniform vec2 traceOrigin;
       uint scrambleLight(uint id) {
         id ^= id >> 16u;
@@ -45,7 +48,20 @@ export function balanceLights(material) {
         id *= 0x846ca68bu;
         return id ^ (id >> 16u);
       }
-      vec3 directLightContribution(`)
+      void getLobeWeights(`)
+    // Stratify subpixel coverage independently of the light cycle. The low
+    // bits visit all four quadrants first, then all 16 cells for a still.
+    .replace(jitter, `
+      uint idx = ((sobolPathIndex - 1u) ^ scrambleLight(sobolPixelIndex)) & 15u;
+      idx ^= idx >> 2u;
+      uvec2 cell = uvec2(((idx & 1u) << 1u) | ((idx >> 2u) & 1u),
+                         (idx & 2u) | ((idx >> 3u) & 1u));
+      vec2 ruv = (vec2(cell) + rand2(0)) * .25;`)
+    // Stratify the decision between transmission, reflection and diffuse.
+    // The odd stride permutes all 16 bins. Shift independently per bounce.
+    .replace(lobe, `
+      uint phase = scrambleLight(sobolPixelIndex ^ (sobolBounceIndex * 0x85ebca6bu));
+      float r = (float(((sobolPathIndex - 1u) * 7u + phase) & 15u) + rand(15)) / 16.;`)
     .replace(condition, `
       uint h = scrambleLight(sobolPixelIndex + 0x9e3779b9u * sobolBounceIndex);
       uint stepId = sobolPathIndex - 1u;
@@ -97,7 +113,7 @@ function makeGuide(source, bath, paper) {
   // Reserve independent guide ranges for the tray and the print, even
   // with white silicone. A single grazing normal must not isolate a pixel.
   const silicone = bath && source.transmission > 0 && source.transmission < 1
-  const normalWeight = silicone ? '.075' : '.15'
+  const normalWeight = silicone ? '.13' : '.15'
   // Keep the receiver class separate from the pigment in RGB. Reserve
   // the middle band for plain matte finishes or the bath's silicone.
   const matte = !bath && source.roughness >= .4 && source.metalness < .3 &&
@@ -132,34 +148,40 @@ const fragment = `
     return bath && g.a > .1 && g.a < .4;
   }
 
-  // The guide is single-sampled. Smooth the silhouette at pixel scale
-  // after denoising, without softening the chassis or its lettering.
-  vec3 silhouette(ivec2 p, ivec2 limit, vec3 center, bool printPixel) {
-    vec3 sum = 4. * center;
-    float total = 4.;
-    const ivec2 crossTap[4] = ivec2[4](ivec2(-1,0), ivec2(1,0), ivec2(0,-1), ivec2(0,1));
+  // Follow the least-changing axis across a stair step or a single noisy
+  // pixel. Leave uniform areas, line interiors and straight edges alone.
+  vec3 finishEdge(ivec2 p, ivec2 limit, vec3 center) {
+    const ivec2 axes[4] = ivec2[4](ivec2(1,0), ivec2(0,1), ivec2(1,1), ivec2(-1,1));
+    vec3 base = sqrt(max(center, vec3(0.)));
+    vec3 sum = vec3(0.);
+    float weight = 0.;
     for (int i = 0; i < 4; i++) {
-      ivec2 q = clamp(p + crossTap[i], ivec2(0), limit);
-      if (printPixel || isPrint(texelFetch(guide, q, 0))) {
-        sum += texelFetch(map, q, 0).rgb;
-        total += 1.;
-      }
+      vec3 a = sqrt(max(texelFetch(map, clamp(p - axes[i], ivec2(0), limit), 0).rgb, vec3(0.)));
+      vec3 b = sqrt(max(texelFetch(map, clamp(p + axes[i], ivec2(0), limit), 0).rgb, vec3(0.)));
+      vec3 diff = a - b;
+      float w = 1. / (.003 + dot(diff, diff) + .4 * (dot(a-base,a-base) + dot(b-base,b-base)));
+      sum += w * (a + b);
+      weight += 2. * w;
     }
-    return sum / total;
+    vec3 mean = sum / weight;
+    vec3 delta = mean - base;
+    float contrast = smoothstep(.0005, .012, dot(delta, delta));
+    vec3 resolved = mix(base, mean, contrast * (bath ? .55 : .38));
+    return resolved * resolved;
   }
 
   vec3 denoise(ivec2 p, ivec2 limit, vec3 center, vec4 ref) {
     bool floorPixel = ref.a < .05;
     bool matte = !bath && ref.a >= .05 && ref.a < .5;
     bool silicone = isPrint(ref);
-    if (stride == 0) return silhouette(p, limit, center, silicone);
+    if (stride == 0) return finishEdge(p, limit, center);
     if (stride == 8 && !floorPixel && !matte) return center;
 
     vec3 base = sqrt(max(center, vec3(0.)));
     vec4 sum = vec4(0.), nearby = vec4(0.);
     // Use a wider kernel on soft shadows. On the silicone, relax normal
     // rejection only for the first pass, before resolving fine highlights.
-    float guideWeight = silicone ? (stride == 1 ? 8. : 260.) : 155.;
+    float guideWeight = silicone ? (stride == 1 ? 42. : 230.) : 155.;
     float sensitivity = strength;
     if (floorPixel) {
       // Suppress noise on the sheet without averaging across ink edges.
@@ -179,9 +201,10 @@ const fragment = `
         vec3 c = max(texelFetch(map, q, 0).rgb, vec3(0.));
         vec3 dc = sqrt(c) - base;
         float penalty = sensitivity * dot(dc,dc);
-        if (stride == 1) penalty = min(penalty, silicone ? .08 : bath ? 3.5 : .8);
-        if (silicone && stride == 2) penalty = min(penalty, 1.5);
-        float radius2 = float(i*i + j*j);
+        if (stride == 1) penalty = min(penalty, silicone ? .15 : bath ? .72 : .8);
+        if (silicone && stride == 2) penalty = min(penalty, 3.);
+        if (bath && !silicone && stride == 2) penalty = min(penalty, 2.);
+        float radius2 = float(i*i + j*j) * (floorPixel || matte ? 1. : silicone ? 1.75 : 1.28);
         sum += vec4(c, 1.) * exp2(-.45 * radius2 - guideWeight * dot(dg,dg) - penalty);
         if (silicone && stride == 4)
           nearby += vec4(c, 1.) * exp2(-.18 * radius2 - 6. * dot(dg,dg));
@@ -193,7 +216,7 @@ const fragment = `
     if (silicone && stride == 4) {
       vec3 ambient = nearby.rgb / nearby.a;
       float ratio = dot(result, vec3(.33)) / max(1e-5, dot(ambient, vec3(.33)));
-      result = mix(ambient, result, smoothstep(.68, .94, ratio));
+      result = mix(ambient, result, smoothstep(.39, .75, ratio));
     }
     return result;
   }
@@ -212,15 +235,15 @@ const fragment = `
     }
   }`
 
-// Each pass reaches two taps either side. The gel silhouette adds one pixel.
-export function tileWindow(x, y, w, h, width, height, bath = false) {
-  const border = 2 * (1 + 2 + 4 + 8) + (bath ? 1 : 0)
+// Each pass reaches two taps either side. The edge pass adds one pixel.
+export function tileWindow(x, y, w, h, width, height) {
+  const border = 2 * (1 + 2 + 4 + 8) + 1
   const left = Math.min(x, border), top = Math.min(y, border)
   const right = Math.min(width - x - w, border), bottom = Math.min(height - y - h, border)
   return { left, top, bottom, tw: w + left + right, th: h + top + bottom }
 }
 
-export function createResolve() {
+export function createResolve(compact = false) {
   let guide, scratch
   // The same ground can appear in both kinds of shot during a video.
   const standardGuides = new Map(), gelGuides = new Map(), paperGuides = new Map()
@@ -228,6 +251,9 @@ export function createResolve() {
     if (!guide) {
       guide = target.clone()
       guide.depthBuffer = true
+      // Fractional edge coverage keeps the guide from turning a smooth
+      // traced silhouette back into a staircase. Avoid MSAA on a retry.
+      guide.samples = compact ? 0 : Math.min(4, renderer.capabilities?.maxSamples ?? 0)
       guide.texture.type = 1009 // UnsignedByteType
       scratch = target.clone()
       scratch.texture.type = HalfFloatType
@@ -251,7 +277,7 @@ export function createResolve() {
           mesh.visible = false
           continue
         }
-        const paper = !bath && mesh.name === 'A4_2'
+        const paper = !bath && (mesh.name === 'A4_2' || mesh.name === 'MachinedPlate')
         const materials = paper ? paperGuides : bath ? gelGuides : standardGuides
         if (!materials.has(src)) materials.set(src, makeGuide(src, bath, paper))
         mesh.material = materials.get(src)
@@ -265,8 +291,8 @@ export function createResolve() {
       // Reuse the accumulation buffer on alternating passes.
       for (const [step, input, output, k] of [
         [1, target, scratch, .22], [2, scratch, target, 1.2], [4, target, scratch, 5],
-        [8, scratch, bath ? target : null, bath ? 2.2 : 1.8],
-        ...(bath ? [[0, target, null, 0]] : []),
+        [8, scratch, target, bath ? 2.2 : 1.8],
+        [0, target, null, 0],
       ]) {
         u.finalPass.value = !output
         u.stride.value = step

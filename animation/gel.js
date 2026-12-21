@@ -621,23 +621,6 @@ export function gel({ model, bed, group, plaque, detail }) {
     pos.needsUpdate = true
     surface.computeVertexNormals()
   }
-  // Trapped bubbles descend with the gel. Scaling just the volume keeps
-  // each sphere round even in the final millimetres of a drain.
-  const bubbleMat = mat(0xf2fbff, 0.17, 0.16)
-  Object.assign(bubbleMat, { transparent: true, opacity: 0.36, depthWrite: false, name: 'Diffuser' })
-  const bubbleGeometry = new T.SphereGeometry(1, 8, 6)
-  const bubbles = []
-  const fract = (x) => x - Math.floor(x)
-  for (let i = 1; i <= (detail.full ? 44 : 25); i++) {
-    const x = (fract(i * 0.75487766) - 0.5) * (w - 0.06)
-    const z = (fract(i * 0.56984029) - 0.5) * (d - 0.06)
-    const r = 0.002 + 0.007 * fract(i * 0.417) ** 2
-    const bubble = piece(bath, bubbleGeometry, bubbleMat, x, 0, z)
-    bubble.name = 'Gel bubble'
-    bubble.scale.setScalar(r)
-    bubble.renderOrder = 3
-    bubbles.push({ bubble, fraction: 0.08 + 0.84 * fract(i * 0.41421356) })
-  }
   for (let i = 0; i <= 12; i++) {
     const len = i % 3 ? 0.041 : 0.085
     box(model, -half + 0.09 + len / 2, floor + 0.07 + i * 0.075, front + 0.05, len, 0.006, 0.002, 0, seal)
@@ -826,10 +809,6 @@ export function gel({ model, bed, group, plaque, detail }) {
       bath.visible = fill > 0.005
       volume.scale.y = Math.max(0.001, fill)
       halfBath.y = level / 2
-      for (const { bubble, fraction } of bubbles) {
-        bubble.position.y = level * fraction
-        bubble.visible = Math.min(fraction, 1 - fraction) * level > bubble.scale.x
-      }
       lastFill = fill
     }
     if (bath.visible) wetNeedle(point, flow.h, level)

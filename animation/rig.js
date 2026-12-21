@@ -2,11 +2,11 @@ import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { drill } from './drill.js?v=2'
 import { printer } from './printer.js?v=4'
-import { gel } from './gel.js?v=17'
+import { gel } from './gel.js?v=18'
 import { cyclesLighting } from './cycles.js?v=4'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
-import { mirror, armSize } from './mirror.js'
+import { mirror, armSize } from './mirror.js?v=2'
 import { sewing } from './sewing.js'
 import { filament } from './filament.js'
 import * as THREE from './vendor.js?v=6'
@@ -1143,7 +1143,7 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
   }
-  const loadTracer = () => import('./pathtrace.js?v=13')
+  const loadTracer = () => import('./pathtrace.js?v=14')
   async function beginTrace() {
     const { traceSession } = await loadTracer()
     return traceSession()
@@ -1153,9 +1153,8 @@ export async function makeRig(canvas, paper, redraw = () => {}) {
   }
   async function tracePNG(width, height, signal, progress, lens = camera, surfaceOnly = false) {
     const { traceStill } = await loadTracer()
-    // Twenty paths complete both the four-source studio cycle and
-    // the five-source gel cycle before the edge-aware resolve.
-    const image = await traceStill(scene, model, lens, width, height, 20, signal, progress, surfaceOnly)
+    // Four passes per emitter, including the studio environment.
+    const image = await traceStill(scene, model, lens, width, height, 16, signal, progress, surfaceOnly)
     try {
       signal?.throwIfAborted()
       return await new Promise(resolve => image.toBlob(resolve, 'image/png'))

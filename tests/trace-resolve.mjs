@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { BufferGeometry, Color, Float32BufferAttribute, MeshStandardMaterial } from '../animation/vendor.js'
-import { tracedSilicone } from '../animation/pathtrace.js'
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, MeshStandardMaterial } from '../animation/vendor.js'
+import { tracedSilicone, tracedMedium, tracedFilament } from '../animation/pathtrace.js'
 import { balanceLights, createResolve, exportGeometry, tileWindow, transmissionShader } from '../animation/trace-resolve.js'
 
 test('the pinned tracer handles exit rays and applies the diffuse fraction once', () => {
@@ -31,6 +31,32 @@ test('silicone transmits colour through its volume without tinting the live mate
   }
 })
 
+test('the bath and covers transmit light without using stochastic alpha', () => {
+  const film = tracedMedium('gel')
+  assert.equal(film.thickness, 0)
+  assert.equal(film.attenuationDistance, Infinity)
+  for (const medium of ['acrylic', 'resin', 'frosted']) {
+    const cover = tracedMedium(medium)
+    assert.equal(cover.side, DoubleSide)
+    assert.equal(cover.transparent, false)
+    assert.equal(cover.transmission, 1)
+    assert.ok(cover.thickness > 0 && Number.isFinite(cover.attenuationDistance))
+    assert.ok(cover.ior > 1)
+  }
+  assert.ok(tracedMedium('frosted').roughness > tracedMedium('resin').roughness)
+})
+
+test('filament keeps the selected pigment and leaves the live finish intact', () => {
+  const source = new MeshStandardMaterial({ color: 0xff7900, metalness: 0.04, roughness: 0.38 })
+  const plastic = tracedFilament(source)
+  assert.equal(plastic.color.getHex(), 0xff7900)
+  assert.equal(plastic.metalness, 0)
+  assert.ok(plastic.transmission > 0 && plastic.transmission < 0.25)
+  assert.ok(plastic.roughness < source.roughness)
+  assert.equal(source.metalness, 0.04)
+  assert.equal(source.roughness, 0.38)
+})
+
 test('the bundled tracer supports balanced studio lighting and full-image sampling', () => {
   const shader = readFileSync(new URL('../animation/pathtracer-deps.js', import.meta.url), 'utf8')
   const material = { uniforms: {}, fragmentShader: shader, setDefine() {} }
@@ -38,6 +64,8 @@ test('the bundled tracer supports balanced studio lighting and full-image sampli
   assert.ok(origin)
   assert.equal(origin, material.uniforms.traceOrigin.value)
   assert.match(material.fragmentShader, /rng_initialize\(pixelXY, seed\)/)
+  assert.ok(material.fragmentShader.includes('vec2(cell) + rand2(0)'))
+  assert.ok(material.fragmentShader.includes('7u + phase'))
   assert.match(material.fragmentShader, /lightId < float\(lights.count\)/)
   assert.match(material.fragmentShader, /float\(lights.count\), emitterUV/)
 })
@@ -77,14 +105,13 @@ test('the denoising margin spans all filter taps without extending past image ed
       const x = Math.floor(width * i / cols), y = Math.floor(height * j / rows)
       const w = Math.floor(width * (i + 1) / cols) - x
       const h = Math.floor(height * (j + 1) / rows) - y
-      for (const [bath, margin] of [[false, 30], [true, 31]]) {
-        const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height, bath)
-        assert.equal(x - left, Math.max(0, x - margin))
-        assert.equal(y - top, Math.max(0, y - margin))
-        assert.equal(x - left + tw, Math.min(width, x + w + margin))
-        assert.equal(y - top + th, Math.min(height, y + h + margin))
-        assert.equal(th - h - top, bottom)
-      }
+      const margin = 31
+      const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height)
+      assert.equal(x - left, Math.max(0, x - margin))
+      assert.equal(y - top, Math.max(0, y - margin))
+      assert.equal(x - left + tw, Math.min(width, x + w + margin))
+      assert.equal(y - top + th, Math.min(height, y + h + margin))
+      assert.equal(th - h - top, bottom)
     }
   }
 })
@@ -106,9 +133,11 @@ test('switching gel and standard shots restores guides and outputs only the fina
   const passes = [], guides = []
   let current = target
   const renderer = {
+    capabilities: { maxSamples: 4 },
     getRenderTarget: () => current,
     setRenderTarget: buffer => { current = buffer },
     render() {
+      assert.equal(current.samples, 4)
       guides.push(housing.material)
       if (guides.length === 2) {
         const key = part => part.material.customProgramCacheKey()
@@ -131,7 +160,7 @@ test('switching gel and standard shots restores guides and outputs only the fina
   try {
     for (const bath of [true, false, true]) {
       filter.resolve(target, renderer, quad, scene, {}, 8, bath)
-      assert.deepEqual(passes.splice(0), bath ? [1, 2, 4, 8, 0] : [1, 2, 4, 8])
+      assert.deepEqual(passes.splice(0), [1, 2, 4, 8, 0])
       assert.equal(current, target)
       assert.equal(mesh.material, ground)
       assert.equal(sheet.material, finish)

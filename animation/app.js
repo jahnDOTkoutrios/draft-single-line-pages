@@ -3,7 +3,7 @@ import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=8'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=49'
+import { makeRig, cameras } from './rig.js?v=50'
 import {
   detailRenderer,
   penAt,
@@ -2551,7 +2551,7 @@ function exportsUI() {
     }
     if (still) {
       info.textContent = 'PNG · Shot ' + two(active + 1) + ' · ' + clock(time) +
-        (traced ? ' · Ray tracing at 20 samples per pixel' : '')
+        (traced ? ' · Ray tracing at 16 samples per pixel' : '')
       start.disabled = false
       start.textContent = 'Export current frame'
       return

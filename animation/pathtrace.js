@@ -3,7 +3,7 @@
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
-import { balanceLights, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=4'
+import { balanceLights, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=5'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -31,15 +31,46 @@ export function tracedSilicone(source) {
   const clarity = Math.max(tint.r, tint.g, tint.b)
   return new MeshPhysicalMaterial({
     side: DoubleSide,
-    color: tint.clone().lerp(white, 0.32 * clarity),
-    attenuationColor: tint.lerp(white, 0.06),
-    attenuationDistance: 0.19,
+    color: tint.clone().lerp(white, 0.06 * clarity),
+    attenuationColor: tint.lerp(white, 0.035),
+    attenuationDistance: 0.12,
     thickness: 0.1,
-    transmission: 0.96 - source.roughness ** 2 * 0.56,
-    ior: 1.43,
-    emissive: source.emissive.clone().multiplyScalar(0.52),
-    roughness: Math.max(0.095, source.roughness * 0.26),
+    transmission: 1 - source.roughness ** 2 * 0.88,
+    ior: 1.37,
+    emissive: source.emissive.clone().multiplyScalar(0.8),
+    roughness: Math.max(0.045, source.roughness ** 2 * 0.34),
     metalness: source.metalness,
+  })
+}
+
+// Keep the bath surface optically thin so submerged lettering stays aligned
+// with its guide. Closed acrylic walls and arm covers refract on both faces.
+const media = {
+  gel:     { ior: 1.345, roughness: 0.014, tint: 0xf3fbff },
+  acrylic: { ior: 1.49, roughness: 0.035, tint: 0xc2ecff, distance: 0.24 },
+  resin:   { ior: 1.4, roughness: 0.065, tint: 0xc8eeff, distance: 0.48 },
+  frosted: { ior: 1.4, roughness: 0.21, tint: 0xc5e4f0, distance: 0.6 },
+}
+export function tracedMedium(medium) {
+  const { ior, roughness, tint, distance } = media[medium]
+  return new MeshPhysicalMaterial({
+    ...(distance ? { side: DoubleSide } : {}),
+    color: distance ? 0xffffff : tint,
+    transmission: 1, ior, roughness, metalness: 0,
+    thickness: distance ? 1 : 0,
+    attenuationColor: tint,
+    attenuationDistance: distance ?? Infinity,
+  })
+}
+
+export function tracedFilament(source) {
+  // A small transmitted component gives each layer depth without making
+  // the entire strand as clear as the silicone.
+  return new MeshPhysicalMaterial({
+    color: source.color, side: DoubleSide, metalness: 0, roughness: 0.245,
+    ior: 1.45, transmission: 0.14, thickness: 0.01,
+    attenuationDistance: 0.08,
+    attenuationColor: source.color.clone().lerp(new Color(0xffffff), 0.2),
   })
 }
 
@@ -93,14 +124,14 @@ export function traceSession(compact = false) {
     renderer.forceContextLoss()
     throw error
   }
-  const filter = createResolve()
+  const filter = createResolve(compact)
   const shader = tracer._pathTracer.material
   const origin = balanceLights(shader)
   const standardShader = shader.fragmentShader
-  const gelShader = transmissionShader(standardShader)
+  const opticalShader = transmissionShader(standardShader)
   tracer.stableNoise = true
   tracer.bounces = 3
-  tracer.filterGlossyFactor = 0.35
+  tracer.filterGlossyFactor = 0.22
   tracer.renderDelay = tracer.fadeDuration = tracer.minSamples = 0
   tracer.rasterizeScene = tracer.dynamicLowRes = false
   const textureSize = compact ? 1024 : 2048
@@ -109,7 +140,7 @@ export function traceSession(compact = false) {
   scene.background = new Color(0xe9e9e9)
   const ground = new Mesh(
     new PlaneGeometry(160, 160),
-    new MeshStandardMaterial({ color: 0xcacac7, roughness: 1 }),
+    new MeshStandardMaterial({ color: 0xb7b8ba, roughness: 0.92 }),
   )
   ground.material.userData.shadowReceiver = true
   ground.rotation.x = -Math.PI / 2
@@ -151,34 +182,23 @@ export function traceSession(compact = false) {
       if (!opticalMaterials.has(key)) opticalMaterials.set(key, tracedSilicone(source))
       return opticalMaterials.get(key)
     }
+    if (part.name === 'Filament') {
+      if (!opticalMaterials.has(source)) opticalMaterials.set(source, tracedFilament(source))
+      return opticalMaterials.get(source)
+    }
     if (part.name === 'BathTray') {
       if (!opticalMaterials.has(source)) {
         const tray = source.clone()
-        tray.emissive.setHex(0x485d70)
+        tray.emissive.setHex(0x434d5d)
         tray.roughness = 0.62
         tray.userData.shadowReceiver = true
         opticalMaterials.set(source, tray)
       }
       return opticalMaterials.get(source)
     }
-    const medium = source.userData.opticalMedium
+    const medium = source.userData.opticalMedium ?? source.userData.traceResin
     if (!medium) return source
-    if (!opticalMaterials.has(medium)) {
-      const liquid = medium === 'gel'
-      opticalMaterials.set(
-        medium,
-        new MeshPhysicalMaterial({
-          color: liquid ? 0xe9f7ff : 0xffffff,
-          transmission: 1,
-          ior: liquid ? 1.345 : 1.49,
-          roughness: liquid ? 0.055 : 0.035,
-          metalness: 0,
-          thickness: 0,
-          attenuationColor: liquid ? 0xb9dcf4 : 0xe9f7ff,
-          attenuationDistance: Infinity,
-        }),
-      )
-    }
+    if (!opticalMaterials.has(medium)) opticalMaterials.set(medium, tracedMedium(medium))
     return opticalMaterials.get(medium)
   }
   return {
@@ -188,39 +208,32 @@ export function traceSession(compact = false) {
       releaseCrops()
       scene.clear()
       const bath = source.userData.machine === 'gel'
-      const fragment = bath ? gelShader : standardShader
+      const optical = bath || source.userData.machine === 'mirror'
+      const fragment = optical || source.userData.machine === 'printer' ? opticalShader : standardShader
       if (shader.fragmentShader !== fragment) {
         shader.fragmentShader = fragment
         shader.needsUpdate = true
       }
       if (!surfaceOnly) scene.add(ground)
       scene.environment = source.environment
-      scene.environmentIntensity = source.environmentIntensity
+      scene.environmentIntensity = optical ? 0.49 : 0.53
       for (const light of source.children) {
         if (!light.isDirectionalLight) continue
-        // Only the key casts a live shadow. Narrow that panel in the pen
-        // studio so the nib reads against the sheet. Keep the rim and fill
-        // broad for the rails and normalise power by the emitting area.
+        // Shape the three panels into strip reflections on curved gel.
+        // On the plotter a smaller key keeps the nib shadow legible.
         const distance = light.position.distanceTo(light.target.position)
         const penKey = source.userData.machine === 'plotter' && light.castShadow
-        const width = distance * (bath ? 0.85 : penKey ? 0.18 : 0.6),
-          height = distance * (bath ? 0.68 : penKey ? 0.135 : 0.45)
+        const width = distance * (penKey ? 0.28 : 0.62),
+          height = distance * (penKey ? 0.19 : bath ? 0.16 : light.castShadow ? 0.47 : 0.21)
         const copy = new RectAreaLight(
           light.color,
-          (light.intensity * distance ** 2) / (width * height),
+          ((bath ? 0.72 : 0.76) * light.intensity * distance ** 2) / (width * height),
           width,
           height,
         )
         copy.position.copy(light.position)
         copy.lookAt(light.target.position)
         scene.add(copy)
-      }
-      if (bath) {
-        // A strip box reflects along the curved lip of the extrusions.
-        const strip = new RectAreaLight(0xfffaf3, 12, 7.5, 0.7)
-        strip.position.set(1.6, 8, 4)
-        strip.lookAt(0, 0, 0)
-        scene.add(strip)
       }
       model.traverseVisible((part) => {
         if (!part.isMesh || part.name === 'PaperDetail' || !part.geometry.drawRange.count) return
@@ -262,7 +275,7 @@ export function traceSession(compact = false) {
           const w = Math.floor(((col + 1) * width) / cols) - x,
             h = Math.floor(((row + 1) * height) / rows) - y
           // Sample across tile boundaries, then read back only the interior.
-          const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height, bath)
+          const { left, top, bottom, tw, th } = tileWindow(x, y, w, h, width, height)
           origin?.set(x - left, height - y - h - bottom)
           renderer.setSize(tw, th, false)
           view.setViewOffset(width, height, x - left, y - top, tw, th)

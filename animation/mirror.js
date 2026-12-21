@@ -321,9 +321,10 @@ export function mirror({ model, bed, group, detail }) {
   lightBlue.emissive.set(0x052240)
   // The covers are thin diffusing skins. Grazing angles catch the light
   // while the mechanism remains visible through the flat panels.
-  function resin(opacity) {
+  function resin(opacity, medium) {
     const material = finish(0xe4e9e9, 0.09, 0.32)
     Object.assign(material, { transparent: true, opacity, depthWrite: false, name: 'Diffuser' })
+    material.userData.traceResin = medium
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <opaque_fragment>',
@@ -336,8 +337,8 @@ export function mirror({ model, bed, group, detail }) {
     }
     return material
   }
-  const shell = resin(0.46),
-    clear = resin(0.24)
+  const shell = resin(0.46, 'frosted'),
+    clear = resin(0.24, 'resin')
   const tint = finish(0x3399ff, 0.12, 0.25)
   const beam = new T.MeshBasicMaterial({ color: 0xffffff })
   const mesh = (parent, geometry, mat, x, y, z) => {
