@@ -382,12 +382,21 @@ function picker(button, menu, region = menu, onClose) {
 }
 const models = picker(el('machineOpen'), el('machineMenu'))
 const tools = picker(el('pen'), el('pens'))
-const inks = inkControls((key, color) => {
+const inks = inkControls(async (key, color) => {
   if (active[key] !== color) {
     active.change({ [key]: color })
     updateTools()
   }
-  if (!el('colourOpen').hidden && active.tool !== doublePen) colours.close()
+  if (el('colourOpen').hidden || active.tool === doublePen) return
+  // The mixer hides at the end of its fold. Presets and reduced motion
+  // have no pending transition, so the rail can close immediately.
+  const mixer = el('inkEditor')
+  const exit = mixer.getAnimations().find(a => a.transitionProperty === 'visibility')
+  if (exit) {
+    try { await exit.finished } catch { return } // Reopened or dismissed elsewhere.
+    if (!mixer.inert || el('palette').inert || el('colourOpen').hidden) return
+  }
+  colours.close()
 })
 const colours = picker(el('colourOpen'), el('palette'), el('inks'), inks.close)
 mobileDock(() => view?.resize(), colours, textControls.close)

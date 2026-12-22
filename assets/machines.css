@@ -290,8 +290,20 @@ main :is(.picker, .compact #palette)[inert] {
     :is(.picker, .compact #palette)[inert] {
     transition: visibility 0s var(--hide-after, .22s);
   }
+  /* Fold the mixer away quickly while the colour rail stays open. */
+  main.compact #inkEditor[inert] {
+    --flatten: .09s var(--fold);
+    --hide-after: .13s;
+  }
+  main.compact #inkEditor[inert]::after {
+    --short: .075s .055s var(--fold);
+    --fade: .065s .065s;
+  }
+  main.compact #dock #inkEditor[inert] > * {
+    transition: transform .08s var(--fold), opacity .065s ease-in, clip-path var(--flatten);
+  }
   main.compact #palette:not([inert]) + #inkEditor[inert] {
-    transition: visibility 0s .22s;
+    transition: visibility 0s var(--hide-after);
   }
   main :is(.picker, .compact #palette):has(:focus-visible)::after,
   main :is(.picker, .compact #palette):has(:focus-visible) > * {
