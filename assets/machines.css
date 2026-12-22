@@ -33,11 +33,34 @@
 }
 #openExport {
   position: absolute;
-  top: calc(env(safe-area-inset-top) + var(--gutter));
-  translate: 0 var(--editor-offset, 0px);
+  bottom: var(--bottom);
   right: max(var(--gutter), env(safe-area-inset-right));
   width: var(--control);
-  transition: transform 0.28s var(--bounce);
+  transition: color .22s, scale .25s var(--wake);
+}
+#openExport:disabled { visibility: hidden; }
+/* Older homepages still reserve the bottom right for the terminal. */
+main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto; }
+@media (min-width: 761px) and (max-width: 940px) {
+  main:not(.compact) #dock {
+    max-width: calc(100% - 30px);
+    padding-right: calc(var(--control) + 10px);
+  }
+  main:not(.compact, .legacy-switch) #openExport {
+    right: max(15px, (100% - 782px) / 2);
+    z-index: 4; /* Above the dock's reserved space. */
+  }
+}
+#openExport svg {
+  width: 50%;
+  height: 50%;
+  stroke: none;
+  fill: currentColor;
+}
+#openExport:enabled:active {
+  transform: none;
+  scale: .93;
+  color: #008dd9;
 }
 #models {
   position: relative;
@@ -121,10 +144,10 @@
   margin-left: auto;
   margin-right: 6px;
 }
+@media (hover: hover) and (pointer: fine) {
+  #openExport:enabled:hover, #exportCameras button:hover { color: #008dd9; }
+}
 @media (hover: hover) {
-  #openExport:hover {
-    transform: translateY(-2px);
-  }
   #machineMenu [aria-checked='false']:hover {
     background: #0001;
   }
@@ -354,13 +377,8 @@ main.editing #openExport {
     height: 100%;
     --bottom: var(--gutter);
   }
-  #entry,
-  #openExport {
-    top: var(--gutter);
-  }
-  main:not(.editing) :is(#entry, #openExport) {
-    translate: none;
-  }
+  #entry { top: var(--gutter); }
+  main:not(.editing) #entry { translate: none; }
 }
 @container plotter (max-height: 520px) and (orientation: landscape) {
   main #dock {
@@ -521,14 +539,19 @@ main.editing #lighting,
 #exportStudio svg, #closeExport svg { width: 22px; height: 22px; }
 #closeExport { grid-area: 1 / 3; justify-self: end; }
 @media (prefers-reduced-motion: no-preference) {
-  #exportPreview[open] { animation: export-open .28s var(--wake); }
+  #exportPreview[open] { animation: export-open .42s var(--wake); }
+  #exportPreview[open]::backdrop { animation: export-dim .26s ease-out; }
   @keyframes export-open {
-    from { opacity: 0; transform: translateY(8px) scale(.98); }
+    from { opacity: 0; transform: scale(.91); }
+    55% { opacity: 1; }
   }
+  @keyframes export-dim { from { opacity: 0; } }
 }
 .exportRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#exportCameras { display: flex; background: #eee; padding: 3px; border-radius: 30px; }
+#exportCameras { position: relative; display: flex; background: #eee; padding: 3px; border-radius: 30px; }
 #exportCameras button {
+  position: relative;
+  transform: none;
   padding: 0 clamp(8px, 1.8cqw, 19px);
   white-space: nowrap;
   gap: 0;
@@ -536,9 +559,21 @@ main.editing #lighting,
   min-height: 38px;
   font-size: clamp(13px, 2.8vw, 15px);
 }
-#exportCameras [aria-pressed=true] {
+#exportCameras::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset-block: 3px;
+  left: var(--view-left);
+  width: var(--view-width);
+  border-radius: inherit;
   background: white;
   box-shadow: 0 1px 5px #0002;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #exportCameras.sliding::before {
+    transition: left .32s var(--wake), width .32s var(--wake);
+  }
 }
 #exportCameras button:focus-visible { outline-offset: -2px; }
 @container export (max-width: 550px) {
@@ -567,6 +602,7 @@ main.editing #lighting,
 #exportPreview #exportFrame :is(canvas, img) {
   display: block;
   width: 100%;
+  aspect-ratio: var(--preview-ratio);
   max-height: max(70px, 94 * var(--preview-vh) - 110px - var(--footer-height) - var(--extra-header, 0px));
   object-fit: contain;
   -webkit-touch-callout: default;
@@ -582,6 +618,7 @@ main.editing #lighting,
 #exportSettings[inert] { visibility: hidden; }
 #renderPercent { font-size: 13px; white-space: nowrap; color: #616161; }
 .traceChoice {
+  --sub: #919191;
   display: inline-flex;
   align-items: center;
   justify-self: start;
@@ -593,7 +630,6 @@ main.editing #lighting,
   cursor: pointer;
   user-select: none;
 }
-#traceUnavailable { display: block; font-size: 12px; }
 #renderPNG, #downloadPNG, #cancelPNG {
   display: inline-flex;
   gap: 9px;
@@ -856,8 +892,22 @@ main.compact {
 }
 main.compact #openExport {
   top: var(--top-inset);
+  bottom: auto;
   left: var(--side);
   right: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  main.compact.switching-view #openExport { visibility: hidden; }
+  body.ready main.compact:not(.switching-view) #openExport {
+    animation: reveal-export .24s var(--wake) backwards;
+  }
+  /* Older embeds lack the handoff signal on first load. */
+  body.ready main.compact.legacy-switch #openExport {
+    animation-delay: .88s;
+  }
+  @keyframes reveal-export {
+    from { opacity: 0; transform: scale(.8); visibility: hidden; }
+  }
 }
 /* Keep the machine centred in the space above the moving editor. */
 main.compact #stage { translate: 0 calc(var(--lift, 0px) / 2); }

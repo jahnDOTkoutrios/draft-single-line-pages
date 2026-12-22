@@ -57,11 +57,24 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     if (url) URL.revokeObjectURL(url)
     url = null
   }
+  // Percentages stay accurate during the dialog's opening scale animation.
+  function alignPill() {
+    const track = picker.getBoundingClientRect()
+    if (!track.width) return
+    const selected = picker.querySelector('[aria-pressed=true]').getBoundingClientRect()
+    picker.style.setProperty('--view-left', (selected.left - track.left) / track.width * 100 + '%')
+    picker.style.setProperty('--view-width', selected.width / track.width * 100 + '%')
+  }
+  const sizes = new ResizeObserver(alignPill)
   function choose(id) {
     if (job || (id === mode && frame)) return
     mode = id
     for (const button of picker.children)
       button.setAttribute('aria-pressed', String(button.dataset.view === mode))
+    if (dialog.open) {
+      picker.classList.add('sliding')
+      alignPill()
+    }
     frame = rig.stillFrame(shot, mode === 'surface' ? null : cameras.poses[mode])
     showPreview()
   }
@@ -157,7 +170,6 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
   try {
     trace.checked = false
     trace.disabled = !rig.supportsStudio
-    el('traceUnavailable').hidden = !trace.disabled
     listen(el('closeExport'), 'click', close)
     listen(dialog, 'cancel', close)
     listen(cancel, 'click', stop)
@@ -178,7 +190,12 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
         picker.querySelector('[aria-pressed=true]').focus()
     })
     choose(initial)
+    // Keep the first view's footprint. The paper and the machine have
+    // different proportions, and both must fit without cropping the PNG.
+    screen.style.setProperty('--preview-ratio', frame.width + ' / ' + frame.height)
     dialog.showModal()
+    alignPill()
+    for (const button of picker.children) sizes.observe(button)
     notifyHost(true)
     listen(window, 'pagehide', () => notifyHost(false))
     listen(window, 'pageshow', () => notifyHost(dialog.open))
@@ -192,6 +209,8 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     await closed
   } finally {
     notifyHost(false)
+    sizes.disconnect()
+    picker.classList.remove('sliding')
     session.abort()
     release()
     screen.removeAttribute('role')

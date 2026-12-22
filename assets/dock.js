@@ -111,8 +111,15 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
     schedule()
   }
   if (embedded) {
+    // The homepage slides the entire iframe, including fixed controls.
+    // Wait for its actual transition end before revealing the shortcut.
+    const synced = document.querySelector('meta[name="plotter-switch"]')
+    if (synced) main.classList.add('switching-view')
+    else if (document.querySelector('meta[name="plotter-viewport"]')) main.classList.add('legacy-switch')
     window.addEventListener('message', ({ source, data }) => {
       if (source !== window.parent || data?.type !== 'plotter-viewport' || !Number.isFinite(data.inset)) return
+      if (synced && typeof data.settled === 'boolean')
+        main.classList.toggle('switching-view', !data.settled)
       parentInset = Math.max(0, Math.min(main.clientHeight, data.inset))
       schedule()
     })

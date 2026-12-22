@@ -9,10 +9,10 @@ import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=26'
-import { mobileDock } from './dock.js?v=10'
+import { mobileDock } from './dock.js?v=11'
 import { inkControls, palette, useClassic } from './inks.js?v=2'
 import { inkSpace } from '../animation/ink-color.js'
-import { exportDrawing } from './still.js?v=10'
+import { exportDrawing } from './still.js?v=11'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
