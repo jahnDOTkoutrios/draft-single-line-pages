@@ -54,8 +54,8 @@ export function controls(canvas, request, actions, reduced) {
     // On a phone the text row sits above the tools. Frame the model between
     // the shortcuts and that row, independent of the keyboard animation.
     const compact = stage.parentElement.classList.contains('compact')
-    const studio = getComputedStyle(document.getElementById('studio'))
-    const top = (compact ? parseFloat(studio.top) + parseFloat(studio.height)
+    const shortcut = getComputedStyle(document.getElementById('openExport'))
+    const top = (compact ? parseFloat(shortcut.top) + parseFloat(shortcut.height)
       : entry.offsetTop + entry.offsetHeight) - stage.offsetTop
     const bottom = (compact ? Math.min(entry.offsetTop, dock.offsetTop) : dock.offsetTop) - stage.offsetTop
     viewport = {

@@ -4,7 +4,7 @@ import { dragView, shotTransition } from '../animation/keyframes.js'
 import { cameraPose, controls, interpolateView, nextView } from '../assets/view.js'
 import { cameras } from '../animation/rig.js'
 
-test('the machine and its export preview cycle through the same four views in both directions', () => {
+test('the live machine cycles through four camera views in both directions', () => {
   const cycle = ['angled', 'top', 'follow', 'attached', 'angled']
   for (let i = 1; i < cycle.length; i++) {
     assert.equal(nextView(cycle[i - 1]), cycle[i])

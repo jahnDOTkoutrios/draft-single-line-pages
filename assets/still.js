@@ -1,14 +1,13 @@
 import { tracePreview } from '../animation/trace-preview.js'
-import { nextView } from './view.js?v=16'
 import { paperRenderer } from '../animation/sequence.js?v=21'
 import { inkSpace } from '../animation/ink-color.js'
 
 const el = id => document.getElementById(id)
-const filenames = { angled: '3d', top: 'overhead', follow: 'follow', attached: 'mounted' }
+const filenames = { angled: '3d', top: 'overhead', follow: 'follow', attached: 'mounted', surface: 'surface' }
 
-// Both shortcuts start with a lightweight preview of one frozen frame.
+// All export views start with a lightweight preview of one frozen frame.
 // Only Render PNG can start a high-resolution render or load the ray tracer.
-export async function exportDrawing(rig, { shot, point }, cameras) {
+export async function exportDrawing(rig, { shot, point }, cameras, initial) {
   const dialog = el('exportPreview')
   const busy = el('exportProgress')
   const bar = busy.querySelector('progress')
@@ -24,8 +23,15 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
   const render = el('renderPNG')
   const link = el('downloadPNG')
   const hint = el('exportSaveHint')
-  const surfaceOnly = !cameras
-  const flatSheet = surfaceOnly && ['plotter', 'sewing'].includes(shot.machine)
+  const views = Array.from(picker.children, button => button.dataset.view)
+  const flatSheet = () => mode === 'surface' && ['plotter', 'sewing'].includes(shot.machine)
+  const embedded = window.parent !== window && document.querySelector('meta[name="plotter-viewport"]')
+  function notifyHost(open) {
+    if (embedded) window.parent.postMessage({ type: 'plotter-export', open }, '*')
+  }
+  function cycleView(step = 1) {
+    choose(views[(views.indexOf(mode) + step + views.length) % views.length])
+  }
   const restricted = window.self !== window.top && window.origin === 'null' &&
     !document.querySelector('meta[name="plotter-downloads"]')
   const session = new AbortController()
@@ -56,15 +62,14 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
     mode = id
     for (const button of picker.children)
       button.setAttribute('aria-pressed', String(button.dataset.view === mode))
-    frame = rig.stillFrame(shot, surfaceOnly ? null : cameras.poses[mode])
-    el('exportSize').textContent = frame.width + ' × ' + frame.height
+    frame = rig.stillFrame(shot, mode === 'surface' ? null : cameras.poses[mode])
     showPreview()
   }
   function showPreview() {
     release()
     image.hidden = link.hidden = hint.hidden = errorText.hidden = true
     render.hidden = previewCanvas.hidden = false
-    if (flatSheet && !trace.checked) {
+    if (flatSheet() && !trace.checked) {
       paperRenderer(previewCanvas, 1280, inkSpace())(shot.timeline, shot.index, point)
       return
     }
@@ -113,14 +118,14 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
         sheetImage = document.createElement('canvas')
         paperRenderer(sheetImage, 4096, inkSpace())(shot.timeline, shot.index, point)
       }
-      const blob = flatSheet && !rayTrace
+      const blob = flatSheet() && !rayTrace
         ? await new Promise(resolve => sheetImage.toBlob(resolve, 'image/png'))
         : await rig.renderStill(frame, { rayTrace, sheetImage, signal, progress })
       signal.throwIfAborted()
       if (!blob) throw new DOMException('Empty image', 'EncodingError')
       url = URL.createObjectURL(blob)
       image.src = link.href = url
-      image.alt = link.download = shot.machine + '-' + (surfaceOnly ? 'surface' : filenames[mode]) + '.png'
+      image.alt = link.download = shot.machine + '-' + filenames[mode] + '.png'
       await image.decode()
       signal.throwIfAborted()
       image.hidden = false
@@ -153,31 +158,30 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
     trace.checked = false
     trace.disabled = !rig.supportsStudio
     el('traceUnavailable').hidden = !trace.disabled
-    picker.hidden = surfaceOnly
-    el('exportSurface').hidden = !surfaceOnly
     listen(el('closeExport'), 'click', close)
     listen(dialog, 'cancel', close)
     listen(cancel, 'click', stop)
     listen(render, 'click', finish)
     listen(trace, 'change', showPreview)
-    if (!surfaceOnly) {
-      screen.setAttribute('role', 'button')
-      screen.setAttribute('aria-label', 'Next camera angle')
-      screen.tabIndex = 0
-      for (const button of picker.children) listen(button, 'click', () => choose(button.dataset.view))
-      listen(screen, 'click', () => choose(nextView(mode)))
-      listen(dialog, 'keydown', event => {
-        if (job || event.target === trace) return
-        const cycle = event.target === screen && ['Enter', ' '].includes(event.key)
-        if (!cycle && !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
-        event.preventDefault()
-        choose(nextView(mode, event.key === 'ArrowLeft' ? -1 : 1))
-        if (picker.contains(event.target) || event.target === link)
-          picker.querySelector('[aria-pressed=true]').focus()
-      })
-    }
-    choose(cameras?.mode)
+    screen.setAttribute('role', 'button')
+    screen.setAttribute('aria-label', 'Next export view')
+    screen.tabIndex = 0
+    for (const button of picker.children) listen(button, 'click', () => choose(button.dataset.view))
+    listen(screen, 'click', () => cycleView())
+    listen(dialog, 'keydown', event => {
+      if (job || event.target === trace) return
+      const cycle = event.target === screen && ['Enter', ' '].includes(event.key)
+      if (!cycle && !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+      event.preventDefault()
+      cycleView(event.key === 'ArrowLeft' ? -1 : 1)
+      if (picker.contains(event.target) || event.target === link)
+        picker.querySelector('[aria-pressed=true]').focus()
+    })
+    choose(initial)
     dialog.showModal()
+    notifyHost(true)
+    listen(window, 'pagehide', () => notifyHost(false))
+    listen(window, 'pageshow', () => notifyHost(dialog.open))
     // Safari blocks page-load autofocus in the homepage's embedded frame.
     // Focus the header on the export shortcut, leaving every action neutral.
     el('exportHeader').focus({ preventScroll: true })
@@ -187,6 +191,7 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
     listen(dialog, 'close', () => { if (!dialog.open) endSession() })
     await closed
   } finally {
+    notifyHost(false)
     session.abort()
     release()
     screen.removeAttribute('role')

@@ -8,11 +8,11 @@ import { layout, readText, typesetting, setGelForm } from './type.js?v=15'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=25'
+import { controls } from './view.js?v=26'
 import { mobileDock } from './dock.js?v=10'
 import { inkControls, palette, useClassic } from './inks.js?v=2'
 import { inkSpace } from '../animation/ink-color.js'
-import { exportDrawing } from './still.js?v=9'
+import { exportDrawing } from './still.js?v=10'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
@@ -88,6 +88,7 @@ function frame(now) {
   const setting = machine === 'gel' && gelProfiles[active.gelForm].setting
   if (setting) shot[setting.key] = gelValue(active)
   const camera = rig.render(shot, point, point, dirty)
+  if (!lastFrame) el('openExport').disabled = false
   lastFrame = { shot, point }
   view.overlay(camera, guide(), machine === 'drill' ? '#ed591c' : color)
   document.body.classList.add('ready')
@@ -114,7 +115,7 @@ if (window.parent !== window && document.querySelector('meta[name="plotter-viewp
   })
 }
 
-document.addEventListener('keydown', async event => {
+document.addEventListener('keydown', event => {
   const key = event.key.toLowerCase()
   if (![' ', 'e', 's'].includes(key) || event.isComposing || event.defaultPrevented ||
       event.ctrlKey || event.metaKey || event.altKey || event.target.isContentEditable ||
@@ -129,19 +130,24 @@ document.addEventListener('keydown', async event => {
     if (!event.repeat) play()
     return
   }
-  if (event.repeat || !lastFrame || contextLost || exporting || el('stage').inert || active.timeline !== lastFrame.shot.timeline) return
+  if (event.repeat) return
   event.preventDefault()
+  openExport(key === 's')
+})
+el('openExport').onclick = () => openExport()
+async function openExport(surfaceOnly = false) {
+  if (!lastFrame || contextLost || exporting || el('stage').inert || active.timeline !== lastFrame.shot.timeline) return
   exporting = true
   sound.motion(active.machine, lastFrame.point, false, 0)
   try {
-    const cameras = key === 'e' ? view.exportViews(lastFrame.shot) : null
-    await exportDrawing(rig, lastFrame, cameras)
+    const cameras = view.exportViews(lastFrame.shot)
+    await exportDrawing(rig, lastFrame, cameras, surfaceOnly ? 'surface' : cameras.mode)
   } finally {
     last = null
     exporting = false
     request()
   }
-})
+}
 function guide() {
   if (placing) return layout(readText().text, anchor, size)
 }

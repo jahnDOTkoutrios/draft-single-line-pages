@@ -4,6 +4,8 @@
 
 Press **Space** to start, pause or resume a print. When the machine has focus, **Enter** cycles the camera. In the text field, **Space** inserts a space and **Enter** starts a new print.
 
+Choose the circular dot to export the current frame. The dot sits at the top right on desktop and top left on mobile. **E** opens the current camera and **S** opens **Surface only**. Switch between all five views using the selector, the preview or the arrow keys. The top-left button in the export panel opens Animation Studio.
+
 Choose **+** beside the six colour swatches to mix a colour or enter a three- or six-digit hex code. Press **✓** or **Enter** to apply it, or **Escape** to cancel. Each machine remembers its last custom colour until you reload. With the **Double fineliner**, choose **Left** or **Right** to set each nib separately.
 
 The plotter starts with cyan. Try the [classic palette](https://jahndotkoutrios.github.io/draft-single-line-pages/?palette=classic) to switch back to the original six inks for one session. Set `defaultPalette` in `assets/inks.js` to `'classic'` to restore them by default. The new chromatic inks use Display P3 where supported. The hex field shows their nearest clipped sRGB values. Confirming without editing keeps the original P3 ink.
