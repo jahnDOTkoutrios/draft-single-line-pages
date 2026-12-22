@@ -1,7 +1,7 @@
 import { toolLabel } from './silicone.js?v=2'
 import { drafts, videoCache } from './storage.js'
 import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
-import { installMenus, openMenu, showPicker } from './menus.js?v=9'
+import { installMenus, openMenu, showPicker } from './menus.js?v=10'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
 import { makeRig, cameras } from './rig.js?v=58'
@@ -19,7 +19,7 @@ import {
   paperRenderer,
   clamp,
 } from './sequence.js?v=20'
-import { toolArt as penIcons, machineArt } from './tool-art.js?v=4'
+import { toolArt as penIcons, machineArt } from './tool-art.js?v=7'
 import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=36'
 import { gelProfiles, defaultGelForm } from './gel-profiles.js?v=3'
 import { study, crossCuts } from './study.js'

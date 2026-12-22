@@ -9,7 +9,7 @@ const shank =
 function nozzle(tip, diameter, ribbon = false) {
   const aperture = ribbon
     ? '<path fill="var(--paint)" stroke="#a8acb0" d="M7 24h10v6H7z"/><path stroke="#fff" opacity=".55" d="M9 24v6m2-6v6m2-6v6m2-6v6"/>'
-    : stitch('M12 24v4.5', diameter)
+    : stitch('M12 24v4.5', diameter, true)
   return (
     '<path d="M12 1v6" stroke="#a8acb0" stroke-width="5"/><path d="M12 1v6" stroke="var(--paint)" stroke-width="4"/>' +
     '<rect x="7" y="5" width="10" height="10" rx="1" fill="#dc9d48"/><path d="M7 7h10M7 10h10" stroke="#996127" stroke-width="1.6"/>' +
@@ -29,19 +29,12 @@ function nozzle(tip, diameter, ribbon = false) {
   )
 }
 
-function stitch(path, weight) {
+function stitch(path, weight, outlined = false) {
+  const edge = outlined ? `<path d="${path}" stroke="#bec1c6" stroke-width="${weight + 1.4}"/>` : ''
   return (
     '<g fill="none" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="' +
-    path +
-    '" stroke="#bec1c6" stroke-width="' +
-    (weight + 1.4) +
-    '"/>' +
-    '<path d="' +
-    path +
-    '" stroke="var(--paint)" stroke-width="' +
-    weight +
-    '"/>' +
+    edge +
+    `<path d="${path}" stroke="var(--paint)" stroke-width="${weight}"/>` +
     '</g>'
   )
 }
@@ -49,7 +42,7 @@ function stitch(path, weight) {
 export const toolArt = {
   ...penIcons,
   ...Object.fromEntries(['Satin silicone','Matte silicone','Polished silicone','Soft rubber','Pearl silicone']
-    .map((finish,i) => [finish, '<path d="M9 2h6v12l-2 4v7h-2v-7l-2-4z" fill="#9ea8a7"/><path d="M7 3h10v5H7z" fill="#77968e"/>' + stitch('M5 28q7-4 14 0',2+i*0.5)])),
+    .map((finish,i) => [finish, '<path d="M9 2h6v12l-2 4v7h-2v-7l-2-4z" fill="#9ea8a7"/><path d="M7 3h10v5H7z" fill="#77968e"/>' + stitch('M5 28q7-4 14 0', 2 + i * 0.5, true)])),
   'End mill':
     shank +
     '<path d="M8 13h8v17H8z" fill="#bdc3ca"/><path d="M8 12q7 2 8 7-7-2-8-7m0 6q7 2 8 7-7-2-8-7m0 6q6 2 8 6h-6z" fill="#41464d"/><path d="M8 30h8" stroke="#21252b" stroke-width="1.5"/>',
