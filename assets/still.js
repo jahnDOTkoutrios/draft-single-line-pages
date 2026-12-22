@@ -37,6 +37,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
   const session = new AbortController()
   const listen = (element, type, fn) => element.addEventListener(type, fn, { signal: session.signal })
   let mode, frame, url, sheetImage, job
+  let closing = false, startedOutside = false, renderTask
   let endSession
   const closed = new Promise(resolve => { endSession = resolve })
 
@@ -45,9 +46,22 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     cancel.disabled = true
     message.textContent = 'Cancelling…'
   }
-  function close(event) {
+  function outside(event) {
+    if (event.target !== dialog) return false
+    const box = dialog.getBoundingClientRect()
+    return event.clientX < box.left || event.clientX >= box.right ||
+      event.clientY < box.top || event.clientY >= box.bottom
+  }
+  async function close(event) {
     event.preventDefault()
-    if (job) return stop()
+    if (closing) return
+    if (job && event.type === 'cancel') return stop()
+    closing = true
+    if (job) stop()
+    dialog.classList.add('closing')
+    // Keep the modal and its preview intact until both the fade and any
+    // interrupted render have finished. Reduced motion has no animations.
+    await Promise.allSettled([renderTask, ...dialog.getAnimations().map(a => a.finished)])
     dialog.close()
     endSession()
   }
@@ -67,7 +81,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
   }
   const sizes = new ResizeObserver(alignPill)
   function choose(id) {
-    if (job || (id === mode && frame)) return
+    if (closing || job || (id === mode && frame)) return
     mode = id
     for (const button of picker.children)
       button.setAttribute('aria-pressed', String(button.dataset.view === mode))
@@ -98,7 +112,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     if (active) message.focus({ preventScroll: true })
   }
   async function finish() {
-    if (job) return
+    if (closing || job) return
     job = new AbortController()
     const { signal } = job
     const rayTrace = trace.checked && rig.supportsStudio
@@ -163,7 +177,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
       job = null
       setBusy(false)
       const target = !url ? render : restricted ? el('closeExport') : link
-      target.focus({ preventScroll: true })
+      if (!closing) target.focus({ preventScroll: true })
     }
   }
 
@@ -172,8 +186,14 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     trace.disabled = !rig.supportsStudio
     listen(el('closeExport'), 'click', close)
     listen(dialog, 'cancel', close)
+    // A drag from the image to the backdrop is not an outside click.
+    listen(dialog, 'pointerdown', event => { startedOutside = outside(event) })
+    listen(dialog, 'click', event => {
+      if (startedOutside && outside(event)) close(event)
+      startedOutside = false
+    })
     listen(cancel, 'click', stop)
-    listen(render, 'click', finish)
+    listen(render, 'click', () => { renderTask = finish() })
     listen(trace, 'change', showPreview)
     screen.setAttribute('role', 'button')
     screen.setAttribute('aria-label', 'Next export view')
@@ -208,6 +228,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     listen(dialog, 'close', () => { if (!dialog.open) endSession() })
     await closed
   } finally {
+    dialog.classList.remove('closing')
     notifyHost(false)
     sizes.disconnect()
     picker.classList.remove('sliding')

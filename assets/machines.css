@@ -524,6 +524,7 @@ main.editing #lighting,
   #exportPreview { --preview-vh: 1cqh; }
 }
 #exportPreview::backdrop { background: #14141455; }
+#exportPreview.closing { pointer-events: none; }
 #exportHeader {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
@@ -546,6 +547,12 @@ main.editing #lighting,
 @media (prefers-reduced-motion: no-preference) {
   #exportPreview[open] { animation: export-open .42s var(--wake); }
   #exportPreview[open]::backdrop { animation: export-dim .26s ease-out; }
+  #exportPreview[open].closing { animation: export-close .17s ease-in forwards; }
+  #exportPreview[open].closing::backdrop { animation: export-undim .17s ease-in forwards; }
+  @keyframes export-close {
+    to { opacity: 0; transform: scale(.96); }
+  }
+  @keyframes export-undim { to { opacity: 0; } }
   @keyframes export-open {
     from { opacity: 0; transform: scale(.91); }
     55% { opacity: 1; }
@@ -898,8 +905,14 @@ main.compact #openExport {
   right: auto;
 }
 @media (prefers-reduced-motion: no-preference) {
-  main.compact.switching-view #openExport { visibility: hidden; }
-  body.ready main.compact:not(.switching-view) #openExport {
+  main.switching-view #openExport {
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transform: scale(.8);
+    transition: opacity .16s ease-in, transform .18s ease-in, visibility 0s .18s;
+  }
+  body.ready main:not(.switching-view) #openExport {
     animation: reveal-export .24s var(--wake) backwards;
   }
   /* Older embeds lack the handoff signal on first load. */
