@@ -12,7 +12,11 @@ The plotter starts with blue in the classic palette. Try the [Display P3 palette
 
 Choose **Aa → Position and size** or press **Alt + ↓** in the text field. Drag a corner to resize the lettering proportionally, or drag inside the box to move it. Double-tap inside to fit and centre it again. Tap outside to finish. With a keyboard, use the arrows to move, **+** and **−** to resize, **Home** to centre, **0** to fit and **Enter** to finish.
 
-For a ray-traced still in Animation Studio, pause on a frame and choose **Export → Frame → Ultra → Ray tracing**. Pick a resolution and click **Export current frame**. The preview fills in as each tile finishes. The PNG uses the current camera and project aspect ratio, with the same 16 samples per pixel as the plotter.
+For a ray-traced still in Animation Studio, pause on a frame and choose **Export → Frame → Ultra → Ray tracing**. Pick a resolution and click **Export current frame**. The preview updates during rendering. The PNG uses the current camera and project aspect ratio, with the same 16 samples per pixel as the plotter.
+
+Ray-traced PNGs use the [WebGPU demo](https://gkjohnson.github.io/three-gpu-pathtracer/index.html) renderer on compatible devices. It loads on demand with OIDN colour and normal guides, ACES tone mapping and FSR sharpening at 1. The modules, BVH workers and denoiser weights in `animation/gpu/` belong to the same pinned build. Keep their filenames and update the imports in `animation/webgpu-still.js` together when upgrading. See [third-party notices](animation/gpu/LICENSES.txt).
+
+If WebGPU is unavailable or the render fails, the same still is traced with tiled WebGL. Display P3 exports stay on WebGL to preserve their colour space. Cancelling stops the export. Video renders keep their existing renderer.
 
 Every **Gel Printer** shape uses polished silicone in your chosen colour. For the same finish on the **3D Printer**, choose the **0.8 mm** or **1.2 mm** nozzle. The smaller nozzles and Ribbon use standard filament.
 

@@ -4,7 +4,7 @@ import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=10'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=60'
+import { makeRig, cameras } from './rig.js?v=61'
 import { tracePreview } from './trace-preview.js'
 import {
   detailRenderer,
@@ -2473,7 +2473,7 @@ function exportsUI() {
         if (retry) preview?.reset()
         if (tile) preview?.update(tile)
         el('progress').value = p
-        message.textContent = retry ? 'Retrying with smaller tiles…' : 'Ray tracing ' + Math.floor(p * 100) + '%'
+        message.textContent = retry === 'webgl' ? 'Ray tracing with WebGL…' : retry ? 'Retrying with smaller tiles…' : 'Ray tracing ' + Math.floor(p * 100) + '%'
       })
     } finally {
       screen.hidden = true

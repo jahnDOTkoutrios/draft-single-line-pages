@@ -82,15 +82,45 @@ export function tracedFilament(source) {
   })
 }
 
+// Keep the scene, camera and samples identical when a browser declines WebGPU
+// or loses its device. The existing WebGL retry also covers older P3 exports.
+async function preferredRenderer(width, height) {
+  const gpu = globalThis.navigator?.gpu
+  if (!gpu || inkSpace() !== 'srgb') return
+  const adapter = await gpu.requestAdapter()
+  if (!adapter || Math.max(width, height) > adapter.limits.maxTextureDimension2D) return
+  const { renderGPU } = await import('./webgpu-still.js?v=1')
+  return renderGPU.bind(null, adapter)
+}
+
 // A failed GPU read or a lost context can be transient. Release the entire
 // first session before rebuilding with smaller targets, never switch to raster.
-export async function traceStill(scene, model, lens, width, height, samples, signal, progress, surfaceOnly, create = traceSession) {
+export async function traceStill(scene, model, lens, width, height, samples, signal, progress, surfaceOnly, create = traceSession, preferred = preferredRenderer) {
+  signal?.throwIfAborted()
+  const args = [scene, model, lens, width, height, samples, signal, progress, surfaceOnly]
+  try {
+    const render = await preferred(width, height)
+    signal?.throwIfAborted()
+    if (render) {
+      const session = create(false, render)
+      try {
+        return await session.frame(...args)
+      } finally {
+        await session.dispose()
+      }
+    }
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (error?.name === 'AbortError') throw error
+    console.warn('WebGPU unavailable, retrying the still with WebGL.', error)
+    progress?.(0, 'webgl')
+  }
   for (const compact of [false, true]) {
     signal?.throwIfAborted()
     let session
     try {
       session = create(compact)
-      return await session.frame(scene, model, lens, width, height, samples, signal, progress, surfaceOnly)
+      return await session.frame(...args)
     } catch (error) {
       const graphicsFailure = /context lost|lost its graphics context|could not read the rendered image|out of memory|creating WebGL context/i
       if (signal?.aborted || !graphicsFailure.test(error.message)) throw error
@@ -107,7 +137,7 @@ export async function traceStill(scene, model, lens, width, height, samples, sig
   }
 }
 
-export function traceSession(compact = false) {
+function webGLResources(compact) {
   const renderer = new WebGLRenderer({ preserveDrawingBuffer: true, antialias: false })
   // Three polls parallel shader compilation. Retire this context only after
   // those polls complete, including when a user cancels the first sample.
@@ -145,6 +175,12 @@ export function traceSession(compact = false) {
   tracer.rasterizeScene = tracer.dynamicLowRes = false
   const textureSize = compact ? 1024 : 2048
   tracer.textureSize.set(textureSize, textureSize)
+  return { renderer, compiling, tracer, filter, shader, origin, standardShader, opticalShader, siliconeShader }
+}
+
+export function traceSession(compact = false, renderGPU) {
+  const { renderer, compiling, tracer, filter, shader, origin, standardShader, opticalShader, siliconeShader } =
+    renderGPU ? {} : webGLResources(compact)
   const scene = new Scene()
   scene.background = new Color(0xe9e9e9)
   const ground = new Mesh(
@@ -222,16 +258,6 @@ export function traceSession(compact = false) {
       const mirror = source.userData.machine === 'mirror'
       const optical = bath || mirror
       const plotter = source.userData.machine === 'plotter'
-      // Bound repeated internal reflections between the arm's nested
-      // covers. Restore the normal traversal limit when a film cuts away.
-      tracer.transmissiveBounces = mirror ? 6 : 10
-      let fragment = standardShader
-      if (bath || source.userData.machine === 'printer') fragment = siliconeShader
-      else if (mirror) fragment = opticalShader
-      if (shader.fragmentShader !== fragment) {
-        shader.fragmentShader = fragment
-        shader.needsUpdate = true
-      }
       // Compensate for the cooler plotter light on the neutral backdrop.
       // A trace session can switch machines between consecutive frames.
       ground.material.color.setHex(plotter ? 0xcdcac7 : 0xb7b8ba)
@@ -288,6 +314,17 @@ export function traceSession(compact = false) {
           geometry.dispose()
           finished.delete(shape)
         }
+      }
+      if (renderGPU) return renderGPU(scene, camera, width, height, samples, signal, progress)
+      // Bound repeated internal reflections between the arm's nested
+      // covers. Restore the normal traversal limit when a film cuts away.
+      tracer.transmissiveBounces = mirror ? 6 : 10
+      let fragment = standardShader
+      if (bath || source.userData.machine === 'printer') fragment = siliconeShader
+      else if (mirror) fragment = opticalShader
+      if (shader.fragmentShader !== fragment) {
+        shader.fragmentShader = fragment
+        shader.needsUpdate = true
       }
       renderer.toneMapping = NeutralToneMapping
       const image = document.createElement('canvas')
@@ -357,7 +394,7 @@ export function traceSession(compact = false) {
     },
     async dispose() {
       if (unfinishedImage) unfinishedImage.width = unfinishedImage.height = 1
-      if (!renderer.getContext().isContextLost()) await Promise.allSettled(compiling)
+      if (renderer && !renderer.getContext().isContextLost()) await Promise.allSettled(compiling)
       for (const material of opticalMaterials.values()) {
         material.map?.dispose()
         material.dispose()
@@ -367,6 +404,7 @@ export function traceSession(compact = false) {
       for (const geometry of finished.values()) geometry.dispose()
       finished.clear()
       releaseCrops()
+      if (!renderer) return
       filter.dispose()
       tracer.dispose()
       renderer.dispose()

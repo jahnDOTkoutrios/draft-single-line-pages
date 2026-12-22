@@ -120,7 +120,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     function progress(value, retry, tile) {
       if (signal.aborted) return
       if (retry) {
-        message.textContent = 'Retrying with less memory'
+        message.textContent = retry === 'webgl' ? 'Ray tracing with WebGL' : 'Retrying with less memory'
         preview?.reset()
       }
       if (tile) {

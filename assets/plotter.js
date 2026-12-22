@@ -1,6 +1,6 @@
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=60'
+import { makeRig } from '../animation/rig.js?v=61'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
@@ -12,7 +12,7 @@ import { controls } from './view.js?v=26'
 import { mobileDock } from './dock.js?v=11'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
-import { exportDrawing } from './still.js?v=12'
+import { exportDrawing } from './still.js?v=13'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
