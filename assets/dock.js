@@ -14,6 +14,7 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
   const main = document.querySelector('main')
   const get = id => document.getElementById(id)
   const words = get('words'), entry = get('entry'), draw = get('draw')
+  const inkHex = get('inkHex'), inkEditor = get('inkEditor')
   const viewport = window.visualViewport
   const embedded = window.parent !== window
   const iphone = /iPhone|iPod/.test(navigator.userAgent)
@@ -24,7 +25,7 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
     !document.querySelector('meta[name="plotter-viewport"]')
   main.classList.toggle('legacy-host', !!legacy)
   let compact, wide, frame, parentInset = 0, clippedTop = 0, focusHeight = 0
-  let opening, lastKeyboard = 0
+  let opening, lastKeyboard = 0, inkLift = 0
 
   function endOpening() {
     clearTimeout(opening)
@@ -35,6 +36,21 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
     frame = null
     const active = document.activeElement === words
     const rect = main.getBoundingClientRect()
+    let covered = embedded ? parentInset : Math.max(0, rect.bottom -
+      ((viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight)))
+    const top = main.scrollTop + (embedded ? clippedTop : Math.max(0, (viewport?.offsetTop ?? 0) - rect.top))
+    const bottom = main.clientHeight - covered + main.scrollTop
+    // Keep the hex value and its confirmation button together above the
+    // keyboard. The mixer is anchored to the dock, independent of #entry.
+    if (document.activeElement === inkHex && covered > 36) {
+      const row = get('inkValues')
+      const offsetTop = row.getBoundingClientRect().top - rect.top + main.scrollTop - inkLift
+      inkLift = Math.min(0, editorLift({ offsetTop, offsetHeight: row.offsetHeight }, bottom, top, iphone, installed))
+      inkEditor.style.setProperty('--ink-lift', inkLift + 'px')
+    } else if (inkLift) {
+      inkLift = 0
+      inkEditor.style.removeProperty('--ink-lift')
+    }
     const editing = active && (compact || (embedded && touch.matches))
     main.classList.toggle('editing', editing)
     if (!compact) {
@@ -46,8 +62,6 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
 
     // Measure against the untransformed row so intermediate animation
     // frames cannot feed their own offset back into the next calculation.
-    let covered = embedded ? parentInset : Math.max(0, rect.bottom -
-      ((viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight)))
     const resized = focusHeight - main.clientHeight > 80
     if (active && (covered > 36 || resized)) {
       endOpening()
@@ -59,9 +73,7 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
       covered = Math.max(0, estimate - clippedTop)
     }
     const keyboard = active && (covered > 36 || resized)
-    const bottom = main.clientHeight - covered + main.scrollTop
-    const top = main.scrollTop + (embedded ? clippedTop : Math.max(0, (viewport?.offsetTop ?? 0) - rect.top))
-    const shift = keyboard ? editorLift(entry, bottom, top, iphone, installed) : 0
+    const shift = keyboard ? editorLift(entry, main.clientHeight - covered + main.scrollTop, top, iphone, installed) : 0
     main.classList.toggle('keyboard', keyboard)
     main.style.setProperty('--lift', Math.round(shift) + 'px')
     if (wide && keyboard) {
@@ -126,6 +138,8 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
     }
     schedule()
   })
+  inkHex.addEventListener('focus', schedule)
+  inkHex.addEventListener('blur', schedule)
   words.addEventListener('blur', () => {
     endOpening()
     schedule()

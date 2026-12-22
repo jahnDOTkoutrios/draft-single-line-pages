@@ -237,10 +237,10 @@ main :is(.picker, .compact #palette)[inert] {
   #dock .picker > * { --delay: .21s; clip-path: inset(0); }
   #dock .picker[inert] > * { clip-path: inset(100% 0 0); }
   /* Match the travel to the swatch spacing. */
-  main.compact #palette button:nth-of-type(1) { --offset: 54%; --delay: .24s; }
-  main.compact #palette button:nth-of-type(2) { --offset: 26%; --delay: .2s; }
-  main.compact #palette button:nth-of-type(5) { --offset: -26%; --delay: .2s; }
-  main.compact #palette button:nth-of-type(6) { --offset: -54%; --delay: .24s; }
+  main.compact #palette > button:nth-of-type(1) { --offset: 54%; --delay: .24s; }
+  main.compact #palette > button:nth-of-type(2) { --offset: 26%; --delay: .2s; }
+  main.compact #palette > button:nth-of-type(6) { --offset: -26%; --delay: .2s; }
+  main.compact #palette > button:nth-of-type(7) { --offset: -54%; --delay: .24s; }
   main :is(#dock .picker, .compact #palette) > * {
     transform-origin: var(--origin, 50%) bottom;
     transition: transform .32s var(--delay, .14s) var(--wake), opacity .16s var(--delay, .14s);
@@ -285,6 +285,9 @@ main :is(.picker, .compact #palette)[inert] {
   main:not(.compact:has(#words:focus), :has(#type[aria-expanded=true], #dock [aria-expanded=true], #stage.placing))
     :is(.picker, .compact #palette)[inert] {
     transition: visibility 0s var(--hide-after, .22s);
+  }
+  main.compact #palette:not([inert]) + #inkEditor[inert] {
+    transition: visibility 0s .22s;
   }
   main :is(.picker, .compact #palette):has(:focus-visible)::after,
   main :is(.picker, .compact #palette):has(:focus-visible) > * {
@@ -470,14 +473,6 @@ main.editing #lighting,
   }
 }
 
-#pairInk:not([hidden]), #pairInk label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-#pairInk { justify-content: space-evenly; width: 100%; }
-#pairInk input { width: 32px; height: 32px; padding: 2px; cursor: pointer; }
-
 #exportPreview {
   --preview-vh: 1dvh;
   --footer-height: 44px;
@@ -651,24 +646,14 @@ main.editing #lighting,
 }
 #nozzleAmount::-moz-range-thumb { border: none; width: 16px; height: 16px; background: white; }
 #nozzleAmount:focus-visible { outline: 1px solid var(--sky); border-radius: 12px; }
-#pairInk input {
-  appearance: none;
-  background: transparent;
-  border: 0;
-  padding: 3px;
-  border-radius: 50%;
-}
-#pairInk input::-webkit-color-swatch-wrapper { padding: 0; }
-#pairInk input::-webkit-color-swatch { border: 0; border-radius: 50%; }
-#pairInk input::-moz-color-swatch { border: 0; border-radius: 50%; }
 #stylus .tool:has(.doubleNib) { transform: rotate(-30deg); }
-/* Keep the selectors in place as machine names change and the six
+/* Keep the selectors in place as machine names change and the seven
    swatches give way to the double fineliner's two ink controls. */
 main:not(.compact) #machineOpen { width: var(--machine-width); }
 #machineName { flex: 1; text-align: left; white-space: nowrap; }
 main:not(.compact) #stylus { flex: none; --i: 1; }
-main:not(.compact) #inks { --i: 2; width: 245px; min-width: 0; }
-main:not(.compact) #palette { justify-content: center; overflow: hidden; }
+main:not(.compact) #inks { position: relative; --i: 2; width: 245px; min-width: 0; }
+main:not(.compact) #palette { justify-content: center; overflow: hidden; padding-inline: 9px; }
 main:not(.compact) #actions { --i: 3; }
 main:not(.compact) #pen { width: 78px; padding: 0; gap: 7px; }
 main:not(.compact) #pens { left: 50%; translate: -50% 0; }
@@ -764,7 +749,7 @@ main:not(.compact) #inks[inert] { width: 0; }
 #stage .hardware:focus-visible { outline: 2px solid #007ad4; }
 /* The nozzle name above the dial already indicates keyboard focus. */
 #stage #gelForm:focus-visible { outline-color: transparent; }
-main:has(#words:focus, #typesetting:not([inert]), #machineMenu:not([inert]), #pens:not([inert]), #colourOpen[aria-expanded=true]) .hardware {
+main:has(#words:focus, #typesetting:not([inert]), #machineMenu:not([inert]), #pens:not([inert]), #inkEditor:not([inert]), #colourOpen[aria-expanded=true]) .hardware {
   pointer-events: none;
 }
 #stage .hardware::after {
@@ -1010,4 +995,124 @@ main.compact.legacy-host #dock { padding-right: calc(var(--size) + var(--gap)); 
 main.compact.wide.legacy-host {
   --row: min(693px, 100% - 30px);
   --tools-width: calc((var(--row) - var(--space)) * .45 + 32px);
+}
+
+/* A seventh swatch opens the same mixer as either side of the double nib. */
+#palette #customInk { --colour: var(--sample, #eee); color: var(--ink); }
+#customInk svg { position: relative; width: 15px; height: 15px; }
+#palette #customInk.dark { color: white; }
+#palette #customInk[aria-pressed=true]::before, #palette #pairInk button::before,
+#colourOpen::before, #inkValues label::before { box-shadow: inset 0 0 0 1px #0001; }
+#palette button:focus-visible { outline-offset: -4px; }
+#pairInk:not([hidden]) { display: flex; width: 100%; height: 100%; align-items: center; }
+#pairInk::before { content: ''; width: 1px; height: 22px; background: #e4e4e4; order: 1; }
+#rightInk { order: 2; }
+#palette #pairInk button { flex: 1; gap: 10px; }
+#palette #pairInk button::before { position: static; flex: none; }
+#palette #pairInk button::after { content: none; }
+#palette #pairInk button[aria-expanded=true]::before { outline: 1.5px solid var(--ink); outline-offset: 2px; }
+
+#inkEditor {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  translate: -50% var(--ink-lift, 0px);
+  width: 274px;
+  max-width: calc(100vw - 24px);
+  border-radius: 24px;
+  --menu-shadow: 0 10px 40px #0001, 0 2px 8px #0001;
+}
+main.compact #inkEditor {
+  bottom: calc(100% + var(--menu-gap) + var(--tool-size) + var(--space));
+  width: 100%;
+}
+main.compact.wide #inkEditor {
+  right: 0;
+  left: auto;
+  width: max(100%, 270px);
+  translate: 0 var(--ink-lift, 0px);
+}
+#inkPanel { padding: 14px; }
+#inkPresets:not([hidden]) { display: flex; margin: -7px 0 7px; }
+#inkPresets button { transform: none; flex: 1; height: 38px; outline-offset: -1px; }
+#inkPresets button::before {
+  content: '';
+  border-radius: 50%;
+  background: var(--colour);
+  width: 22px;
+  height: 22px;
+}
+#inkPresets button[aria-pressed=true]::before { outline: 1.5px solid var(--ink); outline-offset: 2px; }
+#inkField {
+  position: relative;
+  height: clamp(72px, 22dvh, 142px);
+  border-radius: 12px;
+  background: linear-gradient(transparent, black), linear-gradient(to right, white, hsl(var(--hue) 100% 50%));
+  box-shadow: inset 0 0 0 1px #0001;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#inkField::after {
+  content: '';
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  translate: -50% -50%;
+  background: var(--sample);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 1px 5px #0006;
+  pointer-events: none;
+}
+#inkHue {
+  --spectrum: linear-gradient(to right, red 10px, yellow, lime, cyan, blue, magenta, red calc(100% - 10px));
+  width: 100%;
+  height: 46px;
+  margin: 0;
+  border-inline: 9px solid transparent;
+  background: var(--spectrum) center / 100% 13px no-repeat,
+    radial-gradient(circle closest-side, red 95%, transparent) left -6px center / 13px 13px no-repeat,
+    radial-gradient(circle closest-side, red 95%, transparent) right -6px center / 13px 13px no-repeat;
+  touch-action: pan-y;
+}
+#inkHue::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: hsl(var(--hue) 100% 50%);
+  border: 3px solid white;
+  box-shadow: 0 1px 5px #0005;
+}
+#inkHue::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: hsl(var(--hue) 100% 50%);
+  border: 3px solid white;
+  box-shadow: 0 1px 5px #0005;
+}
+#inkValues { display: flex; gap: 9px; }
+#inkValues label {
+  background: #f0f0f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 12px;
+  border-radius: 24px;
+}
+#inkValues label::before { content: ''; width: 24px; height: 24px; background: var(--sample); border-radius: 50%; }
+#inkHex { width: 7.5ch; cursor: text; text-transform: uppercase; height: 100%; font-size: 16px; }
+#inkField:focus-visible, #inkHue:focus-visible, #inkValues label:focus-within { outline: 2px solid #19799e; outline-offset: 2px; }
+#inkValues label:has([aria-invalid]) { outline: 2px solid #de392c; }
+#inkApply { width: 44px; height: 44px; background: var(--ink); color: var(--sky); }
+#inkApply:disabled { opacity: .35; }
+@media (max-height: 450px) {
+  #inkField { height: clamp(44px, 100dvh - 315px, 98px); }
+  #inkHue { height: 38px; }
 }

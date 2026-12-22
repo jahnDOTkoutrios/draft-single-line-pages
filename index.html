@@ -12,9 +12,9 @@
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
     <script type="importmap">{"imports":{"./animation/draft.js":"./animation/draft.js?v=ad2f7f79cf2a"}}</script>
-    <script type="module" crossorigin src="./assets/plotter.js?v=85"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=86"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css?v=2">
-    <link rel="stylesheet" href="./assets/machines.css?v=47" />
+    <link rel="stylesheet" href="./assets/machines.css?v=48" />
     <link rel="stylesheet" href="./assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="./assets/focus.css?v=1" />
     <script type="module" src="./assets/focus.js?v=1"></script>
@@ -142,7 +142,28 @@
             <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 10.5 5-5 5 5" /></svg>
           </button>
           <div id="palette" role="group" aria-label="Ink colour">
-            <div id="pairInk" hidden><label>Left <input type="color" id="leftInk"></label><label>Right <input type="color" id="rightInk"></label></div>
+            <div id="pairInk" hidden>
+              <button id="leftInk" aria-controls="inkEditor" aria-expanded="false">Left</button>
+              <button id="rightInk" aria-controls="inkEditor" aria-expanded="false">Right</button>
+            </div>
+            <button id="customInk" aria-label="Custom colour" title="Custom colour" aria-controls="inkEditor" aria-expanded="false">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg>
+            </button>
+          </div>
+          <div id="inkEditor" class="picker" role="group" aria-label="Custom colour" inert>
+            <div id="inkPanel">
+              <div id="inkPresets" hidden></div>
+              <div id="inkField" tabindex="0" role="group" aria-label="Saturation and brightness" aria-describedby="inkHelp">
+                <span class="sr" id="inkHelp">Use left and right for saturation, up and down for brightness. Hold Shift for larger steps.</span>
+              </div>
+              <input id="inkHue" type="range" min="0" max="360" aria-label="Hue" />
+              <div id="inkValues">
+                <label><input id="inkHex" aria-label="Hex colour" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" /></label>
+                <button id="inkApply" aria-label="Apply colour">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-9"/></svg>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
         <div id="actions" class="unit">

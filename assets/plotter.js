@@ -9,7 +9,8 @@ import { bed, work } from './work.js?v=14'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=25'
-import { mobileDock } from './dock.js?v=9'
+import { mobileDock } from './dock.js?v=10'
+import { inkControls, palette } from './inks.js?v=1'
 import { exportDrawing } from './still.js?v=8'
 import { dial, notify } from './dials.js?v=3'
 
@@ -19,14 +20,6 @@ const words = el('words'),
   status = el('status')
 const sound = machineSound()
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-const palette = {
-  Black: '#171920',
-  Blue: '#005fff',
-  Red: '#f93732',
-  Orange: '#ff8000',
-  Green: '#00896a',
-  Violet: '#9e55f6',
-}
 const surfaces = new Map()
 const paper = document.createElement('canvas')
 const coarse = matchMedia('(pointer:coarse)').matches
@@ -337,9 +330,10 @@ for (const event of ['pointerdown', 'focusin'])
   })
 
 const pickers = []
-function picker(button, menu) {
+function picker(button, menu, region = menu, onClose) {
   function open(on) {
     if (on) for (const other of pickers) if (other !== open) other(false)
+    if (!on) onClose?.()
     button.setAttribute('aria-expanded', String(on))
     menu.inert = !on && !button.hidden
     if (menu.id === 'pens') {
@@ -362,7 +356,7 @@ function picker(button, menu) {
   button.onclick = () => open(!expanded())
   for (const event of ['pointerdown', 'focusin'])
     document.addEventListener(event, (e) => {
-      if (expanded() && !button.contains(e.target) && !menu.contains(e.target)) open(false)
+      if (expanded() && !button.contains(e.target) && !region.contains(e.target)) open(false)
     })
   // Pointer activation doesn't always give the button keyboard focus.
   document.addEventListener('keydown', (e) => {
@@ -388,7 +382,14 @@ function picker(button, menu) {
 }
 const models = picker(el('machineOpen'), el('machineMenu'))
 const tools = picker(el('pen'), el('pens'))
-const colours = picker(el('colourOpen'), el('palette'))
+const inks = inkControls((key, color) => {
+  if (active[key] !== color) {
+    active.change({ [key]: color })
+    updateTools()
+  }
+  if (!el('colourOpen').hidden && active.tool !== doublePen) colours.close()
+})
+const colours = picker(el('colourOpen'), el('palette'), el('inks'), inks.close)
 mobileDock(() => view?.resize(), colours, textControls.close)
 const icon = (id) => '<svg viewBox="0 0 32 28" aria-hidden="true">' + machineArt[id] + '</svg>'
 function toolIcon(machine, key) {
@@ -408,44 +409,10 @@ for (const [id, model] of Object.entries(machines)) {
   }
   el('machineOptions').append(row)
 }
-for (const [name, color] of Object.entries(palette)) {
-  const item = document.createElement('button')
-  item.value = color
-  item.setAttribute('aria-label', name)
-  item.style.setProperty('--colour', color)
-  item.onclick = () => {
-    active.change({ color: item.value })
-    updateTools()
-    if (!el('colourOpen').hidden) colours.close()
-  }
-  el('palette').append(item)
-}
-for (const [id, key] of [['leftInk', 'color'], ['rightInk', 'color2']]) {
-  el(id).oninput = () => {
-    active.change({ [key]: el(id).value })
-    updateTools()
-  }
-}
-function updatePalette({ tool, color, color2 }) {
-  const paired = tool === doublePen
-  const swatch = el('colourOpen')
-  swatch.style.setProperty('--ink-one', color)
-  swatch.style.setProperty('--ink-two', color2)
-  swatch.classList.toggle('paired', paired)
-  swatch.setAttribute('aria-label', paired ? 'Left and right ink colours' :
-    el('palette').getAttribute('aria-label') + ', ' + (el('palette').querySelector('[value="' + color + '"]')?.ariaLabel || color))
-  el('pairInk').hidden = !paired
-  el('leftInk').value = color
-  el('rightInk').value = color2
-  for (const item of el('palette').querySelectorAll('button')) {
-    item.hidden = paired
-    item.setAttribute('aria-pressed', String(item.value === color))
-  }
-}
 function updateTools(surface = active) {
   const { machine, tool, color, color2 } = surface
   // Keep the previous inks in the closing palette until it folds away.
-  if (machine !== 'drill') updatePalette(surface)
+  if (machine !== 'drill') inks.update(surface, tool === doublePen)
   el('stylus').style.setProperty('--paint2', color2)
   el('stylus').style.setProperty('--paint', color)
   const key = machine === 'gel' ? surface.gelForm : tool
