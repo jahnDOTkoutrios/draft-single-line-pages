@@ -1216,13 +1216,10 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
   }
-  const loadTracer = () => import('./pathtrace.js?v=22')
-  async function beginTrace() {
-    const { traceSession } = await loadTracer()
-    return traceSession()
-  }
-  function traceFrame(session, width, height, signal) {
-    return session.frame(scene, model, camera, width, height, 8, signal)
+  const loadTracer = () => import('./pathtrace.js?v=23')
+  async function traceMovie(width, height, signal, encode) {
+    const { traceVideo } = await loadTracer()
+    return traceVideo(() => ({ scene, model, camera }), width, height, signal, encode)
   }
   async function tracePNG(width, height, signal, progress, lens = camera, surfaceOnly = false) {
     const { traceStill } = await loadTracer()
@@ -1347,7 +1344,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     }
   }
   return {
-    canvas, resize, setBed, prepareGel, render, captureFrames, beginTrace, traceFrame, tracePNG, stillFrame, renderStill, hardware: !!context,
+    canvas, resize, setBed, prepareGel, render, captureFrames, traceMovie, tracePNG, stillFrame, renderStill, hardware: !!context,
     supportsStudio, beginStudio, endStudio, readyLighting, enableLighting: baked && (value => baked.enable(value)),
   }
 }

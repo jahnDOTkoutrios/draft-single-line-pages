@@ -4,7 +4,7 @@ import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=10'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=61'
+import { makeRig, cameras } from './rig.js?v=62'
 import { tracePreview } from './trace-preview.js'
 import {
   detailRenderer,
@@ -2630,7 +2630,7 @@ function exportsUI() {
         : 'Studio needs a frame encoder. Try a smaller size or choose Ultra.'
     if (traced)
       info.textContent = format
-        ? info.textContent + ' · Ray tracing at 8 samples per pixel takes longer.'
+        ? info.textContent + ' · Ray tracing takes longer. WebGPU uses 16 samples per pixel, WebGL uses 8.'
         : 'Ray tracing needs a frame encoder. Turn it off or try a smaller resolution.'
     start.disabled = !format
     start.textContent = 'Export ' + (format || 'video')
@@ -2697,7 +2697,7 @@ function exportsUI() {
     message.textContent = still ? 'Preparing frame…' : 'Preparing video…'
     const frameTime = time
     const framePose = previewPose
-    let secondary, tracing
+    let secondary
     try {
       rendered = null
       const { offset, duration } = bounds()
@@ -2746,7 +2746,6 @@ function exportsUI() {
         currentBed = null
       }
       configureRender(studio ? 'ultra' : quality.value)
-      if (traced && !still) tracing = await rig.beginTrace()
       const factor =
         studio && rig.hardware
           ? Math.max(1, Math.min(2, Math.sqrt((studio ? 5e6 : 9e6) / (width * height))))
@@ -2779,7 +2778,7 @@ function exportsUI() {
         dialog.scrollTop = 0
         return
       }
-      const result = await renderVideo({
+      const encode = (traceFrame, backend) => renderVideo({
         framesOnly: studio || traced,
         canvas: video,
         width,
@@ -2794,7 +2793,7 @@ function exportsUI() {
           await rig.readyLighting(timeline.clips[currentClip(timeline, at)].machine)
           running.signal.throwIfAborted()
           draw(at)
-          if (tracing) return rig.traceFrame(tracing, width, height, running.signal).then(image => ctx.drawImage(image, 0, 0))
+          if (traceFrame) return ctx.drawImage(await traceFrame(), 0, 0)
           if (ctx) ctx.drawImage(canvas, 0, 0, width, height)
         },
         status(text) {
@@ -2803,12 +2802,15 @@ function exportsUI() {
         },
         progress(p) {
           const value = Math.floor(p * 100)
-          if (value === prev) return
+          if (value === prev && p !== 0) return
           prev = value
           el('progress').value = p
-          message.textContent = label + ' ' + value + '%'
+          message.textContent = label + ' ' + value + '%' + (backend ? ' · ' + backend : '')
         },
       })
+      const result = traced
+        ? await rig.traceMovie(width, height, running.signal, encode)
+        : await encode()
       const filename =
         (studio ? 'Draft-Studio-' : 'Draft-') + project.ratio.replace(':', 'x') + '.' + result.extension
       const record = {
@@ -2847,7 +2849,6 @@ function exportsUI() {
         cancelled ||
         (+res.value <= 720 && +fps.value <= 30 && quality.value === 'draft')
     } finally {
-      await tracing?.dispose()
       if (secondary) secondary.width = secondary.height = 1
       if (studio) {
         rig.endStudio()

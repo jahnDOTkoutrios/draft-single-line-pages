@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { traceStill } from '../animation/pathtrace.js'
+import { traceStill, traceVideo } from '../animation/pathtrace.js'
 
 test('a failed 4K readback retires the device before retrying the same frozen gel shot', async () => {
   const calls = []
@@ -88,4 +88,51 @@ test('cancelling WebGPU never starts a fallback export', async () => {
       }
     }, async () => () => {}), { name: 'AbortError' })
   assert.ok(disposed)
+})
+
+test('video uses one session across cuts and restarts from frame zero on GPU loss', async () => {
+  for (const mode of ['gpu', 'missing', 'lost']) {
+    const log = []
+    let at
+    const view = () => ({ scene: 'scene', model: 'model' + at, camera: 'camera' + at })
+    const result = await traceVideo(view, 960, 540, new AbortController().signal, async (frame, backend) => {
+      log.push(backend)
+      const frames = []
+      for (at = 0; at < 2; at++) frames.push(await frame())
+      return frames
+    }, (_, gpu) => ({
+      frame(scene, model, camera, width, height, samples) {
+        assert.deepEqual([scene, model, camera, width, height],
+          ['scene', 'model' + at, 'camera' + at, 960, 540])
+        log.push(samples)
+        if (gpu && at && mode === 'lost') throw new Error('Device lost')
+        return samples
+      },
+      dispose() { log.push('disposed') },
+    }), async () => mode !== 'missing')
+    const gpu = ['WebGPU', 16, 16, 'disposed']
+    const gl = ['WebGL', 8, 8, 'disposed']
+    assert.deepEqual(log, mode === 'gpu' ? gpu : mode === 'missing' ? gl : [...gpu, ...gl])
+    assert.deepEqual(result, mode === 'gpu' ? [16, 16] : [8, 8])
+  }
+})
+
+test('video cancellation and codec failures release the session without retrying', async () => {
+  for (const cancel of [true, false]) {
+    const job = new AbortController()
+    let disposed = 0
+    await assert.rejects(traceVideo(() => ({}), 960, 540, job.signal, async frame => {
+      await frame()
+      throw new Error('Codec error')
+    }, () => ({
+      frame() {
+        if (cancel) {
+          job.abort()
+          throw new Error('Interrupted')
+        }
+      },
+      dispose() { disposed++ },
+    }), async () => true), cancel ? { name: 'AbortError' } : /Codec error/)
+    assert.equal(disposed, 1)
+  }
 })

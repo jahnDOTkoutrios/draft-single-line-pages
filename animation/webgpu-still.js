@@ -11,7 +11,7 @@ RectAreaLightNode.setLTC(LTC)
 const weights = new URL('./gpu/rt_hdr_alb_nrm-BtuxMGcR.tza', import.meta.url).href
 const ACESFilmicToneMapping = 4
 
-export async function renderGPU(adapter, scene, camera, width, height, samples, signal, progress) {
+export async function createGPU(adapter, width, height, samples, signal) {
   // Fetch before tracing. A missing weights file should go straight to
   // WebGL instead of wasting a full render and failing at the last pass.
   const response = await fetch(weights, { signal })
@@ -63,35 +63,50 @@ export async function renderGPU(adapter, scene, camera, width, height, samples, 
     tracer.addEventListener('progress', event => {
       if (event.samples) count = Math.floor(event.samples.avg)
     })
-    await tracer.setScene(scene, camera)
-    let lastChange = performance.now()
-    for (;;) {
-      signal?.throwIfAborted()
-      if (failure) throw failure
-      tracer.renderSample()
-      if (tracer.complete && denoiser.complete) break
-      if (count > shown) {
-        shown = count
-        lastChange = performance.now()
-        progress?.(count / (samples + 1), false, { ...frame, image: renderer.domElement })
-      }
-      if (performance.now() - lastChange > 90000) throw new Error('WebGPU render stalled')
-      await new Promise(requestAnimationFrame)
-    }
-    // Read in the presentation frame, before the browser recycles the texture.
     const image = document.createElement('canvas')
     image.width = width
     image.height = height
     const ctx = image.getContext('2d')
-    ctx.drawImage(renderer.domElement, 0, 0)
-    await device.queue.onSubmittedWorkDone()
-    signal?.throwIfAborted()
-    if (failure) throw failure
-    if (!ctx.getImageData(width >> 1, height >> 1, 1, 1).data[3])
-      throw new Error('WebGPU returned an empty frame')
-    progress?.(1, false, { ...frame, image })
-    return image
-  } finally {
+    ctx.globalCompositeOperation = 'copy'
+    return { render, dispose }
+
+    // Rebuild the changing scene but keep the device, denoiser and output
+    // canvas for the whole export. The encoder copies each frame immediately.
+    async function render(scene, camera, progress) {
+      signal?.throwIfAborted()
+      if (failure) throw failure
+      count = shown = 0
+      await tracer.setScene(scene, camera)
+      let lastChange = performance.now()
+      for (;;) {
+        signal?.throwIfAborted()
+        if (failure) throw failure
+        tracer.renderSample()
+        if (tracer.complete && denoiser.complete) break
+        if (count > shown) {
+          shown = count
+          lastChange = performance.now()
+          progress?.(count / (samples + 1), false, { ...frame, image: renderer.domElement })
+        }
+        if (performance.now() - lastChange > 90000) throw new Error('WebGPU render stalled')
+        await new Promise(requestAnimationFrame)
+      }
+      // Read in the presentation frame, before the browser recycles the texture.
+      ctx.drawImage(renderer.domElement, 0, 0)
+      await device.queue.onSubmittedWorkDone()
+      signal?.throwIfAborted()
+      if (failure) throw failure
+      if (!ctx.getImageData(width >> 1, height >> 1, 1, 1).data[3])
+        throw new Error('WebGPU returned an empty frame')
+      progress?.(1, false, { ...frame, image })
+      return image
+    }
+  } catch (error) {
+    dispose()
+    throw error
+  }
+
+  function dispose() {
     device?.removeEventListener('uncapturederror', fail)
     tracer?.dispose()
     model?.dispose()

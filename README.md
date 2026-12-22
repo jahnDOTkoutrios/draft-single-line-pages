@@ -16,7 +16,7 @@ For a ray-traced still in Animation Studio, pause on a frame and choose **Export
 
 Ray-traced PNGs use the [WebGPU demo](https://gkjohnson.github.io/three-gpu-pathtracer/index.html) renderer on compatible devices. It loads on demand with OIDN colour and normal guides, ACES tone mapping and FSR sharpening at 1. The modules, BVH workers and denoiser weights in `animation/gpu/` belong to the same pinned build. Keep their filenames and update the imports in `animation/webgpu-still.js` together when upgrading. See [third-party notices](animation/gpu/LICENSES.txt).
 
-If WebGPU is unavailable or the render fails, the same still is traced with tiled WebGL. Display P3 exports stay on WebGL to preserve their colour space. Cancelling stops the export. Video renders keep their existing renderer.
+If WebGPU is unavailable or the render fails, the same still is traced with tiled WebGL. Display P3 exports stay on WebGL to preserve their colour space. Cancelling stops the export. Ray-traced videos use the same 16-sample WebGPU setup as stills and reuse the denoiser across frames. If WebGPU is unavailable, videos use 8-sample WebGL. A WebGPU frame failure restarts the entire video in WebGL to keep the look consistent.
 
 Every **Gel Printer** shape uses polished silicone in your chosen colour. For the same finish on the **3D Printer**, choose the **0.8 mm** or **1.2 mm** nozzle. The smaller nozzles and Ribbon use standard filament.
 

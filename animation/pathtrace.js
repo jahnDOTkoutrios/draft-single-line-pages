@@ -82,15 +82,55 @@ export function tracedFilament(source) {
   })
 }
 
-// Keep the scene, camera and samples identical when a browser declines WebGPU
-// or loses its device. The existing WebGL retry also covers older P3 exports.
+// Keep P3 exports on WebGL to preserve their colour space.
 async function preferredRenderer(width, height) {
   const gpu = globalThis.navigator?.gpu
   if (!gpu || inkSpace() !== 'srgb') return
   const adapter = await gpu.requestAdapter()
   if (!adapter || Math.max(width, height) > adapter.limits.maxTextureDimension2D) return
-  const { renderGPU } = await import('./webgpu-still.js?v=1')
-  return renderGPU.bind(null, adapter)
+  const { createGPU } = await import('./webgpu-still.js?v=2')
+  let gpuSession
+  return {
+    async render(scene, camera, samples, signal, progress) {
+      gpuSession ??= await createGPU(adapter, width, height, samples, signal)
+      return gpuSession.render(scene, camera, progress)
+    },
+    dispose() { gpuSession?.dispose() },
+  }
+}
+
+// Retry the entire encode on a GPU failure so a cut never changes the
+// rendering backend. Codec errors and cancellation belong to the caller.
+export async function traceVideo(currentView, width, height, signal, encode, create = traceSession, preferred = preferredRenderer) {
+  signal.throwIfAborted()
+  let render, frameError
+  async function run(gpu) {
+    signal.throwIfAborted()
+    const session = create(false, gpu)
+    try {
+      return await encode(async () => {
+        // Cuts can replace both objects after the encoder has started.
+        const { scene, model, camera } = currentView()
+        try {
+          return await session.frame(scene, model, camera, width, height, gpu ? 16 : 8, signal)
+        } catch (error) {
+          frameError = error
+          throw error
+        }
+      }, gpu ? 'WebGPU' : 'WebGL')
+    } finally {
+      await session.dispose()
+    }
+  }
+  try {
+    render = await preferred(width, height)
+    if (render) return await run(render)
+  } catch (error) {
+    signal.throwIfAborted()
+    if (error?.name === 'AbortError' || (render && error !== frameError)) throw error
+    console.warn('WebGPU unavailable, restarting video with WebGL.', error)
+  }
+  return run()
 }
 
 // A failed GPU read or a lost context can be transient. Release the entire
@@ -315,7 +355,7 @@ export function traceSession(compact = false, renderGPU) {
           finished.delete(shape)
         }
       }
-      if (renderGPU) return renderGPU(scene, camera, width, height, samples, signal, progress)
+      if (renderGPU) return renderGPU.render(scene, camera, samples, signal, progress)
       // Bound repeated internal reflections between the arm's nested
       // covers. Restore the normal traversal limit when a film cuts away.
       tracer.transmissiveBounces = mirror ? 6 : 10
@@ -404,7 +444,7 @@ export function traceSession(compact = false, renderGPU) {
       for (const geometry of finished.values()) geometry.dispose()
       finished.clear()
       releaseCrops()
-      if (!renderer) return
+      if (renderGPU) return renderGPU.dispose()
       filter.dispose()
       tracer.dispose()
       renderer.dispose()
