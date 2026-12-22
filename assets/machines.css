@@ -671,7 +671,7 @@ main:not(.compact) #pens { left: 50%; translate: -50% 0; }
 #tool svg:not(.nozzle) { transform: rotate(33deg); }
 #tool svg:has(.doubleNib) { transform: rotate(-30deg); }
 :is(#machineIcon, #machineName, #tool) > * { grid-area: 1 / 1; }
-#dock.switching :is(#machineIcon, #tool) { clip-path: inset(-5px); }
+#dock.switching #machineIcon, #tool:has(> svg + svg) { clip-path: inset(-5px); }
 #dock.switching #machineName { --travel: 13px; --shrink: 1; clip-path: inset(-3px 0); }
 
 /* Leave the colour slot mounted so its neighbours move continuously

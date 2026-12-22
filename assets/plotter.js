@@ -409,6 +409,28 @@ for (const [id, model] of Object.entries(machines)) {
   }
   el('machineOptions').append(row)
 }
+function updateToolIcon(machine, key) {
+  const options = [...el('toolOptions').children]
+  const before = options.findIndex(item => item.getAttribute('aria-pressed') === 'true')
+  const after = options.findIndex(item => item.value === key)
+  if (before === after) return
+  options.forEach((item, i) => item.setAttribute('aria-pressed', String(i === after)))
+
+  const slot = el('tool')
+  const previous = slot.firstElementChild
+  slot.innerHTML = toolIcon(machine, key)
+  // A fresh rack belongs to the horizontal machine switch. Within a rack,
+  // slide vertically in list order, leaving the button and chevron alone.
+  if (before < 0 || reduced || !slot.animate) return
+  const distance = after > before ? 32 : -32
+  const timing = { duration: 340, easing: getComputedStyle(slot).getPropertyValue('--wake').trim() }
+  const away = y => ({ translate: '0 ' + y + 'px', scale: .6, opacity: 0 })
+  const centre = { translate: '0 0', scale: 1, opacity: 1 }
+  slot.firstElementChild.animate([away(distance), centre], timing)
+  slot.append(previous)
+  previous.animate([centre, away(-distance)], { ...timing, fill: 'forwards' }).onfinish = () => previous.remove()
+}
+
 function updateTools(surface = active) {
   const { machine, tool, color, color2 } = surface
   // Keep the previous inks in the closing palette until it folds away.
@@ -416,9 +438,8 @@ function updateTools(surface = active) {
   el('stylus').style.setProperty('--paint2', color2)
   el('stylus').style.setProperty('--paint', color)
   const key = machine === 'gel' ? surface.gelForm : tool
-  el('tool').innerHTML = toolIcon(machine, key)
+  updateToolIcon(machine, key)
   el('pen-name').textContent = machine === 'gel' ? gelProfiles[key].name : tool
-  for (const item of el('toolOptions').children) item.setAttribute('aria-pressed', String(item.value === key))
   request()
 }
 
