@@ -99,6 +99,10 @@
   width: var(--machine-width);
   max-height: calc(100dvh - 166px);
 }
+#machineOptions {
+  display: grid;
+  gap: 4px;
+}
 #machineMenu button {
   min-height: 46px;
   justify-content: flex-start;
