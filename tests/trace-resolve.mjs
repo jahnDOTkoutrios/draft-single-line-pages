@@ -183,7 +183,10 @@ test('switching gel and standard shots restores guides and outputs only the fina
   const textured = { isMesh: true, material: new MeshStandardMaterial({ metalness: .79, roughness: .24, vertexColors: true }) }
   const plate = { isMesh: true, name: 'MachinedPlate', material: rail }
   const tank = { isMesh: true, visible: true, material: { transmission: 1 } }
-  const scene = { children: [mesh, tank, housing, sheet, metal, beam, mirror, textured, plate] }
+  const ruler = { isMesh: true, material: new MeshStandardMaterial({ name: 'Scale' }) }
+  const panel = { isMesh: true, material: new MeshStandardMaterial() }
+  panel.material.userData.panelInk = true
+  const scene = { children: [mesh, tank, housing, sheet, metal, beam, mirror, textured, plate, ruler, panel] }
   const uniforms = { map: {} }
   const passes = [], guides = []
   let current = target
@@ -198,6 +201,12 @@ test('switching gel and standard shots restores guides and outputs only the fina
       assert.notEqual(key(housing), key(metal))
       assert.notEqual(key(housing), key(mesh))
       assert.equal(key(beam), key(metal))
+      // Printed panel ink and the plotter scale use the same detail pass,
+      // including on the gel machine where paint needs stronger denoising.
+      assert.equal(key(ruler), key(panel))
+      assert.notEqual(key(panel), key(housing))
+      assert.notEqual(key(panel), key(metal))
+      assert.notEqual(key(panel), key(sheet))
       assert.notEqual(key(mirror), key(metal))
       assert.notEqual(key(textured), key(metal))
       if (guides.length === 2) {
@@ -240,6 +249,8 @@ test('switching gel and standard shots restores guides and outputs only the fina
     beam.material.dispose()
     mirror.material.dispose()
     textured.material.dispose()
+    ruler.material.dispose()
+    panel.material.dispose()
   }
 })
 

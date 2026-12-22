@@ -5,7 +5,7 @@ import { inkSpace } from './ink-color.js'
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
-import { balanceLights, filterRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=10'
+import { balanceLights, filterRadius, tileWindow, createResolve, exportGeometry, transmissionShader } from './trace-resolve.js?v=11'
 import { traceBead } from './trace-gel.js'
 
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -149,7 +149,7 @@ export function traceSession(compact = false) {
   scene.background = new Color(0xe9e9e9)
   const ground = new Mesh(
     new PlaneGeometry(160, 160),
-    new MeshStandardMaterial({ color: 0xb7b8ba, roughness: 0.92 }),
+    new MeshStandardMaterial({ roughness: 0.92 }),
   )
   ground.material.userData.shadowReceiver = true
   ground.rotation.x = -Math.PI / 2
@@ -176,6 +176,7 @@ export function traceSession(compact = false) {
         const finish = new MeshStandardMaterial(bath
           ? { roughness: 0.24, metalness: 0.18, emissive: 0x474e53 }
           : { roughness: 0.52 })
+        finish.userData.panelInk = true
         finish.map = map
         opticalMaterials.set(source, finish)
       }
@@ -220,6 +221,7 @@ export function traceSession(compact = false) {
       const bath = source.userData.machine === 'gel'
       const mirror = source.userData.machine === 'mirror'
       const optical = bath || mirror
+      const plotter = source.userData.machine === 'plotter'
       // Bound repeated internal reflections between the arm's nested
       // covers. Restore the normal traversal limit when a film cuts away.
       tracer.transmissiveBounces = mirror ? 6 : 10
@@ -230,6 +232,9 @@ export function traceSession(compact = false) {
         shader.fragmentShader = fragment
         shader.needsUpdate = true
       }
+      // Compensate for the cooler plotter light on the neutral backdrop.
+      // A trace session can switch machines between consecutive frames.
+      ground.material.color.setHex(plotter ? 0xcdcac7 : 0xb7b8ba)
       if (!surfaceOnly) scene.add(ground)
       scene.environment = source.environment
       scene.environmentIntensity = optical ? 0.49 : 0.53
@@ -238,15 +243,18 @@ export function traceSession(compact = false) {
         // Shape the three panels into strip reflections on curved gel.
         // On the plotter a smaller key keeps the nib shadow legible.
         const distance = light.position.distanceTo(light.target.position)
-        const penKey = source.userData.machine === 'plotter' && light.castShadow
+        const penKey = plotter && light.castShadow
         const width = distance * (penKey ? 0.28 : 0.62),
           height = distance * (penKey ? 0.19 : bath ? 0.16 : light.castShadow ? 0.47 : 0.21)
         const copy = new RectAreaLight(
           light.color,
-          ((bath ? 0.72 : 0.76) * light.intensity * distance ** 2) / (width * height),
+          ((plotter ? 0.49 : bath ? 0.72 : 0.76) * light.intensity * distance ** 2) / (width * height),
           width,
           height,
         )
+        // Cooler, softer panel light keeps white paper below the highlight
+        // roll-off and leaves more room for the sky reflection on the rails.
+        if (plotter) copy.color.multiply(new Color(0xdceaff))
         copy.position.copy(light.position)
         copy.lookAt(light.target.position)
         scene.add(copy)

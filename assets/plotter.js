@@ -1,6 +1,6 @@
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=59'
+import { makeRig } from '../animation/rig.js?v=60'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'

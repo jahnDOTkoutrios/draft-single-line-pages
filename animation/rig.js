@@ -1216,7 +1216,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
   }
-  const loadTracer = () => import('./pathtrace.js?v=20')
+  const loadTracer = () => import('./pathtrace.js?v=21')
   async function beginTrace() {
     const { traceSession } = await loadTracer()
     return traceSession()

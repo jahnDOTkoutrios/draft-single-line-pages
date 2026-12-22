@@ -134,12 +134,14 @@ function makeGuide(source, bath, paper) {
   const normalWeight = metal ? '.32' : silicone ? '.13' : '.15'
   // The plotter legends share a texture with a large expanse of paint.
   // Its printed ink is in guide RGB, so it can still reject neighbours.
-  const legends = ['Fascia', 'Scale', 'Control'].includes(source.name)
+  const legends = source.userData.panelInk || ['Fascia', 'Scale', 'Control'].includes(source.name)
   const matte = !bath && source.roughness >= .4 && source.metalness < .35 &&
     (!source.map || legends) && !source.normalMap && !source.vertexColors
   let alpha = '.75 + .24 * max(0., n.z)'
   if (metal) alpha = '.60'
   if (matte) alpha = '.32 + .16 * n.z'
+  // Keep fine labels separate from matte paint and the rail range at .60.
+  if (legends) alpha = '.54'
   if (paint) alpha = '.45'
   if (source.userData.shadowReceiver || paper) alpha = '0.'
   if (silicone) alpha = '.25 + .08 * n.z'
@@ -190,15 +192,19 @@ const fragment = `
   }
 
   // Follow the least-changing axis across a stair step or a single noisy
-  // pixel. Leave uniform areas, line interiors and straight edges alone.
-  vec3 finishEdge(ivec2 p, ivec2 limit, vec3 center) {
+  // pixel. Measure local contrast in the same pass.
+  vec3 finishEdge(ivec2 p, ivec2 limit, vec3 center, vec4 ref) {
     const ivec2 axes[4] = ivec2[4](ivec2(1,0), ivec2(0,1), ivec2(1,1), ivec2(-1,1));
     vec3 base = sqrt(max(center, vec3(0.)));
     vec3 sum = vec3(0.);
+    vec3 neighbors = vec3(0.), lo = base, hi = base;
     float weight = 0.;
     for (int i = 0; i < 4; i++) {
       vec3 a = sqrt(max(texelFetch(map, clamp(p - axes[i], ivec2(0), limit), 0).rgb, vec3(0.)));
       vec3 b = sqrt(max(texelFetch(map, clamp(p + axes[i], ivec2(0), limit), 0).rgb, vec3(0.)));
+      neighbors += a + b;
+      lo = min(lo, min(a,b));
+      hi = max(hi, max(a,b));
       vec3 diff = a - b;
       float w = 1. / (.003 + dot(diff, diff) + .4 * (dot(a-base,a-base) + dot(b-base,b-base)));
       sum += w * (a + b);
@@ -207,17 +213,34 @@ const fragment = `
     vec3 mean = sum / weight;
     vec3 delta = mean - base;
     float contrast = smoothstep(.0005, .012, dot(delta, delta));
-    vec3 resolved = mix(base, mean, contrast * (bath ? .55 : .38));
+    // Restore contrast after denoising, reusing the eight edge taps. Limit
+    // each channel to the local range to avoid halos along ink and metal.
+    bool label = abs(ref.a - .54) < .01;
+    vec3 span = hi - lo;
+    float range = max(span.r, max(span.g, span.b));
+    float amount = label ? .85 : bath ? .27 : .46;
+    float smoothAmount = label ? .14 : bath ? .51 : .32;
+    vec3 resolved = mix(base, mean, contrast * smoothAmount);
+    vec3 detail = base - neighbors * .125;
+    resolved = clamp(resolved + detail * amount * smoothstep(.025, .15, range), lo, hi);
+    // Subpixel ruler ticks are grey after coverage averaging. Restore their
+    // contrast on pale labels only, leaving solid black and coloured ink alone.
+    if (label) {
+      float ink = dot(hi - resolved, vec3(.2126, .7152, .0722));
+      float light = min(hi.r, min(hi.g, hi.b));
+      float gain = smoothstep(.03, .19, ink) * (1. - smoothstep(.25, .65, ink));
+      resolved *= 1. - .72 * min(ink, .65) * gain * smoothstep(.65, .9, light);
+    }
     return resolved * resolved;
   }
 
   vec3 denoise(ivec2 p, ivec2 limit, vec3 center, vec4 ref) {
     bool floorPixel = ref.a < .05;
-    bool matte = !bath && ref.a >= .05 && ref.a < .5;
+    bool matte = !bath && ref.a >= .05 && ref.a < .56;
     bool paint = isPaint(ref);
     bool silicone = isPrint(ref);
     bool metal = isMetal(ref);
-    if (stride == 0) return finishEdge(p, limit, center);
+    if (stride == 0) return finishEdge(p, limit, center, ref);
     if (stride == 8 && !floorPixel && !matte && !paint && !silicone && !metal) return center;
 
     vec3 base = sqrt(max(center, vec3(0.)));
