@@ -45,6 +45,15 @@
   ],
   "films": [
     {
+      "name": "Gel Printer · Shots 1–9 of 16",
+      "file": "06-Gel-Printer-Shots-01-09.mp4",
+      "bytes": 23892416,
+      "sha256": "407f37ef697ff3e38c41eb1ac5a9470b5112b9f0804ff926275aa6cb594e8f06",
+      "url": "https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-gel-materials-v3/06-Gel-Printer-Shots-01-09.mp4",
+      "size": "1920 × 1080",
+      "seconds": "24.63"
+    },
+    {
       "name": "Overprints · Landscape tracking",
       "file": "Overprints-Landscape-tracking.mp4",
       "bytes": 60857518,

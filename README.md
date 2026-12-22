@@ -31,13 +31,15 @@ Each ZIP includes the editable Blender 5 scene, animated GLB, importer, Studio s
 | Mirror Loom | [16 shots](archive/previews/05-Mirror-Loom.jpg) | [ZIP · 228 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/05-Mirror-Loom.zip) |
 | Gel Printer | [16 shots](archive/previews/06-Gel-Printer.jpg) | [ZIP · 165 MB](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/06-Gel-Printer.zip) |
 
-[**4K stills and all six machine films**](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-renders-v1) · Finished frames appear by machine and shot number. The gallery links each available 3840 × 2160 PNG. Each Full HD MP4 appears after its frame count has been verified.
+[**4K stills and completed machine films**](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-renders-v1) · Finished frames appear by machine and shot number. The gallery links each available 3840 × 2160 PNG. Each Full HD MP4 appears after its frame count has been verified.
 
 ### Pen Plotter · revised strokes
 
 The Pen Plotter ZIP above includes the corrected Blender scene and all 16 updated previews. [Compare the corners](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-pen-strokes-v2/Comparison.png) or [download the revised Shot 13 in 4K](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-pen-strokes-v2/01-Pen-Plotter-Shot-13.png). The [original ZIP](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-scenes-v1/01-Pen-Plotter.zip) and original stills remain available.
 
 ### Gel Printer · translucent silicone
+
+[Watch the first nine shots](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-gel-materials-v3/06-Gel-Printer-Shots-01-09.mp4) of the 16-shot Gel Printer sequence. The Full HD cut runs for 24.63 seconds at 24 fps and ends at frame 591.
 
 [Download the Blender film scene](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-gel-materials-v3/06-Gel-Printer.blend) or [inspect the final frame in Full HD](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/download/overprints-gel-materials-v3/06-Gel-Printer-Frame-0982.png). The film uses a clear bath without bubbles. Polished silicone lets more light through than matte silicone. The [earlier colour blend study](https://github.com/jahnDOTkoutrios/draft-single-line-pages/releases/tag/overprints-gel-blend-v2) and Edition 01 remain available.
 
