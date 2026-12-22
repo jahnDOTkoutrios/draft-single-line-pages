@@ -67,6 +67,7 @@ export function inkControls(commit) {
   const names = new Map()
   let trigger, hsv, draft
 
+  const swatch = custom.querySelector('.swatch')
   for (const [name, color] of Object.entries(palette)) {
     names.set(color, name)
     const item = document.createElement('button')
@@ -74,8 +75,9 @@ export function inkControls(commit) {
     item.setAttribute('aria-label', name)
     item.style.setProperty('--colour', color)
     item.onclick = () => commit('color', color)
+    item.append(swatch.cloneNode(true))
     custom.before(item)
-    const quick = item.cloneNode()
+    const quick = item.cloneNode(true)
     quick.onclick = () => accept(color)
     presets.append(quick)
   }
