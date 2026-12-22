@@ -8,7 +8,7 @@ Choose the three-dot button to export the current frame. It sits at the bottom r
 
 Choose **+** beside the six colour swatches to mix a colour or enter a three- or six-digit hex code. Press **✓** or **Enter** to apply it, or **Escape** to cancel. Each machine remembers its last custom colour until you reload. With the **Double fineliner**, choose **Left** or **Right** to set each nib separately.
 
-The plotter starts with cyan. Try the [classic palette](https://jahndotkoutrios.github.io/draft-single-line-pages/?palette=classic) to switch back to the original six inks for one session. Set `defaultPalette` in `assets/inks.js` to `'classic'` to restore them by default. The new chromatic inks use Display P3 where supported. The hex field shows their nearest clipped sRGB values. Confirming without editing keeps the original P3 ink.
+The plotter starts with blue in the classic palette. Try the [Display P3 palette](https://jahndotkoutrios.github.io/draft-single-line-pages/?palette=vivid) for one session. Set `defaultPalette` in `assets/inks.js` to `'vivid'` to make it the default. The hex field shows clipped sRGB values. Confirming without editing keeps the original P3 ink.
 
 Choose **Aa → Position and size** or press **Alt + ↓** in the text field. Drag a corner to resize the lettering proportionally, or drag inside the box to move it. Double-tap inside to fit and centre it again. Tap outside to finish. With a keyboard, use the arrows to move, **+** and **−** to resize, **Home** to centre, **0** to fit and **Enter** to finish.
 

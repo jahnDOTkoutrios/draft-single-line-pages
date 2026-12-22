@@ -812,7 +812,6 @@ main:not(.compact) #inks[inert] { width: 0; }
   #palette { min-width: 0; padding-inline: 8px; }
   #palette button { min-width: 0; }
   #palette button::before { max-width: 76%; height: auto; aspect-ratio: 1; }
-  #palette button::after { max-width: calc(100% - 4px); height: auto; aspect-ratio: 1; }
 }
 /* Only the touch targets and brief readouts are in the document. */
 #stage .hardware {
@@ -993,7 +992,6 @@ main.compact #dock #palette {
 main.compact #palette::before { content: none; }
 main.compact #palette button { flex: 1; min-width: 0; }
 main.compact #palette button::before { width: clamp(22px,6.7vw,27px); }
-main.compact #palette button::after { width: clamp(28px,8.5vw,34px); }
 main.compact #dock :is(#machineMenu, #pens) {
   bottom: calc(100% + var(--menu-gap));
   max-height: calc(var(--available) - var(--bottom) - var(--tool-size) - var(--menu-gap) - var(--top-inset) - var(--control) - 8px);
@@ -1067,7 +1065,6 @@ main.compact.wide #entry #typesetting {
 }
 main.compact.wide #dock #palette { left: auto; right: 0; width: max(100%, 270px); }
 main.compact.wide #palette button::before { width: 23px; }
-main.compact.wide #palette button::after { width: 29px; }
 main.compact.wide #dock :is(#machineOpen, #pen, #colourOpen) { gap: 4px; }
 main.compact.wide #dock #stylus #pens { --origin: calc(100% - 34px); left: auto; right: 0; translate: none; }
 main.compact.wide .nozzles #toolOptions {
@@ -1089,6 +1086,18 @@ main.compact.legacy-host #dock { padding-right: calc(var(--size) + var(--gap)); 
 main.compact.wide.legacy-host {
   --row: min(693px, 100% - 30px);
   --tools-width: calc((var(--row) - var(--space)) * .45 + 32px);
+}
+
+/* The dot and its ring share one centre throughout the hover animation. */
+#palette > button::after { content: none; }
+#palette > button::before {
+  outline: 1.5px solid transparent;
+  outline-offset: 2px;
+  transition: transform .37s var(--bounce), outline-color .18s;
+}
+#palette > button[aria-pressed=true]::before { outline-color: var(--ink); }
+@media (hover: hover) {
+  #palette > button[aria-pressed=true]:hover::before { transform: scale(1.05); }
 }
 
 /* A seventh swatch opens the same mixer as either side of the double nib. */

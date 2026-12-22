@@ -19,9 +19,9 @@ export const vivid = {
 }
 
 // One switch restores both the swatches and starting inks.
-const defaultPalette = 'vivid'
-const choice = new URLSearchParams(globalThis.location?.search).get('palette') || defaultPalette
-export const useClassic = choice === 'classic'
+const defaultPalette = 'classic'
+const choice = new URLSearchParams(globalThis.location?.search).get('palette')
+export const useClassic = (choice === 'vivid' || choice === 'classic' ? choice : defaultPalette) === 'classic'
 const supported = globalThis.CSS?.supports('color', vivid.Red) ?? true
 export const palette = useClassic ? classic : supported ? vivid :
   Object.fromEntries(Object.entries(vivid).map(([name, value]) => [name, inkHex(value)]))

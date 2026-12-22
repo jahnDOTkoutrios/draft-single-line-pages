@@ -1,8 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { classic, vivid, fromHex, toHex, parseHex } from '../assets/inks.js'
+import { classic, vivid, palette, useClassic, fromHex, toHex, parseHex } from '../assets/inks.js'
 import { inkChannels, inkHex, materialInk } from '../animation/ink-color.js'
 import { U as management } from '../animation/engine-chunk.js'
+
+test('the viewer defaults to the classic six inks', () => {
+  assert.equal(useClassic, true)
+  assert.equal(palette, classic)
+  assert.deepEqual(Object.keys(palette), ['Black', 'Blue', 'Red', 'Orange', 'Green', 'Violet'])
+})
 
 test('the trial palette keeps P3 inks distinct from their sRGB approximations', () => {
   assert.deepEqual(Object.keys(vivid), ['Red', 'Cyan', 'Mint', 'Yellow', 'Grey', 'Black'])
