@@ -4,7 +4,7 @@ import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { drill } from './drill.js?v=2'
 import { printer } from './printer.js?v=5'
-import { gel } from './gel.js?v=24'
+import { gel } from './gel.js?v=25'
 import { cyclesLighting } from './cycles.js?v=5'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
@@ -83,15 +83,9 @@ function lighting(scene, renderer) {
   const fill = new THREE.DirectionalLight()
   const sky = new THREE.HemisphereLight()
   scene.add(key, rim, fill, sky)
-  return function setLighting(width, depth, quality, quick, studio) {
+  return function setLighting(width, depth, quality, quick) {
     if (scene.userData.machine === 'mirror') depth += 1.55
     const icy = scene.userData.machine === 'gel'
-    // Use the existing softboxes for more of the fill. Retain the original
-    // directional lights for the ray tracer, which turns them into panels.
-    const room = hdr && !studio
-    // White enamel needs headroom against the pale background.
-    const exposure = icy ? 0.86 : scene.userData.machine === 'sewing' ? 0.54 : 0.66
-    renderer.toneMappingExposure = room ? exposure : 1
     if (icy) {
       key.position.set(...gelKey)
       key.color.setHex(0xf6fcff)
@@ -105,7 +99,7 @@ function lighting(scene, renderer) {
       sky.color.setHex(0x6a8bab)
       sky.groundColor.setHex(0x273953)
       sky.intensity = 1.12
-      scene.environmentIntensity = room ? 0.43 : 0.23
+      scene.environmentIntensity = 0.23
     } else {
       key.position.set(-7, 12, 6)
       key.color.setHex(16776699)
@@ -118,9 +112,8 @@ function lighting(scene, renderer) {
       fill.intensity = hdr ? 0.54 : 0.72
       sky.color.setHex(hdr ? 5395544 : 9606295)
       sky.groundColor.setHex(hdr ? 10328725 : 14144980)
-      sky.intensity = room ? 1.55 : Math.PI
+      sky.intensity = Math.PI
       scene.environmentIntensity = scene.userData.baked ? 0.47 : 0.36
-      if (room) scene.environmentIntensity += 0.26
       if (scene.userData.baked && hdr) {
         key.intensity *= 0.95
         rim.color.setHex(0xf1f8ff)
@@ -147,7 +140,7 @@ function lighting(scene, renderer) {
     const baked = scene.userData.baked
     const softness = icy ? 0.032 : baked ? 0.021 : 0.008
     shadow.radius = THREE.MathUtils.clamp(softness / texel, icy ? 2 : 1.5, icy ? 12 : baked ? 8 : 4)
-    shadow.intensity = icy ? 0.34 : baked ? 0.46 : 0.77
+    shadow.intensity = icy ? 0.34 : baked ? 0.64 : 0.77
     shadow.normalBias = 0.78 * texel
     shadow.bias = (-0.4 * texel) / (shadow.camera.far - shadow.camera.near)
     Object.assign(shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius })
@@ -517,9 +510,6 @@ function makePaperDetail(model, sheet, bed, quality) {
         '#include <map_fragment>',
         `#include <map_fragment>
        if (any(greaterThan(abs(paperPoint), halfPaper))) discard;
-       // A broad falloff across the sheet, continuous through the detail patch.
-       float across = smoothstep(-1., 1., paperPoint.x / halfPaper.x);
-       diffuseColor.rgb *= mix(vec3(.89,.92,.98), vec3(.98,.97,.95), across);
        if (showNib) {
        vec2 delta = paperPoint - nib.xz;
        float lift = clamp(nib.y, 0.0, 0.4);
@@ -865,7 +855,6 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   scene.add(shadow)
   const floorMaterial = shadow.material
   const bakedFloor = floorMaterial.clone()
-  bakedFloor.opacity = 0.78
   bakedFloor.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <map_fragment>', 'diffuseColor.a *= texture2D(map, vMapUv).r;',
@@ -936,7 +925,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     if (!scene.userData.baked) floorMaterial.map = floorMaps[machine] ??= chassisShadow(machine)
     shadow.material = scene.userData.baked ? bakedFloor : floorMaterial
     fitShadow(shadow, width, depth, machine, scene.userData.baked)
-    setLighting?.(width, depth, qualityLevels[currentQuality], preview, studio)
+    setLighting?.(width, depth, qualityLevels[currentQuality], preview)
   }
   function buildBed(bed, quality, machine) {
     let model
@@ -1060,7 +1049,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
         preview = quick
         if (rig) {
           rig.setPreview(preview)
-          setLighting(bed.width + 1.23, bed.depth + 0.9, qualityLevels[currentQuality], preview, studio)
+          setLighting(bed.width + 1.23, bed.depth + 0.9, qualityLevels[currentQuality], preview)
         }
       }
       if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false)

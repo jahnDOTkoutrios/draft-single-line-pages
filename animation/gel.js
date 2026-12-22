@@ -54,8 +54,8 @@ function suspension(material, half) {
         vec3 centre = tankPoint - vec3(0.,bathHalf.y,0.);
         vec3 exitDistance = (bathHalf + sign(ray) * centre) / max(abs(ray),vec3(0.0001));
         float distanceInGel = max(0.,min(exitDistance.x,min(exitDistance.y,exitDistance.z)));
-        vec3 transmittance = exp(-distanceInGel * vec3(.13,.09,.055));
-        vec3 scatter = vec3(.036,.105,.17);
+        vec3 transmittance = exp(-distanceInGel * vec3(.32,.21,.115));
+        vec3 scatter = vec3(.038,.148,.27);
         outgoingLight = mix(scatter,outgoingLight,transmittance);
         float edge = 1.0 - saturate(dot(normal,geometryViewDir));
         float surface = smoothstep(-.012,.012,tankPoint.y-2.0*bathHalf.y);
@@ -506,8 +506,8 @@ export function gel({ model, bed, group, plaque, detail }) {
   model.add(bath)
   const fluid = detail.refract
     ? new MeshPhysicalMaterial({
-        color: 0xf3fbff,
-        transmission: 1,
+        color: 0xf0faff,
+        transmission: 0.985,
         ior: 1.345,
         thickness: 0.025,
         attenuationColor: 0x82c9eb,
