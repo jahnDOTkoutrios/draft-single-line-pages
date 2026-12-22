@@ -347,6 +347,11 @@ main :is(.picker, .compact #palette)[inert] {
     height: 22px;
   }
 }
+#entry { --type-inset: 3px; }
+.field #type {
+  box-sizing: content-box;
+  padding-left: var(--type-inset);
+}
 @media (max-width: 425px) {
   #entry { --type-origin: 18.5px; }
   .field #type,
@@ -393,7 +398,7 @@ main.editing #openExport {
   transform-origin: center top;
   animation: none;
   transition: none;
-  --origin: var(--type-origin, calc(var(--control) / 2 + 1px));
+  --origin: calc(var(--type-inset) + var(--type-origin, var(--control) / 2 + 1px));
   --menu-shadow: inset 0 0 0 1px #0002, var(--shadow);
   border: none;
   padding: 1px;
