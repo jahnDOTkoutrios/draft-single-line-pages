@@ -57,13 +57,13 @@ function pass(shot, drawing, from, bath) {
 
 // Each machine keeps its own surface. The last pass is live, earlier ones
 // remain in the shared renderer for overprinting, cutting and stacking.
-export function work(machine, color) {
+export function work(machine, color, color2 = secondInk) {
   const home = { x: park.x, z: park.z, h: machine === 'gel' ? gelParkHeight : park.h }
   const state = {
     machine,
     color,
     tool: machines[machine].tools[0],
-    color2: secondInk,
+    color2,
     gelForm: defaultGelForm,
     cutDepth: 1.6,
     paused: false,

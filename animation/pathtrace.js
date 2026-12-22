@@ -1,5 +1,7 @@
 // Export-only dependency bundle: three-gpu-pathtracer 0.0.24, three-mesh-bvh
 // 0.9.8 and Three.js r185. Keep the interactive canvas free while accumulating.
+import { copyPixels } from './readback.js'
+import { inkSpace } from './ink-color.js'
 import { WebGLRenderer, WebGLPathTracer, RectAreaLight, MeshPhysicalMaterial } from './pathtracer-deps.js?v=2'
 import { Scene, Color, DoubleSide, Mesh, NeutralToneMapping, MeshStandardMaterial, PlaneGeometry, CanvasTexture } from './vendor.js?v=6'
 
@@ -25,21 +27,6 @@ export async function finishSample(gl, signal) {
   } finally {
     gl.deleteSync(fence)
   }
-}
-
-function copyPixels(gl, output, x, y, width, height, left, bottom) {
-  const rgba = new Uint8Array(width * height * 4)
-  gl.readPixels(left, bottom, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
-  // The export scene has an opaque background even when the bath is empty.
-  if (gl.isContextLost() || (rgba[3] === 0 && !rgba.some((v, i) => i % 4 === 3 && v)))
-    throw new Error('The graphics device could not read the rendered image.')
-  const tile = output.createImageData(width, height),
-    stride = width * 4
-  for (let line = 0; line < height; line++) {
-    const start = (height - 1 - line) * stride
-    tile.data.set(rgba.subarray(start, start + stride), line * stride)
-  }
-  output.putImageData(tile, x, y)
 }
 
 // Let the ray length through the print supply the tint. The live
@@ -299,7 +286,8 @@ export function traceSession(compact = false) {
       unfinishedImage = image
       image.width = width
       image.height = height
-      const output = image.getContext('2d', { willReadFrequently: true })
+      // The ray tracer reads back encoded bytes in the scene's working primaries.
+      const output = image.getContext('2d', { willReadFrequently: true, colorSpace: inkSpace() })
       if (!output) throw new DOMException('Could not allocate the PNG canvas.', 'EncodingError')
       const view = camera.clone()
       // Bound the floating-point accumulation targets even for a 4K bath.

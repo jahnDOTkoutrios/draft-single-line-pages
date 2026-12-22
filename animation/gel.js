@@ -1,15 +1,16 @@
+import { materialInk } from './ink-color.js'
 import * as T from './vendor.js?v=6'
 // The existing Three.js engine bundle also supplies the glTF physical material.
 import { Qa as MeshPhysicalMaterial } from './engine-chunk.js'
 import { polishedSilicone, tintSilicone } from './silicone.js?v=2'
 import { gelKey } from './gel-light.js?v=3'
 import { crest, outlet, solidFront, strandEnds, wetFoot } from './gel-flow.js?v=5'
-import { gelPigment, pigmentAttributes } from './gel-pigment.js?v=1'
+import { gelPigment, pigmentAttributes } from './gel-pigment.js?v=2'
 import { roundTip } from './gel-round.js?v=2'
 import { defaultGelForm } from './gel-profiles.js?v=3'
 import { penAt } from './sequence.js?v=20'
 
-const silicone = (color = 0xffffff) => polishedSilicone(color, true)
+const silicone = (color = 0xffffff) => polishedSilicone(materialInk(color), true)
 
 // Simulate the longer path through pigmented silicone on the side facing
 // away from the key. This soft falloff is fixed to the bed. The physical
@@ -326,12 +327,12 @@ export function deposits(root) {
       foot.update(flow, form, tip.roll)
       const { normal, color: tint } = foot.geometry.attributes
       foot.geometry.setAttribute('color', absorption(normal, 1, tint))
-      tintSilicone(stream.material, sample?.color ?? color)
+      tintSilicone(stream.material, sample?.color ?? materialInk(color))
       stream.position.set(tip.x, 0.326 + flow.h, tip.z)
       stream.visible = true
       if (flow.bead || flow.rim) {
         const radius = flow.bead || flow.radius * .97
-        tintSilicone(bead.material, sample?.color ?? color)
+        tintSilicone(bead.material, sample?.color ?? materialInk(color))
         if (flow.bead) bead.position.set(tip.x, 0.326 + flow.h - flow.depth - radius, tip.z)
         else bead.position.set(tip.x + flow.x, 0.326 + flow.h - flow.depth, tip.z + flow.z)
         bead.scale.setScalar(radius * (1 - flow.release))
@@ -777,7 +778,7 @@ export function gel({ model, bed, group, plaque, detail }) {
       lastZ = point.z
     }
     pressure.emissiveIntensity = point.ink ? 1.35 : 0.08
-    barrel.color.set(shot.color)
+    barrel.color.set(materialInk(shot.color))
     print(shot, point, flow, form)
   }
 }

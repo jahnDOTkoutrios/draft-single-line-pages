@@ -4,6 +4,7 @@ import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=9'
 import { defaultGelForm, gelValue } from './gel-profiles.js?v=3'
 import { gelBath } from './gel-bend.js'
 import { swept, textFootprint } from './gel-sweep.js?v=2'
+import { inkChannels } from './ink-color.js'
 import { font } from './draft.js'
 
 export const pens = {
@@ -364,6 +365,11 @@ export function penAt(clip, t) {
 // Each nib deposits eight transparent dabs per width. The same dab sequence
 // is used for preview, random access, the moving close-up and video export.
 function dye(color, flow) {
+  const p3 = inkChannels(color)
+  if (p3) {
+    const channels = p3.map(c => (0.08 + 0.84 * c) ** (flow / 8))
+    return 'color(display-p3 ' + channels.join(' ') + ')'
+  }
   return (
     'rgb(' +
     color
@@ -509,8 +515,8 @@ function registration(bg, width, depth) {
 
 // Advance from the last rendered dab. Only a backwards seek or a new sheet
 // requires clearing the texture. A pen lift never uploads fresh paper.
-export function paperRenderer(paper, longSide) {
-  const ink = paper.getContext('2d', { alpha: false, willReadFrequently: true })
+export function paperRenderer(paper, longSide, colorSpace = 'srgb') {
+  const ink = paper.getContext('2d', { colorSpace, alpha: false, willReadFrequently: true })
   let last,
     previous = -1,
     offset = 0,

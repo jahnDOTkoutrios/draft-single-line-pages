@@ -1,3 +1,4 @@
+import { materialInk } from './ink-color.js'
 import * as T from './vendor.js?v=6'
 
 const turn = Math.PI * 2
@@ -451,7 +452,7 @@ export function printer({ model, bed, group, detail, plaque }) {
   return (shot, point) => {
     if (color !== shot.color) {
       color = shot.color
-      plastic.color.set(color)
+      plastic.color.set(materialInk(color))
       thread.color.copy(plastic.color).multiplyScalar(0.77)
     }
     if (tool !== shot.tool) {

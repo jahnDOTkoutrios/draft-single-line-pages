@@ -1,3 +1,4 @@
+import { materialInk } from './ink-color.js'
 import * as T from './vendor.js?v=6'
 import { penAt } from './sequence.js?v=6'
 import { polishedNozzle, polishedSilicone } from './silicone.js?v=2'
@@ -308,8 +309,8 @@ export function filament({ model, detail }) {
     const key = (polished ? 'silicone/' : 'plastic/') + color
     if (!materials.has(key)) {
       materials.set(key, polished
-        ? polishedSilicone(color)
-        : new T.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.04 }))
+        ? polishedSilicone(materialInk(color))
+        : new T.MeshStandardMaterial({ color: materialInk(color), roughness: 0.38, metalness: 0.04 }))
     }
     return materials.get(key)
   }

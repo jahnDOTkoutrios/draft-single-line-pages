@@ -1,3 +1,4 @@
+import { materialInk } from './ink-color.js'
 import { Color, Float32BufferAttribute, MathUtils } from './vendor.js?v=6'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.h - b.h, a.z - b.z)
@@ -32,7 +33,7 @@ export function gelPigment({ shot, base, bodies, points }, finish) {
   const length = width * 2.5
   const arc = new Float64Array(points.length)
   const samples = [], indexByTime = new Map()
-  const pigment = channel(new Color(shot.color), length)
+  const pigment = channel(new Color(materialInk(shot.color)), length)
   const surface = channel(finish(shot.tool), length)
   let change = 0
   for (const [i, p] of points.entries()) {
@@ -44,7 +45,7 @@ export function gelPigment({ shot, base, bodies, points }, finish) {
       // Only fresh material flushes the nozzle. A second switch during
       // a flush starts with the actual mix, even across a travel move.
       const d = arc[i] - (step ? step * (p.time - next.at * base) / (p.time - prev.time) : 0)
-      pigment.change(new Color(next.color), d)
+      pigment.change(new Color(materialInk(next.color)), d)
       surface.change(finish(next.tool), d)
     }
     indexByTime.set(p.time, i)

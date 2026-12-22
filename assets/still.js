@@ -1,6 +1,7 @@
 import { tracePreview } from '../animation/trace-preview.js'
 import { nextView } from './view.js?v=16'
-import { paperRenderer } from '../animation/sequence.js?v=16'
+import { paperRenderer } from '../animation/sequence.js?v=21'
+import { inkSpace } from '../animation/ink-color.js'
 
 const el = id => document.getElementById(id)
 const filenames = { angled: '3d', top: 'overhead', follow: 'follow', attached: 'mounted' }
@@ -64,7 +65,7 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
     image.hidden = link.hidden = hint.hidden = errorText.hidden = true
     render.hidden = previewCanvas.hidden = false
     if (flatSheet && !trace.checked) {
-      paperRenderer(previewCanvas, 1280)(shot.timeline, shot.index, point)
+      paperRenderer(previewCanvas, 1280, inkSpace())(shot.timeline, shot.index, point)
       return
     }
     rig.renderStill(frame, { previewCanvas }).catch(error => {
@@ -110,7 +111,7 @@ export async function exportDrawing(rig, { shot, point }, cameras) {
       signal.throwIfAborted()
       if (!sheetImage && !['drill', 'mirror', 'gel'].includes(shot.machine)) {
         sheetImage = document.createElement('canvas')
-        paperRenderer(sheetImage, 4096)(shot.timeline, shot.index, point)
+        paperRenderer(sheetImage, 4096, inkSpace())(shot.timeline, shot.index, point)
       }
       const blob = flatSheet && !rayTrace
         ? await new Promise(resolve => sheetImage.toBlob(resolve, 'image/png'))

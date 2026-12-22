@@ -1,17 +1,18 @@
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=58'
-import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=20'
+import { makeRig } from '../animation/rig.js?v=59'
+import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
 import { layout, readText, typesetting, setGelForm } from './type.js?v=15'
-import { bed, work } from './work.js?v=14'
+import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=25'
 import { mobileDock } from './dock.js?v=10'
-import { inkControls, palette } from './inks.js?v=1'
-import { exportDrawing } from './still.js?v=8'
+import { inkControls, palette, useClassic } from './inks.js?v=2'
+import { inkSpace } from '../animation/ink-color.js'
+import { exportDrawing } from './still.js?v=9'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
@@ -23,7 +24,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const surfaces = new Map()
 const paper = document.createElement('canvas')
 const coarse = matchMedia('(pointer:coarse)').matches
-const paint = paperRenderer(paper, coarse ? 1400 : 2100)
+let paint
 let lastFrame, exporting = false, contextLost = false
 let active,
   rig,
@@ -474,7 +475,7 @@ function changeDock(next, direction) {
 }
 function switchMachine(id) {
   if (!rig || active?.machine === id) return
-  const next = surfaces.get(id) ?? work(id, active?.color ?? palette.Blue)
+  const next = surfaces.get(id) ?? work(id, active?.color ?? palette.Cyan ?? palette.Blue, palette.Red)
   if (active && !reduced && el('stage').animate) return slideMachine(next)
   showControls(next)
   choose(next)
@@ -683,7 +684,8 @@ async function init() {
   el('palette').inert = true
   refresh()
   try {
-    rig = await makeRig(el('machine'), paper, request)
+    rig = await makeRig(el('machine'), paper, request, !useClassic)
+    paint = paperRenderer(paper, coarse ? 1400 : 2100, inkSpace())
     canvas = rig.canvas
     view = controls(
       canvas,

@@ -1,3 +1,4 @@
+import { materialInk } from './ink-color.js'
 import * as T from './vendor.js?v=6'
 import { machines } from './machines.js'
 
@@ -427,7 +428,7 @@ export function sewing({ model, bed, group, detail, plaque }) {
       selector.rotation.z = (2 - index) * 0.59
       for (let i = 0; i < feet.length; i++) feet[i].visible = i === index
     }
-    thread.color.set(shot.color)
+    thread.color.set(materialInk(shot.color))
     // The presser bears on the cloth when the needle pierces it, then
     // hops clear as the gantry advances. The wheel turns once per stitch.
     // At park the wider satin foot needs extra clearance over the hoop.

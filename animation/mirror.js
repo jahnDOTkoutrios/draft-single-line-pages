@@ -1,3 +1,4 @@
+import { materialInk } from './ink-color.js'
 import * as T from './vendor.js?v=6'
 import { penAt } from './sequence.js?v=7'
 
@@ -35,7 +36,7 @@ export function exposures(clip, bed) {
     if (!len) continue
     const { tool, color } = penAt(clip, (a.time + b.time) / 2)
     if (!colors.has(color)) {
-      const tint = new T.Color(color)
+      const tint = new T.Color(materialInk(color))
       // Dark stock takes a silver reflection when exposed with black.
       if (Math.max(tint.r, tint.g, tint.b) < 0.04) tint.set(0xd0d8e1)
       colors.set(color, tint)
@@ -608,7 +609,7 @@ export function mirror({ model, bed, group, detail }) {
   const tools = Object.keys(profiles)
   return (shot, point) => {
     update(shot, point)
-    tint.color.set(shot.color)
+    tint.color.set(materialInk(shot.color))
     beam.color.copy(tint.color).lerp(white, 0.29)
     const n = tools.indexOf(shot.tool)
     drum.rotation.y = (n * TAU) / 5

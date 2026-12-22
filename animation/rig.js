@@ -1,14 +1,16 @@
+import { copyPixels } from './readback.js'
+import { enableP3, inkSpace, materialInk } from './ink-color.js'
 import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { drill } from './drill.js?v=2'
-import { printer } from './printer.js?v=4'
-import { gel } from './gel.js?v=22'
+import { printer } from './printer.js?v=5'
+import { gel } from './gel.js?v=23'
 import { cyclesLighting } from './cycles.js?v=5'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
-import { mirror, armSize } from './mirror.js?v=3'
-import { sewing } from './sewing.js'
-import { filament } from './filament.js?v=2'
+import { mirror, armSize } from './mirror.js?v=4'
+import { sewing } from './sewing.js?v=2'
+import { filament } from './filament.js?v=3'
 import * as THREE from './vendor.js?v=6'
 import { X as WebGLRenderTarget } from './engine-chunk.js'
 import { resizeBed, fasciaImage, rulerImage } from './resize.js?v=6'
@@ -150,7 +152,7 @@ function lighting(scene, renderer) {
 function printedSurface(image, anisotropy = 4) {
   const texture = new THREE.CanvasTexture(image)
   texture.flipY = false
-  texture.colorSpace = THREE.SRGBColorSpace
+  texture.colorSpace = image.getContext?.('2d')?.getContextAttributes?.().colorSpace ?? THREE.SRGBColorSpace
   texture.anisotropy = anisotropy
   return texture
 }
@@ -739,11 +741,11 @@ function parts(model, paper, environment, bed, detail) {
       }
       if (color !== pen.color) {
         color = pen.color
-        for (const piece of tinted) piece.material.color.set(color)
+        for (const piece of tinted) piece.material.color.set(materialInk(color))
       }
       if (tool === doublePen && color2 !== (pen.color2 ?? secondInk)) {
         color2 = group.userData.color2 = pen.color2 ?? secondInk
-        for (const piece of secondaryTint) piece.material.color.set(color2)
+        for (const piece of secondaryTint) piece.material.color.set(materialInk(color2))
       }
       const dialChanged = speed !== pen.speed
       if (dialChanged) {
@@ -820,7 +822,7 @@ export async function openMachineDisplay(
   return display
 }
 
-export async function makeRig(element, paper, redraw = () => {}) {
+export async function makeRig(element, paper, redraw = () => {}, wideGamut = false) {
   const [gltf, shadowMap] = await Promise.all([
     new THREE.GLTFLoader().loadAsync(new URL('../plotter.glb?v=3', import.meta.url).href),
     new THREE.TextureLoader().loadAsync(new URL('../shadow.png', import.meta.url).href),
@@ -828,6 +830,11 @@ export async function makeRig(element, paper, redraw = () => {}) {
   const display = await openMachineDisplay(element)
   const { canvas, context } = display
   const renderer = display.renderer ?? (await import('./software.js?v=18')).softwareRenderer(canvas, paper)
+  // WebKit with P3 drawing buffers but no unpackColorSpace converts WebGL
+  // to sRGB in both drawImage and toBlob. Remember this before Three assigns it.
+  const nativeUpload = context && 'unpackColorSpace' in context
+  if (context && wideGamut) enableP3(renderer)
+  const readP3 = !nativeUpload && inkSpace() === 'display-p3'
   const scene = new THREE.Scene()
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 60)
   const mount = new THREE.PerspectiveCamera(42, 1, 0.005, 60)
@@ -1209,7 +1216,7 @@ export async function makeRig(element, paper, redraw = () => {}) {
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
   }
-  const loadTracer = () => import('./pathtrace.js?v=19')
+  const loadTracer = () => import('./pathtrace.js?v=20')
   async function beginTrace() {
     const { traceSession } = await loadTracer()
     return traceSession()
@@ -1284,7 +1291,12 @@ export async function makeRig(element, paper, redraw = () => {}) {
     const map = sheetImage && printedSurface(sheetImage, 4)
     const w = canvas.width, h = canvas.height, quick = preview
     try {
-      if (map) sheet.material.map = map
+      if (map) {
+        // The tracer has a separate Three bundle. Use its sRGB transfer
+        // (identical to P3) to unpack raw paper channels without conversion.
+        if (trace) map.colorSpace = THREE.SRGBColorSpace
+        sheet.material.map = map
+      }
       if (shot.machine === 'mirror') rig.update({ ...shot, ...pose }, tip)
       if (surfaceOnly) {
         contacts.value = false
@@ -1301,11 +1313,24 @@ export async function makeRig(element, paper, redraw = () => {}) {
       resize(Math.round(width * factor), Math.round(height * factor), false)
       if (context) renderer.shadowMap.needsUpdate = true
       renderer.render(scene, lens, null, surfaceOnly)
-      if (previewCanvas) {
-        previewCanvas.width = canvas.width
-        previewCanvas.height = canvas.height
-        previewCanvas.getContext('2d').drawImage(canvas, 0, 0)
-        return
+      if (previewCanvas || readP3) {
+        const image = previewCanvas ?? document.createElement('canvas')
+        image.width = canvas.width
+        image.height = canvas.height
+        try {
+          const output = image.getContext('2d', { colorSpace: inkSpace() })
+          if (readP3) {
+            // Bound temporary memory even at 4K.
+            for (let y = 0; y < image.height; y += 128) {
+              const rows = Math.min(128, image.height - y)
+              copyPixels(context, output, 0, y, image.width, rows, 0, image.height - y - rows)
+            }
+          } else output.drawImage(canvas, 0, 0)
+          if (!previewCanvas) return await new Promise(resolve => image.toBlob(resolve, 'image/png'))
+          return
+        } finally {
+          if (!previewCanvas) image.width = image.height = 1
+        }
       }
       return new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
     } finally {

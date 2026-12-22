@@ -1,4 +1,6 @@
-export const palette = {
+import { p3Ink, inkHex } from '../animation/ink-color.js'
+
+export const classic = {
   Black: '#171920',
   Blue: '#005fff',
   Red: '#f93732',
@@ -6,6 +8,23 @@ export const palette = {
   Green: '#00896a',
   Violet: '#9e55f6',
 }
+
+export const vivid = {
+  Red: p3Ink(1, .3098, .3098),
+  Cyan: p3Ink(0, .6706, .9412),
+  Mint: p3Ink(.4235, .9059, .6431),
+  Yellow: p3Ink(1, .9, 0),
+  Grey: '#b8b8b8',
+  Black: '#000000',
+}
+
+// One switch restores both the swatches and starting inks.
+const defaultPalette = 'vivid'
+const choice = new URLSearchParams(globalThis.location?.search).get('palette') || defaultPalette
+export const useClassic = choice === 'classic'
+const supported = globalThis.CSS?.supports('color', vivid.Red) ?? true
+export const palette = useClassic ? classic : supported ? vivid :
+  Object.fromEntries(Object.entries(vivid).map(([name, value]) => [name, inkHex(value)]))
 
 export function parseHex(text) {
   const match = /^#?([a-f0-9]{3}|[a-f0-9]{6})$/i.exec(text.trim())
@@ -70,7 +89,7 @@ export function inkControls(commit) {
     hue.value = hsv.h
     apply.disabled = false
     hex.removeAttribute('aria-invalid')
-    if (document.activeElement !== hex) hex.value = value.toUpperCase()
+    if (document.activeElement !== hex) hex.value = inkHex(value).toUpperCase()
     for (const item of presets.children) item.setAttribute('aria-pressed', String(item.value === value))
   }
   function close() {
@@ -87,7 +106,7 @@ export function inkControls(commit) {
     trigger.setAttribute('aria-expanded', 'true')
     panel.setAttribute('aria-label', button === custom ? 'Custom colour' : button.textContent + ' ink')
     presets.hidden = button === custom
-    hsv = fromHex(button.value)
+    hsv = fromHex(inkHex(button.value))
     preview(button.value)
     panel.inert = false
     if (button.matches(':focus-visible')) field.focus({ preventScroll: true })
@@ -132,7 +151,7 @@ export function inkControls(commit) {
     hsv = fromHex(draft, hsv.h)
     preview(draft)
   }
-  hex.onblur = () => { if (draft) hex.value = draft.toUpperCase() }
+  hex.onblur = () => { if (draft) hex.value = inkHex(draft).toUpperCase() }
   hue.oninput = () => {
     hsv.h = hue.valueAsNumber
     preview(toHex(hsv))
