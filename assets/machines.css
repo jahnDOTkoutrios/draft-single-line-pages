@@ -541,12 +541,8 @@ main.editing #lighting,
   box-shadow: 0 1px 5px #0002;
 }
 #exportCameras button:focus-visible { outline-offset: -2px; }
-#exportCameras button span { white-space: pre; }
 @container export (max-width: 550px) {
   #exportCameras button { padding: 0 7px; font-size: 13px; }
-}
-@container export (max-width: 328px) or (420px <= width <= 465px) {
-  #exportCameras button span { display: none; }
 }
 @container export (max-width: 419px) {
   #exportTitle { display: block; }
