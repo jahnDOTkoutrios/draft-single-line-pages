@@ -73,6 +73,35 @@ test('the fully opaque parts clear opposite edges on portrait and landscape scre
   }
 })
 
+test('the bed, left rail, right rail and pen cross the frame in order and retrace on exit', () => {
+  const model = new Group(), pen = new Group(), left = new Group(), right = new Group()
+  left.name = 'Track'
+  right.name = 'Track001'
+  left.position.x = -2
+  right.position.x = 2
+  model.add(pen, left, right)
+  const parts = { moving: [], pen }
+  const camera = new OrthographicCamera(-5, 5, 3, -3)
+  const enter = sequence(), leave = sequence(true)
+  function sample(motion, t) {
+    const pose = motion.at(t)
+    let locations
+    motion.draw('plotter', model, parts, () => {
+      const toolY = pen.position.y - pose.panY * (camera.top - camera.bottom)
+      locations = [pose.panY, -left.position.x, right.position.x, toolY]
+    }, camera)
+    return locations
+  }
+  // At one quarter of the entrance the bed is almost in place. Compare
+  // the remaining fraction of each path independently of its length.
+  const start = sample(enter, 0), end = sample(enter, .35)
+  const mid = sample(enter, .25)
+  const [bed, first, second, tool] = mid.map((x, i) => (x - end[i]) / (start[i] - end[i]))
+  assert.ok(bed < first && first < second && second < tool)
+  assert.ok(first < .03 && second > .05 && tool > .15)
+  assert.deepEqual(sample(leave, .75), mid)
+})
+
 test('returning to the terminal reverses an entrance in place without dimming the stage', () => {
   const motion = machineEntrance(), clock = { currentTime: 600, playbackRate: 1 }
   motion.play({ animate(frames) {

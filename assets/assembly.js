@@ -13,6 +13,15 @@ const plans = {
 
 const fraction = (time, start, end) => Math.min(1, Math.max(0, (time - start) / (end - start)))
 
+// Give the trip across the frame its own extra time. The bed arrives
+// first, then the two sides, then the gantry and tool. Related parts use
+// the same local start so they stay together on the way through the edge.
+const stagger = .14
+function flightDelay(edge, start) {
+  const wave = edge === 'top' ? .11 : edge === 1 ? .065 : .02
+  return wave + .06 * start
+}
+
 // The outer groups enter from the top or either side (-1, +1). Their
 // children inherit that travel and only need local offsets for assembly.
 // Everything else, including the print, rides in with the bed.
@@ -21,8 +30,9 @@ function tracksFor(machine, model, components) {
   const parts = { ...components }
   const tracks = []
   function slide(nodes, start, end, x, y, z, edge) {
+    const delay = edge === undefined ? 0 : flightDelay(edge, start)
     for (const node of Array.isArray(nodes) ? nodes : [nodes]) {
-      tracks.push({ node, start, end, x, y, z, edge, rest: node.position.clone() })
+      tracks.push({ node, start, end, x, y, z, edge, delay, rest: node.position.clone() })
     }
   }
   if (machine === 'gel' || machine === 'drill') {
@@ -45,10 +55,10 @@ function flight(phase, end) {
   return (1 - fraction(phase, 0, end)) ** 3
 }
 
-export const machineEntrance = () => machineAssembly(false, 1640)
+export const machineEntrance = () => machineAssembly(false, Math.round(1640 * (1 + stagger)))
 // The host slides the entire iframe away in 880 ms on return to the terminal.
 const terminalExit = 800
-export const machineExit = (terminal = false) => machineAssembly(true, terminal ? terminalExit : 1180)
+export const machineExit = (terminal = false) => machineAssembly(true, terminal ? terminalExit : Math.round(1180 * (1 + stagger)))
 
 function machineAssembly(leaving, duration) {
   const up = new Vector3(), right = new Vector3()
@@ -67,8 +77,9 @@ function machineAssembly(leaving, duration) {
     view(target) {
       // Reverse the camera move and every part's track on the same clock.
       const elapsed = (clock?.currentTime ?? 0) / duration
-      phase = leaving ? 1 - elapsed : elapsed
-      time = fraction(phase, .23, 1)
+      phase = (leaving ? 1 - elapsed : elapsed) * (1 + stagger)
+      // Keep the original pause in the exploded pose and the seating speed.
+      time = fraction(phase - stagger, .23, 1)
       const close = target.follow || target.mounted || target.zoom > 135
       const wide = { yaw: 25, tilt: 34, zoom: Math.min(target.zoom, 73), panY: .07 * target.viewport.height }
       const progress = fraction(time, close ? .57 : .25, 1)
@@ -84,18 +95,18 @@ function machineAssembly(leaving, duration) {
       const { tracks, syncAssembly } = motion
       // Only the wide, orthographic part of the shot crosses the frame.
       // Use the camera's axes so tall phones and wide monitors both clear.
-      const travelling = phase < .42 && camera?.isOrthographicCamera
+      const travelling = phase < .42 + stagger && camera?.isOrthographicCamera
       if (travelling) {
         up.set(0, camera.top - camera.bottom, 0).applyQuaternion(camera.quaternion)
         right.set(camera.right - camera.left, 0, 0).applyQuaternion(camera.quaternion)
       }
-      for (const { node, rest, x, y, z, start, end, edge } of tracks) {
+      for (const { node, rest, x, y, z, start, end, edge, delay } of tracks) {
         rest.copy(node.position)
         const t = fraction(time, start, end)
         const offset = 1 - t * t * (3 - 2 * t)
         node.position.set(rest.x + x * offset, rest.y + y * offset, rest.z + z * offset)
         if (travelling && edge !== undefined) {
-          const travel = flight(phase, .35 + .13 * start)
+          const travel = flight(phase - delay, .35 + .13 * start)
           node.position.addScaledVector(up, drop)
           if (edge === 'top') node.position.addScaledVector(up, .86 * travel)
           else node.position.addScaledVector(right, edge * .56 * travel)
