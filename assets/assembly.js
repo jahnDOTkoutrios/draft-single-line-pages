@@ -85,6 +85,12 @@ function machineAssembly(leaving, duration) {
         seconds: duration / (1000 * Math.abs(clock.playbackRate)),
       }
     },
+    // The tray travels empty. Use the reversible parts clock to raise the
+    // surface as the head seats, preserving any manually drained level.
+    gelLevel(level = 1) {
+      const t = fraction(time, .16, .96)
+      return level * t * t * (3 - 2 * t)
+    },
     view(target) {
       // Reverse the camera move and every part's track on the same clock.
       const elapsed = (clock?.currentTime ?? 0) / duration

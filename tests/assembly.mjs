@@ -14,12 +14,32 @@ function sequence(leaving = false) {
   return {
     duration,
     draw: motion.draw,
+    gelLevel: motion.gelLevel,
     at(fraction, view = target) {
       clock.currentTime = fraction * duration
       return motion.view(view)
     },
   }
 }
+
+test('gel travels empty and fills and drains on the same reversible parts clock', () => {
+  const arrival = sequence(), exit = sequence(true)
+  let previous = 0
+  for (let i = 0; i <= 100; i++) {
+    const t = i / 100
+    arrival.at(t)
+    exit.at(1 - t)
+    const level = arrival.gelLevel()
+    assert.ok(level >= previous && level <= 1)
+    assert.ok(Math.abs(level - exit.gelLevel()) < 1e-10)
+    assert.equal(arrival.gelLevel(0), 0)
+    assert.ok(Math.abs(arrival.gelLevel(.4) - level * .4) < 1e-10)
+    if (t <= .42) assert.equal(level, 0)
+    if (t === .7) assert.ok(level > .4 && level < .6)
+    if (t >= .98) assert.equal(level, 1)
+    previous = level
+  }
+})
 
 test('plotter rails seat first, then the carriage and finally the pen, without moving the paper', () => {
   const model = new Group()

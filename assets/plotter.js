@@ -1,7 +1,7 @@
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=8'
 import { makeRig } from '../animation/rig.js?v=70'
-import { machineEntrance, machineExit } from './assembly.js?v=7'
+import { machineEntrance, machineExit } from './assembly.js?v=8'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
@@ -79,7 +79,7 @@ function frame(now) {
   const pose = view.pose(dt)
   const shot = {
     ...(assembly ? assembly.view(pose) : pose),
-    gelLevel: active.gelLevel,
+    gelLevel: machine === 'gel' && assembly ? assembly.gelLevel(active.gelLevel) : active.gelLevel,
     gelForm: active.gelForm,
     printingForm: active.running ? timeline.clips[index].shot.gelForm : active.gelForm,
     drained: active.drained,
