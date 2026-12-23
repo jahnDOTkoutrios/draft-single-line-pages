@@ -1,4 +1,5 @@
 import {mp4,webm} from './vendor.js?v=6'
+import {sampleRate, soundtrack} from './soundtrack.js'
 
 function h264Level(width, height, fps) {
   const blocks = Math.ceil(width / 16) * Math.ceil(height / 16)
@@ -23,7 +24,7 @@ async function bounded(promise, signal, ms = 15000) {
     cancel = () => reject(new DOMException('Export cancelled', 'AbortError'))
     signal?.addEventListener('abort', cancel)
     if (signal?.aborted) cancel()
-    timer = setTimeout(() => reject(new Error('The video encoder stopped responding.')), ms)
+    timer = setTimeout(() => reject(new Error('The encoder stopped responding.')), ms)
   })
   try {
     return await Promise.race([promise, limit])
@@ -33,7 +34,18 @@ async function bounded(promise, signal, ms = 15000) {
   }
 }
 
-async function* formats(width, height, fps, signal) {
+async function audioConfig(format, signal) {
+  if (!globalThis.AudioEncoder?.isConfigSupported || !globalThis.AudioData || !globalThis.OfflineAudioContext) return
+  const codec = format === 'MP4' ? 'mp4a.40.2' : 'opus'
+  const config = {codec, sampleRate, numberOfChannels: 1, bitrate: 128000}
+  try {
+    if ((await bounded(AudioEncoder.isConfigSupported(config), signal, 2200)).supported) return config
+  } catch {
+    checkCancelled(signal)
+  }
+}
+
+async function* formats(width, height, fps, signal, sound) {
   const bitrate = Math.round(Math.max(2e6, Math.min(60e6, width * height * fps * 0.19)))
   if (globalThis.VideoEncoder?.isConfigSupported && globalThis.VideoFrame) {
     const level = h264Level(width, height, fps)
@@ -48,14 +60,17 @@ async function* formats(width, height, fps, signal) {
       if (format === 'MP4') config.avc = {format: 'avc'}
       try {
         const {supported} = await bounded(VideoEncoder.isConfigSupported(config), signal, 2200)
-        if (supported) yield {format, config, track}
+        if (!supported) continue
+        const audio = sound ? await audioConfig(format, signal) : undefined
+        if (!sound || audio) yield {format, config, track, audio}
       } catch {
         checkCancelled(signal)
         // Some browsers reject unfamiliar codec strings instead of reporting false.
       }
     }
   }
-  if (!globalThis.MediaRecorder || !globalThis.HTMLCanvasElement?.prototype.captureStream) return
+  // Real-time capture cannot mux the offline track. Never silently drop it.
+  if (sound || !globalThis.MediaRecorder || !globalThis.HTMLCanvasElement?.prototype.captureStream) return
   if (!MediaRecorder.isTypeSupported) {
     yield {format: 'video', bitrate}
     return
@@ -68,8 +83,8 @@ async function* formats(width, height, fps, signal) {
   }
 }
 
-export async function videoFormat(width, height, fps, framesOnly = false) {
-  for await (const option of formats(width, height, fps)) {
+export async function videoFormat(width, height, fps, framesOnly = false, sound = false) {
+  for await (const option of formats(width, height, fps, undefined, sound)) {
     if (option.config || !framesOnly) return option.format
   }
   return null
@@ -108,7 +123,76 @@ function movieTarget(container, format) {
   }
 }
 
-async function encodeFrames(settings, {format, config, track}) {
+// Complete the small audio track before starting an expensive render. Feed
+// compressed packets to the muxer alongside their corresponding frames.
+async function encodeSound({sound, duration, signal}, config) {
+  const aac = config.codec === 'mp4a.40.2'
+  const packet = aac ? 1024 : 960
+  const chunks = []
+  let metadata, failure, samples = 0
+  const encoder = new AudioEncoder({
+    output(chunk, meta) {
+      if (meta?.decoderConfig) metadata = meta
+      chunks.push(chunk)
+    },
+    error(error) { failure = error }
+  })
+  const timestamp = n => Math.round(n * 1e6 / sampleRate)
+  try {
+    encoder.configure(config)
+    for await (const block of soundtrack(sound, duration, signal)) {
+      for (let i = 0; i < block.length; i += packet) {
+        checkCancelled(signal)
+        if (failure) throw failure
+        const data = block.subarray(i, i + packet)
+        const frame = new AudioData({
+          format: 'f32', sampleRate, numberOfChannels: 1,
+          numberOfFrames: data.length, timestamp: timestamp(samples), data
+        })
+        try {
+          encoder.encode(frame)
+        } finally {
+          frame.close()
+        }
+        samples += data.length
+        if (encoder.encodeQueueSize > 32) await delay(0)
+      }
+    }
+    await bounded(encoder.flush(), signal)
+    if (failure) throw failure
+  } finally {
+    if (encoder.state !== 'closed') encoder.close()
+  }
+  const expected = Math.ceil(samples / packet)
+  if (!expected || chunks.length < expected) throw new Error('The audio encoder dropped samples.')
+  // Apple AAC emits two priming packets plus end padding. Some encoders
+  // already compensate, so only skip excess packets. Opus uses pre-skip.
+  const skip = aac ? Math.min(2, chunks.length - expected) : 0
+  const count = aac ? expected : chunks.length
+  let next = 0
+  return {
+    count,
+    track: {codec: aac ? 'aac' : 'A_OPUS', numberOfChannels: 1, sampleRate},
+    write(muxer, until) {
+      while (next < count && next * packet < until * sampleRate) {
+        const chunk = chunks[next + skip]
+        const time = timestamp(next * packet)
+        const meta = next === 0 ? metadata : undefined
+        if (aac) {
+          const bytes = new Uint8Array(chunk.byteLength)
+          chunk.copyTo(bytes)
+          const end = timestamp(Math.min(samples, (next + 1) * packet))
+          muxer.addAudioChunkRaw(bytes, chunk.type, time, end - time, meta)
+        } else {
+          muxer.addAudioChunk(chunk, meta, time)
+        }
+        next++
+      }
+    }
+  }
+}
+
+async function encodeFrames(settings, {format, config, track, audio}) {
   const {canvas, draw, width, height, fps, duration, signal, progress} = settings
   const container = format === 'MP4' ? mp4 : webm
   const count = Math.ceil(duration * fps)
@@ -116,6 +200,12 @@ async function encodeFrames(settings, {format, config, track}) {
   const video = {codec: track, width, height, frameRate: fps}
   const options = {target: output.target, video}
   if (format === 'MP4') options.fastStart = {expectedVideoChunks: count}
+  const audioTrack = audio && await encodeSound(settings, audio)
+  if (audioTrack) {
+    options.audio = audioTrack.track
+    if (options.fastStart) options.fastStart.expectedAudioChunks = audioTrack.count
+  }
+  checkCancelled(signal)
   const muxer = new container.Muxer(options)
   let failure
   let written = 0
@@ -124,6 +214,7 @@ async function encodeFrames(settings, {format, config, track}) {
       try {
         muxer.addVideoChunk(chunk, metadata)
         written++
+        audioTrack?.write(muxer, written === count ? Infinity : written / fps)
       } catch (error) {
         failure = error
       }
@@ -248,7 +339,7 @@ export async function renderVideo(settings) {
       }
     }
   }
-  for await (const option of formats(width, height, fps, signal)) {
+  for await (const option of formats(width, height, fps, signal, settings.sound)) {
     checkCancelled(signal)
     if (settings.framesOnly && !option.config) break
     if (lastError || !option.config)

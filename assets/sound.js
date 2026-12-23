@@ -1,22 +1,12 @@
-// A shared motor, resonator and filtered noise source follow the actual tool path.
-export function machineSound() {
-  const Audio = window.AudioContext || window.webkitAudioContext
-  const silent = { motion() {}, detents() {} }
-  if (!Audio) return silent
-  let ctx,
-    motor,
-    body,
-    friction,
-    click,
-    visible = true,
-    tileTravel = 0,
-    previous
+// The live viewer and offline movie export use the same machine voices.
+// Offline callers schedule motion on the project clock, without playing it.
+export function machineVoices(ctx, random = Math.random) {
+  let motor, body, friction, click, previous, t, tileTravel = 0
   function voice(source, frequency) {
     const gain = ctx.createGain()
     gain.gain.value = 0
     source.connect(gain).connect(ctx.destination)
     return (hz, volume, decay = 0.1) => {
-      const t = ctx.currentTime
       frequency.setTargetAtTime(hz, t, 0.018)
       gain.gain.cancelScheduledValues(t)
       gain.gain.setTargetAtTime(volume, t, 0.009)
@@ -31,14 +21,13 @@ export function machineSound() {
     return voice(osc, osc.frequency)
   }
   function init() {
-    ctx = new Audio()
     motor = oscillator('triangle')
     body = oscillator('sine')
     click = oscillator('triangle')
     const noise = ctx.createBufferSource()
     noise.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
     const samples = noise.buffer.getChannelData(0)
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
+    for (let i = 0; i < samples.length; i++) samples[i] = random() * 2 - 1
     noise.loop = true
     const filter = ctx.createBiquadFilter()
     filter.type = 'bandpass'
@@ -47,56 +36,14 @@ export function machineSound() {
     noise.start()
     friction = voice(filter, filter.frequency)
   }
-  function silence() {
-    if (!ctx) return
+  init()
+  function silence(at = ctx.currentTime) {
+    t = at
     previous = null
     for (const voice of [motor, body, friction, click]) voice(120, 0)
   }
-  // Start immediately where autoplay is allowed. A sandboxed mobile frame
-  // may need its own user gesture before the context can run.
-  try {
-    init()
-  } catch {
-    return silent
-  }
-  function resume() {
-    if (ctx.state !== 'running') ctx.resume().catch(() => {})
-  }
-  for (const event of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
-    document.addEventListener(event, resume, { capture: true, passive: true })
-  document.addEventListener('visibilitychange', silence)
-  window.addEventListener('pagehide', silence)
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting
-    if (!visible) silence()
-  }).observe(document.querySelector('#stage'))
-
-  let nextTick = 0
-  function detents(count) {
-    if (!count || !visible || document.hidden) return
-    resume()
-    for (let i = 0; i < count; i++) {
-      const t = Math.max(ctx.currentTime, nextTick)
-      const strike = ctx.createOscillator()
-      const envelope = ctx.createGain()
-      strike.type = 'triangle'
-      strike.frequency.setValueAtTime(1150, t)
-      strike.frequency.exponentialRampToValueAtTime(410, t + 0.012)
-      envelope.gain.setValueAtTime(0, t)
-      envelope.gain.linearRampToValueAtTime(0.038, t + 0.001)
-      envelope.gain.exponentialRampToValueAtTime(0.0001, t + 0.018)
-      strike.connect(envelope).connect(ctx.destination)
-      strike.start(t)
-      strike.stop(t + 0.019)
-      nextTick = t + 0.025
-    }
-  }
-  function motion(machine, point, playing, dt) {
-    if (!visible || ctx.state !== 'running') return
-    if (!playing) {
-      if (previous) silence()
-      return
-    }
+  function motion(machine, point, dt, at = ctx.currentTime) {
+    t = at
     const last = previous
     previous = { ...point, machine }
     if (!last || last.machine !== machine || !dt) {
@@ -150,6 +97,61 @@ export function machineSound() {
         }
         break
     }
+  }
+  return { motion, silence }
+}
+
+export function machineSound() {
+  const Audio = window.AudioContext || window.webkitAudioContext
+  const silent = { motion() {}, detents() {} }
+  if (!Audio) return silent
+  let ctx, synth, visible = true, active = false
+  // Start immediately where autoplay is allowed. A sandboxed mobile frame
+  // may need its own user gesture before the context can run.
+  try {
+    ctx = new Audio()
+    synth = machineVoices(ctx)
+  } catch {
+    return silent
+  }
+  const silence = () => synth.silence()
+  function resume() {
+    if (ctx.state !== 'running') ctx.resume().catch(() => {})
+  }
+  for (const event of ['pointerdown', 'pointerup', 'touchend', 'keydown'])
+    document.addEventListener(event, resume, { capture: true, passive: true })
+  document.addEventListener('visibilitychange', silence)
+  window.addEventListener('pagehide', silence)
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting
+    if (!visible) silence()
+  }).observe(document.querySelector('#stage'))
+
+  let nextTick = 0
+  function detents(count) {
+    if (!count || !visible || document.hidden) return
+    resume()
+    for (let i = 0; i < count; i++) {
+      const t = Math.max(ctx.currentTime, nextTick)
+      const strike = ctx.createOscillator()
+      const envelope = ctx.createGain()
+      strike.type = 'triangle'
+      strike.frequency.setValueAtTime(1150, t)
+      strike.frequency.exponentialRampToValueAtTime(410, t + 0.012)
+      envelope.gain.setValueAtTime(0, t)
+      envelope.gain.linearRampToValueAtTime(0.038, t + 0.001)
+      envelope.gain.exponentialRampToValueAtTime(0.0001, t + 0.018)
+      strike.connect(envelope).connect(ctx.destination)
+      strike.start(t)
+      strike.stop(t + 0.019)
+      nextTick = t + 0.025
+    }
+  }
+  function motion(machine, point, playing, dt) {
+    if (!visible || ctx.state !== 'running') return
+    if (playing) synth.motion(machine, point, dt)
+    else if (active) silence()
+    active = playing
   }
   return { motion, detents }
 }

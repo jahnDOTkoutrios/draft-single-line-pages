@@ -23,7 +23,7 @@ import { toolArt as penIcons, machineArt } from './tool-art.js?v=7'
 import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=36'
 import { gelProfiles, defaultGelForm } from './gel-profiles.js?v=3'
 import { study, crossCuts } from './study.js'
-import { videoFormat, renderVideo } from './export.js?v=8'
+import { videoFormat, renderVideo } from './export.js?v=9'
 
 const el = (id) => document.getElementById(id)
 let canvas
@@ -491,6 +491,7 @@ function flushView() {
     fps: el('fps').value,
     resolution: el('resolution').value,
     exportQuality: el('exportQuality').value,
+    videoSound: el('videoSound').checked,
   })
 }
 function rememberView() {
@@ -2430,6 +2431,12 @@ function dimensions(short) {
 function exportsUI() {
   const dialog = el('exportDialog')
   const quality = el('exportQuality')
+  const sound = el('videoSound')
+  if (!window.AudioEncoder || !window.AudioData || !window.OfflineAudioContext || !window.VideoEncoder) {
+    sound.checked = false
+    sound.disabled = true
+    sound.labels[0].title = 'This browser cannot encode machine sound.'
+  }
   if (!rig.supportsStudio) {
     if (quality.value === 'studio') quality.value = 'ultra'
     quality.querySelector('[value="studio"]').remove()
@@ -2505,6 +2512,7 @@ function exportsUI() {
     still = mode === 'frame'
     for (const name of formats) el(name + 'Mode').setAttribute('aria-pressed', String(mode === name))
     quality.labels[0].hidden = quality.parentElement.hidden = blender
+    sound.labels[0].hidden = blender || still
     for (const field of [range, fps]) field.labels[0].hidden = field.parentElement.hidden = still
     settings()
   }
@@ -2531,6 +2539,7 @@ function exportsUI() {
     const rateText = mode === 'frames' ? rate + ' fps' : 'Real-time capture'
     el('videoMeta').textContent =
       (record.traced ? 'Studio (Ray tracing) · ' : record.studio ? 'Studio · ' : '') +
+      (record.sound ? 'Sound · ' : '') +
       width +
       ' × ' +
       height +
@@ -2607,7 +2616,7 @@ function exportsUI() {
     }
     let format
     try {
-      format = await videoFormat(width, height, +fps.value, traced)
+      format = await videoFormat(width, height, +fps.value, traced, sound.checked)
     } catch {}
     if (id !== check) return
     info.textContent = format
@@ -2617,12 +2626,15 @@ function exportsUI() {
       info.textContent = format
         ? info.textContent + ' · Ray tracing takes longer. WebGPU uses 16 samples per pixel, WebGL uses 8.'
         : 'Ray tracing needs a frame encoder. Try a smaller resolution or choose Ultra.'
+    if (!format && sound.checked)
+      info.textContent = 'This browser cannot export sound at these settings. Try a smaller size or turn off machine sound.'
     start.disabled = !format
     start.textContent = 'Export ' + (format || 'video')
     if (!format && !traced && (+res.value > 720 || +fps.value > 30)) el('retrySmall').hidden = false
   }
   range.onchange =
     res.onchange =
+    sound.onchange =
     quality.onchange = () => {
       rememberView()
       message.textContent = ''
@@ -2750,6 +2762,7 @@ function exportsUI() {
       }
       const encode = (traceFrame, backend) => renderVideo({
         framesOnly: traced,
+        sound: sound.checked ? { clips: timeline.clips, offset } : null,
         canvas: secondary || canvas,
         width,
         height,
@@ -2785,6 +2798,7 @@ function exportsUI() {
       const record = {
         blob: result.blob,
         traced,
+        sound: sound.checked,
         mode: result.mode,
         filename,
         width,
@@ -2832,6 +2846,7 @@ async function init() {
   setup()
   const restored = vault.load()
   const view = restored?.view
+  el('videoSound').checked = view?.videoSound !== false
   if (!restored?.recovered && !vault.invalid()) showSaveState()
   project = specimen(innerWidth <= 700 ? '9:16' : '16:9')
   openingPreview = JSON.stringify(project)

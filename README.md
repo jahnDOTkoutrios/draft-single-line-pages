@@ -14,6 +14,8 @@ Choose **Aa → Position and size** or press **Alt + ↓** in the text field. Dr
 
 In Animation Studio, open **Export**, choose **Video** or **Frame** and set **Render quality** to **Studio (Ray tracing)**. For a still, pause on the desired frame first. The PNG uses the current camera and project aspect ratio. **Ultra** is the highest quality without ray tracing.
 
+**Export → Video → Include machine sound** adds the machine's motor, tool and contact sounds to MP4 (AAC) or WebM (Opus). The track follows the selected shot or full sequence, including print speed, pauses and machine changes. Sound is on by default where supported. Uncheck it for a silent video or to use real-time recording in older browsers.
+
 Ray-traced PNGs use the [WebGPU demo](https://gkjohnson.github.io/three-gpu-pathtracer/index.html) renderer on compatible devices. It loads on demand with OIDN colour and normal guides, ACES tone mapping and FSR sharpening at 1. The modules, BVH workers and denoiser weights in `animation/gpu/` belong to the same pinned build. Keep their filenames and update the imports in `animation/webgpu-still.js` together when upgrading. See [third-party notices](animation/gpu/LICENSES.txt).
 
 If WebGPU is unavailable or the render fails, the same still is traced with tiled WebGL. Display P3 exports stay on WebGL to preserve their colour space. Cancelling stops the export. Ray-traced videos use the same 16-sample WebGPU setup as stills and reuse the denoiser across frames. If WebGPU is unavailable, videos use 8-sample WebGL. A WebGPU frame failure restarts the entire video in WebGL to keep the look consistent.
