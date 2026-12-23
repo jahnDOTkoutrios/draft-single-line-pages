@@ -1,7 +1,7 @@
 import { toolLabel } from '../animation/silicone.js?v=2'
-import { machineSound } from './sound.js?v=5'
+import { machineSound } from './sound.js?v=7'
 import { makeRig } from '../animation/rig.js?v=70'
-import { machineEntrance, machineExit } from './assembly.js?v=6'
+import { machineEntrance, machineExit } from './assembly.js?v=7'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
@@ -71,6 +71,7 @@ function frame(now) {
   const { timeline } = active
   if (machine === 'gel' && (timeline !== previous || (running && !active.running))) syncGelForm()
   sound.motion(machine, point, moving && active.running && !el('stage').inert, dt)
+  if (assembly) sound.assembly(machine, assembly)
   const index = timeline.clips.length - 1
   const dirty = paint(timeline, index, point)
   const pose = view.pose(dt)
@@ -600,6 +601,7 @@ async function transitionMachine(next) {
     await assembly.play(stage)
   } finally {
     assembly = null
+    sound.assembly()
     last = null
     stage.style.visibility = viewerVisible === false ? 'hidden' : ''
     if (next) {
@@ -803,6 +805,7 @@ async function init() {
       event.preventDefault()
       contextLost = true
       last = null
+      sound.assembly()
       if (lastFrame) sound.motion(active.machine, lastFrame.point, false, 0)
     })
     canvas.addEventListener('webglcontextrestored', () => {

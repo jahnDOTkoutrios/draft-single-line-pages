@@ -101,9 +101,42 @@ export function machineVoices(ctx, random = Math.random) {
   return { motion, silence }
 }
 
+// Each 3.4 s slot holds a staggered entrance at 0 s and a release at 2 s.
+// Seek into the clip if audio unlocks after the animation has started.
+const assemblyOrder = ['plotter', 'drill', 'printer', 'sewing', 'mirror', 'gel']
+export function assemblyVoice(ctx, buffer) {
+  let current
+  return function sync(machine, motion) {
+    const time = motion?.audioTime()
+    const slot = assemblyOrder.indexOf(machine)
+    const play = time && time.progress < 1 && slot >= 0 && ctx.state === 'running'
+    if (current) {
+      if (play && current.motion === motion && current.leaving === time.leaving) return
+      const now = ctx.currentTime
+      current.gain.setTargetAtTime(0, now, .002)
+      current.source.stop(now + .012)
+      current = null
+    }
+    if (!play) return
+    const { leaving, progress, seconds } = time
+    const length = leaving ? 1.345 : 1.869
+    const offset = slot * 3.4 + (leaving ? 2 : 0) + progress * length
+    const source = ctx.createBufferSource()
+    const level = ctx.createGain()
+    const now = ctx.currentTime
+    level.gain.setValueAtTime(0, now)
+    level.gain.linearRampToValueAtTime(.32, now + .005)
+    source.buffer = buffer
+    source.playbackRate.value = length / seconds
+    source.connect(level).connect(ctx.destination)
+    source.start(now, offset, length * (1 - progress))
+    current = { source, gain: level.gain, motion, leaving }
+  }
+}
+
 export function machineSound() {
   const Audio = window.AudioContext || window.webkitAudioContext
-  const silent = { motion() {}, detents() {} }
+  const silent = { motion() {}, detents() {}, assembly() {} }
   if (!Audio) return silent
   let ctx, synth, visible = true, active = false
   // Start immediately where autoplay is allowed. A sandboxed mobile frame
@@ -114,7 +147,19 @@ export function machineSound() {
   } catch {
     return silent
   }
-  const silence = () => synth.silence()
+  let sync
+  fetch(new URL('./assembly.mp3', import.meta.url))
+    .then(response => response.arrayBuffer())
+    .then(data => ctx.decodeAudioData(data))
+    .then(buffer => { sync = assemblyVoice(ctx, buffer) })
+    .catch(() => {}) // The motors and controls also work without the clip.
+  function assembly(machine, motion) {
+    sync?.(machine, visible && !document.hidden ? motion : null)
+  }
+  function silence() {
+    synth.silence()
+    sync?.()
+  }
   function resume() {
     if (ctx.state !== 'running') ctx.resume().catch(() => {})
   }
@@ -150,8 +195,8 @@ export function machineSound() {
   function motion(machine, point, playing, dt) {
     if (!visible || ctx.state !== 'running') return
     if (playing) synth.motion(machine, point, dt)
-    else if (active) silence()
+    else if (active) synth.silence()
     active = playing
   }
-  return { motion, detents }
+  return { motion, detents, assembly }
 }

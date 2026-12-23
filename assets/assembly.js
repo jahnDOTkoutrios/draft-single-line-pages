@@ -74,6 +74,17 @@ function machineAssembly(leaving, duration) {
     setVisible(visible) {
       if (!leaving && clock) clock.playbackRate = visible ? 1 : -duration / terminalExit
     },
+    // Use the same clock for the sound, including a mid-entrance reversal.
+    audioTime() {
+      if (clock?.currentTime == null || !clock.playbackRate) return null
+      const reverse = clock.playbackRate < 0
+      const progress = fraction(clock.currentTime, 0, duration)
+      return {
+        leaving: leaving || reverse,
+        progress: reverse ? 1 - progress : progress,
+        seconds: duration / (1000 * Math.abs(clock.playbackRate)),
+      }
+    },
     view(target) {
       // Reverse the camera move and every part's track on the same clock.
       const elapsed = (clock?.currentTime ?? 0) / duration
