@@ -1,7 +1,7 @@
 import { toolLabel } from '../animation/silicone.js?v=2'
-import { machineSound } from './sound.js?v=9'
+import { machineSound } from './sound.js?v=10'
 import { makeRig } from '../animation/rig.js?v=70'
-import { machineEntrance, machineExit } from './assembly.js?v=8'
+import { machineEntrance, machineExit } from './assembly.js?v=9'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
@@ -94,6 +94,7 @@ function frame(now) {
     seconds: timeline.clips[index].write + active.time,
     layerStart: 0,
   }
+  sound.tank(machine === 'gel' ? shot.gelLevel : null, active.drained, assembly)
   const setting = machine === 'gel' && gelProfiles[active.gelForm].setting
   if (setting) shot[setting.key] = gelValue(active)
   const camera = rig.render(shot, point, point, dirty, null, assembly)

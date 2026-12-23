@@ -87,6 +87,16 @@ function machineAssembly(leaving, duration) {
     },
     // The tray travels empty. Use the reversible parts clock to raise the
     // surface as the head seats, preserving any manually drained level.
+    gelTime() {
+      const clock = this.audioTime()
+      const t = fraction(time, .16, .96)
+      if (!clock || t <= 0 || t >= 1) return null
+      return {
+        leaving: clock.leaving,
+        progress: clock.leaving ? 1 - t : t,
+        seconds: clock.seconds * .8 * .77 / (1 + stagger),
+      }
+    },
     gelLevel(level = 1) {
       const t = fraction(time, .16, .96)
       return level * t * t * (3 - 2 * t)

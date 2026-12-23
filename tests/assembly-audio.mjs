@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { machineEntrance, machineExit } from '../assets/assembly.js'
-import { assemblyVoice, firstMachineAudio } from '../assets/sound.js'
+import { assemblyVoice, firstMachineAudio, tankVoice } from '../assets/sound.js'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' does not match ' + b)
 
@@ -104,4 +104,37 @@ test('a blocked iframe passes sound timing to its host only until its own audio 
   events.length = 0
   firstMachineAudio(ctx, { postMessage: data => events.push(data) }).assembly('plotter', motion)
   assert.deepEqual(events.map(e => e.command), ['release'])
+})
+
+test('tank foley follows the surface, stops when drained and reverses on a manual refill', () => {
+  const { ctx, clock, stage, played } = fixture()
+  const tank = tankVoice(ctx, {})
+  const entry = machineEntrance()
+  entry.play(stage)
+  const pose = { yaw: 20, tilt: 40, zoom: 100, viewport: { height: 1, center: .5 } }
+  const draw = fraction => {
+    clock.currentTime = clock.duration * fraction
+    entry.view(pose)
+    tank(entry.gelLevel(), false, entry)
+  }
+  draw(.32)
+  assert.equal(played.length, 0)
+  draw(.7)
+  draw(.71)
+  assert.equal(played.length, 1)
+  near(played[0].rate, 1 / (1.87 * .8 * .77 / 1.14))
+  entry.setVisible(false)
+  draw(.69)
+  assert.ok(played[1].offset > 1 && played[0].node.stopped)
+  draw(.15)
+  assert.ok(played[1].node.stopped)
+  tank(.75, true)
+  tank(.5, true)
+  tank(.5, false)
+  tank(1, false)
+  assert.equal(played.length, 4)
+  near(played[2].offset, 1.25)
+  near(played[3].offset, .5)
+  near(played[3].rate, 1.25)
+  assert.ok(played.every(p => p.node.stopped))
 })

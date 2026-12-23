@@ -105,11 +105,34 @@ export function machineVoices(ctx, random = Math.random) {
 // Seek into the clip if audio unlocks after the animation has started.
 const assemblyOrder = ['plotter', 'drill', 'printer', 'sewing', 'mirror', 'gel']
 export function assemblyVoice(ctx, buffer) {
-  let current
+  const cue = timedVoice(ctx, buffer)
   return function sync(machine, motion) {
-    const time = motion?.audioTime()
     const slot = assemblyOrder.indexOf(machine)
-    const play = time && time.progress < 1 && slot >= 0 && ctx.state === 'running'
+    const time = slot < 0 ? null : motion?.audioTime()
+    const leaving = time?.leaving
+    cue(motion, time, slot * 3.4 + (leaving ? 2 : 0), leaving ? 1.345 : 1.869, .32)
+  }
+}
+
+// Filling and draining are separate one-second recordings. The assembly
+// clock also handles a reversal partway through the terminal transition.
+export function tankVoice(ctx, buffer) {
+  const cue = timedVoice(ctx, buffer)
+  return (level, drained, motion) => {
+    let time = null
+    if (level > 0 && level < 1) {
+      time = motion ? motion.gelTime() : {
+        leaving: !!drained, progress: drained ? 1 - level : level, seconds: .8,
+      }
+    }
+    cue(motion, time, time?.leaving ? 1 : 0, 1, .16)
+  }
+}
+
+function timedVoice(ctx, buffer) {
+  let current
+  return (motion, time, start, length, volume) => {
+    const play = time && time.progress < 1 && ctx.state === 'running'
     if (current) {
       if (play && current.motion === motion && current.leaving === time.leaving) return
       const now = ctx.currentTime
@@ -119,13 +142,12 @@ export function assemblyVoice(ctx, buffer) {
     }
     if (!play) return
     const { leaving, progress, seconds } = time
-    const length = leaving ? 1.345 : 1.869
-    const offset = slot * 3.4 + (leaving ? 2 : 0) + progress * length
+    const offset = start + progress * length
     const source = ctx.createBufferSource()
     const level = ctx.createGain()
     const now = ctx.currentTime
     level.gain.setValueAtTime(0, now)
-    level.gain.linearRampToValueAtTime(.32, now + .005)
+    level.gain.linearRampToValueAtTime(volume, now + .005)
     source.buffer = buffer
     source.playbackRate.value = length / seconds
     source.connect(level).connect(ctx.destination)
@@ -181,7 +203,7 @@ export function firstMachineAudio(ctx, host) {
 
 export function machineSound() {
   const Audio = window.AudioContext || window.webkitAudioContext
-  const silent = { motion() {}, detents() {}, assembly() {} }
+  const silent = { motion() {}, detents() {}, assembly() {}, tank() {} }
   if (!Audio) return silent
   let ctx, synth, visible = true, active = false
   // Start immediately where autoplay is allowed. A sandboxed mobile frame
@@ -208,7 +230,21 @@ export function machineSound() {
     host?.assembly(machine, current)
     sync?.(machine, current)
   }
+  // Load liquid foley only on the first visit to the gel machine.
+  let liquid, loadingTank = false
+  function tank(level, drained, motion) {
+    if (!loadingTank && level != null) {
+      loadingTank = true
+      fetch(new URL('./gel-tank.mp3?v=1', import.meta.url))
+        .then(response => response.arrayBuffer())
+        .then(data => ctx.decodeAudioData(data))
+        .then(buffer => { liquid = tankVoice(ctx, buffer) })
+        .catch(() => {}) // Manual and automatic fill still work without sound.
+    }
+    liquid?.(visible && !document.hidden ? level : null, drained, motion)
+  }
   function silence() {
+    liquid?.()
     host?.stop()
     synth.silence()
     sync?.()
@@ -255,5 +291,5 @@ export function machineSound() {
     else if (active) synth.silence()
     active = playing
   }
-  return { motion, detents, assembly }
+  return { motion, detents, assembly, tank }
 }
