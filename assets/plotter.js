@@ -1,7 +1,7 @@
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=66'
-import { machineEntrance } from './assembly.js'
+import { makeRig } from '../animation/rig.js?v=68'
+import { machineEntrance, machineExit } from './assembly.js?v=3'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
@@ -10,7 +10,7 @@ import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=27'
-import { mobileDock } from './dock.js?v=12'
+import { mobileDock } from './dock.js?v=14'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
 import { exportDrawing } from './still.js?v=13'
@@ -26,7 +26,8 @@ const surfaces = new Map()
 const paper = document.createElement('canvas')
 const coarse = matchMedia('(pointer:coarse)').matches
 let paint
-let lastFrame, entrance, exporting = false, contextLost = false
+let viewerVisible // Only the embedded terminal supplies a visibility signal.
+let lastFrame, assembly, exporting = false, contextLost = false
 let active,
   rig,
   canvas,
@@ -46,17 +47,18 @@ function request() {
 function frame(now) {
   queued = null
   if (contextLost || exporting || !rig || !active || document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
+  if (viewerVisible === false && !assembly) return
   const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
   last = now
   const { running, machine, color, tool, speed } = active
-  const moving = running && !active.paused && !entrance
+  const moving = running && !active.paused && !assembly
   const pixelBudget = rig.hardware ? 4600000 : coarse || moving ? 1300000 : 2600000
   const ratio = Math.min(
     2.25,
     devicePixelRatio,
     Math.sqrt(pixelBudget / (canvas.clientWidth * canvas.clientHeight)),
   )
-  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving || !!entrance)
+  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving || !!assembly)
   if (machine === 'gel') {
     const target = active.drained ? 0 : 1
     active.gelLevel ??= 1
@@ -65,7 +67,7 @@ function frame(now) {
     if (active.gelLevel !== target) request()
   }
   const previous = active.timeline
-  const point = active.advance(entrance ? 0 : dt, reduced)
+  const point = active.advance(assembly ? 0 : dt, reduced)
   const { timeline } = active
   if (machine === 'gel' && (timeline !== previous || (running && !active.running))) syncGelForm()
   sound.motion(machine, point, moving && active.running && !el('stage').inert, dt)
@@ -73,7 +75,7 @@ function frame(now) {
   const dirty = paint(timeline, index, point)
   const pose = view.pose(dt)
   const shot = {
-    ...(entrance ? entrance.view(pose) : pose),
+    ...(assembly ? assembly.view(pose) : pose),
     gelLevel: active.gelLevel,
     gelForm: active.gelForm,
     printingForm: active.running ? timeline.clips[index].shot.gelForm : active.gelForm,
@@ -91,15 +93,15 @@ function frame(now) {
   }
   const setting = machine === 'gel' && gelProfiles[active.gelForm].setting
   if (setting) shot[setting.key] = gelValue(active)
-  const camera = rig.render(shot, point, point, dirty, null, entrance)
-  if (entrance) {
+  const camera = rig.render(shot, point, point, dirty, null, assembly)
+  document.body.classList.add('ready')
+  if (assembly) {
     request()
     return
   }
   if (!lastFrame) el('openExport').disabled = false
   lastFrame = { shot, point }
   view.overlay(camera, guide(), machine === 'drill' ? '#ed591c' : color)
-  document.body.classList.add('ready')
   if (moving) {
     if (!active.running) {
       status.textContent = machines[machine].label + ' finished.'
@@ -213,7 +215,7 @@ function refresh() {
   request()
 }
 function beginPlacement() {
-  if (draw.disabled || el('stage').inert) return
+  if (draw.disabled || viewerVisible === false || el('stage').inert) return
   words.blur()
   if (active.running && !active.paused) play()
   place(compose(readText().text).origin)
@@ -455,7 +457,7 @@ const inks = inkControls(async (key, color) => {
   colours.close()
 })
 const colours = picker(el('colourOpen'), el('palette'), el('inks'), inks.close)
-mobileDock(() => view?.resize(), colours)
+mobileDock(() => view?.resize(), colours, showViewer)
 const icon = (id) => '<svg viewBox="0 0 32 28" aria-hidden="true">' + machineArt[id] + '</svg>'
 function toolIcon(machine, key) {
   return machine === 'gel'
@@ -535,59 +537,79 @@ function switchMachine(id) {
   showControls(next)
   choose(next)
 }
+// The homepage keeps the same frame mounted. Ignore resize and scroll
+// messages that repeat its current state and never replace the drawing.
+function showViewer(visible) {
+  if (visible === viewerVisible) return
+  viewerVisible = visible
+  last = null
+  if (!active) return
+  request()
+  if (exporting || placing || el('stage').inert) return
+  transitionMachine()
+}
+
+// A machine selection runs both halves. The homepage invokes one half at
+// a time, after its panel arrives or as it starts returning to the terminal.
 async function transitionMachine(next) {
-  const id = next.machine
   const stage = el('stage')
+  if (reduced || !stage.animate) return
   const dock = el('dock')
-  const order = Object.keys(machines)
-  const direction = order.indexOf(id) > order.indexOf(active.machine) ? 1 : -1
-  const away = (sign) => ({ transform: `translateX(${sign * direction * 100}%)` })
-  const center = { transform: 'translateX(0%)' }
   el('machineOpen').disabled = true
   stage.inert = true
-  // The outgoing machine slides away while the incoming controls change.
-  const exit = stage.animate([center, away(-1)], {
-    duration: 300,
-    easing: 'cubic-bezier(.5,0,.8,.55)',
-    fill: 'forwards',
-  })
-  let incoming, prepare
+  let incoming, prepare, exit, finished
   try {
-    // Animate during the exit. Building the new 3D scene can occupy the
-    // main thread for most of the entrance on a cold WebKit render.
-    dock.inert = true
-    changeDock(next, direction)
-    if (id === 'gel') {
-      if (!surfaces.has(id)) prepareLetters({ gelForm: defaultGelForm })
-      prepare = requestAnimationFrame(() => { incoming = rig.prepareGel(bed) })
+    if (next || !viewerVisible) {
+      // A flat software preview can fade, but has no separable components.
+      assembly = rig.hardware ? machineExit() : null
+      exit = assembly ?? stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' })
+      finished = assembly ? assembly.play(stage) : exit.finished
+      request()
     }
-    await exit.finished
-    cancelAnimationFrame(prepare)
-    const action = draw.getAttribute('aria-label')
-    choose(next, incoming)
-    // The software renderer uses a flat image of the machine.
-    if (rig.hardware) entrance = machineEntrance()
-    dock.inert = false
-    draw.classList.toggle('changed', action !== draw.getAttribute('aria-label'))
-    // Render the incoming bed before revealing the canvas again.
-    await new Promise(requestAnimationFrame)
-    exit.cancel()
-    if (entrance) await entrance.play(stage)
-    else await stage.animate([away(1), center], { duration: 400, easing: 'cubic-bezier(.2,.6,.35,1)' }).finished
-  } finally {
-    entrance = null
-    last = null
+    if (next) {
+      dock.inert = true
+      const order = Object.keys(machines)
+      const direction = order.indexOf(next.machine) > order.indexOf(active.machine) ? 1 : -1
+      changeDock(next, direction)
+      if (next.machine === 'gel') {
+        if (!surfaces.has('gel')) prepareLetters({ gelForm: defaultGelForm })
+        prepare = requestAnimationFrame(() => { incoming = rig.prepareGel(bed) })
+      }
+    }
+    if (finished) await finished
+    if (next) {
+      cancelAnimationFrame(prepare)
+      const action = draw.getAttribute('aria-label')
+      choose(next, incoming)
+      dock.inert = false
+      draw.classList.toggle('changed', action !== draw.getAttribute('aria-label'))
+    }
+    if (viewerVisible === false) return
+    // Render the separated parts before revealing them or starting the clock.
+    assembly = rig.hardware ? machineEntrance() : null
     request()
-    cancelAnimationFrame(prepare)
-    exit.cancel()
-    dock.inert = false
-    dock.querySelectorAll('.outgoing').forEach(node => node.remove())
-    dock.querySelectorAll('.incoming').forEach(node => node.classList.remove('incoming'))
-    dock.classList.remove('switching')
-    dock.parentElement.style.removeProperty('--direction')
-    draw.classList.remove('changed')
+    await new Promise(requestAnimationFrame)
+    exit?.cancel()
+    stage.style.visibility = ''
+    if (assembly) await assembly.play(stage)
+    else await stage.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320 }).finished
+  } finally {
+    assembly = null
+    last = null
+    stage.style.visibility = viewerVisible === false ? 'hidden' : ''
+    exit?.cancel()
+    if (next) {
+      cancelAnimationFrame(prepare)
+      dock.inert = false
+      dock.querySelectorAll('.outgoing').forEach(node => node.remove())
+      dock.querySelectorAll('.incoming').forEach(node => node.classList.remove('incoming'))
+      dock.classList.remove('switching')
+      dock.parentElement.style.removeProperty('--direction')
+      draw.classList.remove('changed')
+    }
     stage.inert = false
     el('machineOpen').disabled = false
+    request()
   }
 }
 function choose(next, incoming) {
@@ -786,6 +808,8 @@ async function init() {
     switchMachine('plotter')
     el('machineOpen').disabled = el('pen').disabled = el('colourOpen').disabled = false
     colours.open(false)
+    // A cached homepage can finish its slide before the model is ready.
+    if (viewerVisible) transitionMachine()
   } catch (error) {
     console.error(error)
     el('hint').textContent = 'Could not load the machines. Reload to try again.'

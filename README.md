@@ -4,7 +4,7 @@
 
 Press **Space** to start, pause or resume a print. When the machine has focus, **Enter** cycles the camera. In the text field, **Space** inserts a space and **Enter** starts a new print.
 
-Switch machines to see the incoming model assemble in 3D. Printing waits until the tool is in place, and your chosen camera view returns. Reduced motion skips the transition. Browsers without WebGL keep the sliding transition.
+When you switch machines, the current one comes apart and the next one assembles in 3D. Returning from the homepage terminal reassembles the selected machine with your drawing and camera intact. Printing waits until the tool is in place. Reduced motion skips the transition. Browsers without WebGL use a short fade.
 
 Choose the three-dot button to export the current frame. It sits at the bottom right on desktop and top left on mobile. **E** opens the current camera and **S** opens **Surface**. Switch between all five views using the selector, the preview or the arrow keys. On desktop, the top-left button in the export panel opens Animation Studio.
 

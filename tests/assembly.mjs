@@ -1,20 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group } from '../animation/vendor.js'
-import { machineEntrance } from '../assets/assembly.js'
+import { machineEntrance, machineExit } from '../assets/assembly.js'
 
 const target = { yaw: 20, tilt: 45, zoom: 100, viewport: { height: .8, center: .5 } }
 
-function sequence() {
-  const entrance = machineEntrance()
+function sequence(leaving = false) {
+  const motion = leaving ? machineExit() : machineEntrance()
   const clock = { currentTime: 0, finished: Promise.resolve() }
   let duration
-  entrance.play({ animate(_, options) { duration = options.duration; return clock } })
+  motion.play({ animate(_, options) { duration = options.duration; return clock } })
   return {
-    draw: entrance.draw,
+    duration,
+    draw: motion.draw,
     at(fraction, view = target) {
       clock.currentTime = fraction * duration
-      return entrance.view(view)
+      return motion.view(view)
     },
   }
 }
@@ -42,6 +43,28 @@ test('plotter rails seat first, then the carriage and finally the pen, without m
   assert.deepEqual(pose(.55), [false, true, true])
   assert.deepEqual(pose(.8), [false, false, true])
   assert.deepEqual(pose(1), [false, false, false])
+})
+
+test('disassembly retraces the parts and camera movement on a faster clock', () => {
+  const model = new Group()
+  const track = new Group(), carriage = new Group(), pen = new Group()
+  track.name = 'Track'
+  track.position.x = -2
+  model.add(track, carriage, pen)
+  const parts = { moving: [{ part: carriage, head: true }], pen }
+  const enter = sequence(), leave = sequence(true)
+  assert.ok(leave.duration < enter.duration)
+  function sample(motion, t) {
+    const view = motion.at(t, { ...target, mounted: 1 })
+    let positions
+    motion.draw('plotter', model, parts, () => {
+      positions = model.children.map(node => node.position.toArray())
+    })
+    return { view, positions }
+  }
+  for (const t of [0, .125, .25, .5, .75, .875, 1]) {
+    assert.deepEqual(sample(leave, t), sample(enter, 1 - t))
+  }
 })
 
 test('the printer feed follows the temporary pose and resets even if rendering fails', () => {

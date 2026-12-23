@@ -10,7 +10,7 @@ export function editorLift(entry, bottom, top, iphone, installed) {
 
 // The homepage extends its iframe under Safari's bars. Measure the main
 // panel, which always occupies the visible area inside the safe insets.
-export function mobileDock(resizeView, colours) {
+export function mobileDock(resizeView, colours, showViewer) {
   const main = document.querySelector('main')
   const get = id => document.getElementById(id)
   const words = get('words'), entry = get('entry'), draw = get('draw')
@@ -114,12 +114,16 @@ export function mobileDock(resizeView, colours) {
     // The homepage slides the entire iframe, including fixed controls.
     // Wait for its actual transition end before revealing the shortcut.
     const synced = document.querySelector('meta[name="plotter-switch"]')
-    if (synced) main.classList.add('switching-view')
-    else if (document.querySelector('meta[name="plotter-viewport"]')) main.classList.add('legacy-switch')
+    if (synced) {
+      main.classList.add('switching-view')
+      showViewer?.(false)
+    } else if (document.querySelector('meta[name="plotter-viewport"]')) main.classList.add('legacy-switch')
     window.addEventListener('message', ({ source, data }) => {
       if (source !== window.parent || data?.type !== 'plotter-viewport' || !Number.isFinite(data.inset)) return
-      if (synced && typeof data.settled === 'boolean')
+      if (synced && typeof data.settled === 'boolean') {
         main.classList.toggle('switching-view', !data.settled)
+        showViewer?.(data.settled)
+      }
       parentInset = Math.max(0, Math.min(main.clientHeight, data.inset))
       schedule()
     })

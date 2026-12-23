@@ -996,7 +996,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     }
     // Allow a network round trip for the lightmap. Starting the fallback too
     // early compiles the unlit materials just before they get replaced.
-    // Reserve the end of the 300 ms slide for the two compilation frames.
+    // Reserve time during disassembly for the two compilation frames.
     timer = setTimeout(prime, 190)
     if (incoming.lighting) incoming.lighting.ready().then(prime)
     else prime()
@@ -1083,7 +1083,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
       return { model: assembly.model, camera: lens }
     }
   }
-  function render(shot, point, focus, paint = true, detail = null, entrance = null) {
+  function render(shot, point, focus, paint = true, detail = null, assembly = null) {
     useMachine(shot.machine || 'plotter')
     camera = shot.camera === 'Pen mount' ? mount : ortho
     const pose = poseFrame(rig, shot, point, focus, camera, aspect, preview)
@@ -1091,13 +1091,13 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     baked?.position.set(renderedPoint.x, renderedPoint.h, renderedPoint.z)
     if (context && pose.moved) renderer.shadowMap.needsUpdate = true
     rig.ink(renderedPoint, detail, preview, paint)
-    if (context && entrance) {
+    if (context && assembly) {
       // These offsets only exist during the live draw. In particular, a
       // stationary tool must not leave a shadow behind on the next frame.
       contacts.value = false
       renderer.shadowMap.needsUpdate = true
       try {
-        entrance.draw(shot.machine, model, components, () => renderer.render(scene, camera))
+        assembly.draw(shot.machine, model, components, () => renderer.render(scene, camera))
       } finally {
         contacts.value = true
         renderer.shadowMap.needsUpdate = true

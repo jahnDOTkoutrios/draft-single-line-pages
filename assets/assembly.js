@@ -1,6 +1,5 @@
 import { interpolateView } from '../animation/keyframes.js?v=3'
 
-const duration = 1080
 const fraction = (time, start, end) => Math.min(1, Math.max(0, (time - start) / (end - start)))
 
 // Each track starts at an exploded offset in its parent's coordinate system.
@@ -76,16 +75,27 @@ function tracksFor(machine, model, parts) {
   return tracks
 }
 
-export function machineEntrance() {
-  let tracks, clock, time = 0
+export const machineEntrance = () => machineAssembly(false)
+export const machineExit = () => machineAssembly(true)
+
+function machineAssembly(leaving) {
+  const duration = leaving ? 640 : 1080
+  let tracks, clock, time = leaving ? 1 : 0
   return {
     play(stage) {
-      // Start the clock only after the first fully rendered exploded pose.
-      clock = stage.animate([{ opacity: 0 }, { opacity: 1, offset: .14 }, { opacity: 1 }], { duration })
+      // Keep the outgoing bed hidden until the next exploded pose is drawn.
+      clock = leaving
+        ? stage.animate([{ opacity: 1 }, { opacity: 1, offset: .72 }, { opacity: 0 }], { duration, fill: 'forwards' })
+        : stage.animate([{ opacity: 0 }, { opacity: 1, offset: .14 }, { opacity: 1 }], { duration })
       return clock.finished
     },
+    cancel() {
+      clock.cancel()
+    },
     view(target) {
-      time = (clock?.currentTime ?? 0) / duration
+      // Reverse the camera move and every part's track on the same clock.
+      const elapsed = (clock?.currentTime ?? 0) / duration
+      time = leaving ? 1 - elapsed : elapsed
       const close = target.follow || target.mounted || target.zoom > 135
       const wide = { yaw: 25, tilt: 34, zoom: Math.min(target.zoom, 76), panY: .07 * target.viewport.height }
       const progress = fraction(time, close ? .57 : .16, 1)
