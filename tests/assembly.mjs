@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh } from '../animation/vendor.js'
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, OrthographicCamera } from '../animation/vendor.js'
 import { machineEntrance, machineExit } from '../assets/assembly.js'
 import { slideBatches } from '../assets/assembly-batches.js'
 
@@ -41,9 +41,50 @@ test('plotter rails seat first, then the carriage and finally the pen, without m
     return heights.map(y => y > 0)
   }
   assert.deepEqual(pose(0), [true, true, true])
-  assert.deepEqual(pose(.55), [false, true, true])
-  assert.deepEqual(pose(.8), [false, false, true])
+  assert.deepEqual(pose(.65), [false, true, true])
+  assert.deepEqual(pose(.85), [false, false, true])
   assert.deepEqual(pose(1), [false, false, false])
+})
+
+test('the fully opaque parts clear opposite edges on portrait and landscape screens', () => {
+  const model = new Group(), rail = new Group(), pen = new Group(), paper = new Group()
+  rail.name = 'Track'
+  rail.position.x = -2
+  model.add(rail, pen, paper)
+  for (const [w, h] of [[10, 6], [6, 14]]) {
+    const camera = new OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2)
+    for (const leaving of [false, true]) {
+      const motion = sequence(leaving)
+      const pose = motion.at(leaving ? 1 : 0)
+      camera.rotation.set(-pose.tilt * Math.PI / 180, pose.yaw * Math.PI / 180, 0, 'YXZ')
+      camera.position.set(0, 0, 0)
+      camera.translateY(pose.panY * h)
+      camera.translateZ(12)
+      camera.updateMatrixWorld()
+      const screen = node => node.position.clone().project(camera)
+      motion.draw('plotter', model, { moving: [], pen }, () => {
+        assert.ok(screen(paper).y < -1)
+        assert.ok(screen(pen).y > 1)
+        assert.ok(screen(rail).x < -1)
+      }, camera)
+      assert.equal(rail.position.x, -2)
+      assert.equal(pen.position.length(), 0)
+    }
+  }
+})
+
+test('returning to the terminal reverses an entrance in place without dimming the stage', () => {
+  const motion = machineEntrance(), clock = { currentTime: 600, playbackRate: 1 }
+  motion.play({ animate(frames) {
+    assert.ok(frames.every(frame => frame.opacity === 1))
+    return clock
+  } })
+  const interrupted = motion.view(target)
+  motion.setVisible(false)
+  assert.ok(clock.playbackRate < -1)
+  assert.deepEqual(motion.view(target), interrupted)
+  motion.setVisible(true)
+  assert.equal(clock.playbackRate, 1)
 })
 
 test('disassembly retraces the parts and camera movement on a faster clock', () => {

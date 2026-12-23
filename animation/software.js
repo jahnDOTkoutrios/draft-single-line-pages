@@ -485,11 +485,12 @@ export function softwareRenderer(canvas, paper) {
       const radius = sphere.radius * mesh.matrixWorld.getMaxScaleOnAxis()
       position.copy(sphere.center).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
       const extent = perspective ? -position.z + radius : 1
-      if (
+      // A disassembled batch can be outside its resting bounding sphere.
+      if (mesh.frustumCulled && (
         position.z > radius ||
         (Math.abs(position.x) - radius) * matrix[0] > extent ||
         (Math.abs(position.y) - radius) * matrix[5] > extent
-      )
+      ))
         return
       if (mesh.material.name === 'Diffuser') covers.push(mesh)
       else if (mesh.parent === holder || mesh.name === 'A4_2') foreground.push(mesh)

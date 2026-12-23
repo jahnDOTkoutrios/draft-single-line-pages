@@ -1,9 +1,10 @@
 import { interpolateView } from '../animation/keyframes.js?v=3'
-import { plotterTracks } from './plotter-assembly.js'
-import { drillTracks } from './drill-assembly.js'
-import { printerTracks, sewingTracks } from './print-assembly.js'
-import { mirrorTracks } from './mirror-assembly.js'
-import { gelTracks } from './gel-assembly.js'
+import { Vector3 } from '../animation/vendor.js?v=6'
+import { plotterTracks } from './plotter-assembly.js?v=2'
+import { drillTracks } from './drill-assembly.js?v=2'
+import { printerTracks, sewingTracks } from './print-assembly.js?v=2'
+import { mirrorTracks } from './mirror-assembly.js?v=2'
+import { gelTracks } from './gel-assembly.js?v=2'
 
 const plans = {
   plotter: plotterTracks, drill: drillTracks, printer: printerTracks,
@@ -12,16 +13,16 @@ const plans = {
 
 const fraction = (time, start, end) => Math.min(1, Math.max(0, (time - start) / (end - start)))
 
-// Each track starts at an exploded offset in its parent's coordinate system.
-// Keep structural units together and the work surface planted. Nothing is
-// reparented, so baked lighting and existing prints retain their mesh paths.
+// The outer groups enter from the top or either side (-1, +1). Their
+// children inherit that travel and only need local offsets for assembly.
+// Everything else, including the print, rides in with the bed.
 function tracksFor(machine, model, components) {
   // Vertex snapshots for batched parts only live for this transition.
   const parts = { ...components }
   const tracks = []
-  function slide(nodes, start, end, x, y, z) {
+  function slide(nodes, start, end, x, y, z, edge) {
     for (const node of Array.isArray(nodes) ? nodes : [nodes]) {
-      tracks.push({ node, start, end, x, y, z, rest: node.position.clone() })
+      tracks.push({ node, start, end, x, y, z, edge, rest: node.position.clone() })
     }
   }
   if (machine === 'gel' || machine === 'drill') {
@@ -38,42 +39,67 @@ function tracksFor(machine, model, components) {
   return { tracks, syncAssembly: parts.syncAssembly }
 }
 
-export const machineEntrance = () => machineAssembly(false)
-export const machineExit = () => machineAssembly(true)
+// Accelerate away from the exploded pose. Keep some velocity at the edge
+// so pieces pass through the frame without stopping at the screen border.
+function flight(phase, end) {
+  return (1 - fraction(phase, 0, end)) ** 3
+}
 
-function machineAssembly(leaving) {
-  const duration = leaving ? 640 : 1080
-  let motion, clock, time = leaving ? 1 : 0
+export const machineEntrance = () => machineAssembly(false, 1640)
+// The host slides the entire iframe away in 880 ms on return to the terminal.
+const terminalExit = 800
+export const machineExit = (terminal = false) => machineAssembly(true, terminal ? terminalExit : 1180)
+
+function machineAssembly(leaving, duration) {
+  const up = new Vector3(), right = new Vector3()
+  let motion, clock, phase, time, drop
   return {
     play(stage) {
-      // Keep the outgoing bed hidden until the next exploded pose is drawn.
-      clock = leaving
-        ? stage.animate([{ opacity: 1 }, { opacity: 1, offset: .8 }, { opacity: 0 }], { duration, fill: 'forwards' })
-        : stage.animate([{ opacity: 0 }, { opacity: 1, offset: .14 }, { opacity: 1 }], { duration })
+      // Use the document timeline and override the page's initial CSS fade.
+      clock = stage.animate([{ opacity: 1 }, { opacity: 1 }], { duration })
       return clock.finished
     },
-    cancel() {
-      clock.cancel()
+    // A quick return to the terminal can interrupt an entrance. Retrace
+    // only the part already played rather than completing it offscreen.
+    setVisible(visible) {
+      if (!leaving && clock) clock.playbackRate = visible ? 1 : -duration / terminalExit
     },
     view(target) {
       // Reverse the camera move and every part's track on the same clock.
       const elapsed = (clock?.currentTime ?? 0) / duration
-      time = leaving ? 1 - elapsed : elapsed
+      phase = leaving ? 1 - elapsed : elapsed
+      time = fraction(phase, .23, 1)
       const close = target.follow || target.mounted || target.zoom > 135
       const wide = { yaw: 25, tilt: 34, zoom: Math.min(target.zoom, 73), panY: .07 * target.viewport.height }
-      const progress = fraction(time, close ? .57 : .16, 1)
+      const progress = fraction(time, close ? .57 : .25, 1)
+      // A camera move keeps the bed, its shadow and the printed work together.
+      drop = flight(phase, .35) * (1 - target.viewport.center + .3 * target.viewport.height)
+      wide.panY += drop
       // The live view can itself be partway through a camera transition.
       // Interpolate from it to preserve its fractional follow/mount weights.
       return { ...interpolateView(target, wide, 1 - progress), viewport: target.viewport }
     },
-    draw(machine, model, parts, render) {
+    draw(machine, model, parts, render, camera) {
       motion ??= tracksFor(machine, model, parts)
       const { tracks, syncAssembly } = motion
-      for (const { node, rest, x, y, z, start, end } of tracks) {
+      // Only the wide, orthographic part of the shot crosses the frame.
+      // Use the camera's axes so tall phones and wide monitors both clear.
+      const travelling = phase < .42 && camera?.isOrthographicCamera
+      if (travelling) {
+        up.set(0, camera.top - camera.bottom, 0).applyQuaternion(camera.quaternion)
+        right.set(camera.right - camera.left, 0, 0).applyQuaternion(camera.quaternion)
+      }
+      for (const { node, rest, x, y, z, start, end, edge } of tracks) {
         rest.copy(node.position)
         const t = fraction(time, start, end)
         const offset = 1 - t * t * (3 - 2 * t)
         node.position.set(rest.x + x * offset, rest.y + y * offset, rest.z + z * offset)
+        if (travelling && edge !== undefined) {
+          const travel = flight(phase, .35 + .13 * start)
+          node.position.addScaledVector(up, drop)
+          if (edge === 'top') node.position.addScaledVector(up, .86 * travel)
+          else node.position.addScaledVector(right, edge * .56 * travel)
+        }
       }
       try {
         syncAssembly?.()

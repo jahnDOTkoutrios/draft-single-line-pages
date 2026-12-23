@@ -3,29 +3,29 @@
 export function mirrorTracks(model, parts, slide) {
   for (const { side, body, cover, rods, strip, sockets, edge, trim } of parts.sides) {
     const delay = side > 0 ? .04 : 0
-    slide(body, .02 + delay, .38 + delay, side * .56, .12, 0)
-    slide(rods[0], .06 + delay, .43 + delay, side * .56 - .13, .29, -.26)
-    slide(rods[1], .06 + delay, .43 + delay, side * .56 + .13, .29, .26)
-    slide(strip, .09 + delay, .47 + delay, side * .56, .45, 0)
+    slide(body, .02 + delay, .38 + delay, side * .56, .12, 0, side)
+    slide(rods[0], .06 + delay, .43 + delay, side * .56 - .13, .29, -.26, side)
+    slide(rods[1], .06 + delay, .43 + delay, side * .56 + .13, .29, .26, side)
+    slide(strip, .09 + delay, .47 + delay, side * .56, .45, 0, side)
     for (const { seat, washer, bolt } of sockets) {
-      slide(seat, .08 + delay, .45 + delay, side * .56, .4, 0)
-      slide(washer, .13 + delay, .51 + delay, side * .56, .64, 0)
-      slide(bolt, .17 + delay, .56 + delay, side * .56, .88, 0)
+      slide(seat, .08 + delay, .45 + delay, side * .56, .4, 0, side)
+      slide(washer, .13 + delay, .51 + delay, side * .56, .64, 0, side)
+      slide(bolt, .17 + delay, .56 + delay, side * .56, .88, 0, side)
     }
-    slide(cover, .14 + delay, .58 + delay, side * 1.03, .27, 0)
+    slide(cover, .14 + delay, .58 + delay, side * 1.03, .27, 0, side)
     slide(edge, .02, .39, 0, .11, side * .44)
     slide(trim, .07, .44, 0, .34, side * .44)
   }
-  slide(model.getObjectByName('Feed_dial'), .2, .64, .56, .73, .17)
+  slide(model.getObjectByName('Feed_dial'), .2, .64, .56, .73, .17, 1)
 
-  slide(parts.backbone, .04, .42, 0, .16, -.8)
-  slide(parts.lid, .11, .54, 0, .49, -1.02)
+  slide(parts.backbone, .04, .42, 0, .16, -.8, 'top')
+  slide(parts.lid, .11, .54, 0, .49, -1.02, 'top')
   for (const { side, bar, ring, cap } of parts.buses) {
-    slide(bar, .08, .46, side * .16, .38, -.69)
-    slide(ring, .12, .51, side * .16, .6, -.69)
-    slide(cap, .16, .56, side * .16, .81, -.69)
+    slide(bar, .08, .46, side * .16, .38, -.69, 'top')
+    slide(ring, .12, .51, side * .16, .6, -.69, 'top')
+    slide(cap, .16, .56, side * .16, .81, -.69, 'top')
   }
-  slide(parts.base, .12, .52, 0, .32, -.51)
+  slide(parts.base, .12, .52, 0, .32, -.51, 'top')
   slide(parts.sleeve, .16, .56, 0, .08, -.42)
   slide(parts.flange, .16, .55, 0, .18, 0)
   slide(parts.hub, .19, .58, 0, .34, 0)
@@ -68,7 +68,7 @@ export function mirrorTracks(model, parts, slide) {
   // The optical head is independently driven by the print timeline. Stack
   // its glass elements on the optical axis, then close the outer guard.
   const lens = parts.optics
-  slide(parts.head, .43, .94, .57, .46, .45)
+  slide(parts.head, .43, .94, .57, .46, .45, 'top')
   slide(lens.objective, .34, .72, 0, -.32, 0)
   slide(lens.bezel, .33, .7, 0, -.1, 0)
   slide(lens.filter, .34, .72, 0, .09, 0)

@@ -1,7 +1,7 @@
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=69'
-import { machineEntrance, machineExit } from './assembly.js?v=4'
+import { makeRig } from '../animation/rig.js?v=70'
+import { machineEntrance, machineExit } from './assembly.js?v=5'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
@@ -545,7 +545,11 @@ function showViewer(visible) {
   last = null
   if (!active) return
   request()
-  if (exporting || placing || el('stage').inert) return
+  if (exporting || placing) return
+  if (el('stage').inert) {
+    assembly?.setVisible(visible)
+    return
+  }
   transitionMachine()
 }
 
@@ -557,13 +561,11 @@ async function transitionMachine(next) {
   const dock = el('dock')
   el('machineOpen').disabled = true
   stage.inert = true
-  let incoming, prepare, exit, finished
+  let incoming, prepare, finished
   try {
     if (next || !viewerVisible) {
-      // A flat software preview can fade, but has no separable components.
-      assembly = rig.hardware ? machineExit() : null
-      exit = assembly ?? stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' })
-      finished = assembly ? assembly.play(stage) : exit.finished
+      assembly = machineExit(!next)
+      finished = assembly.play(stage)
       request()
     }
     if (next) {
@@ -576,7 +578,11 @@ async function transitionMachine(next) {
         prepare = requestAnimationFrame(() => { incoming = rig.prepareGel(bed) })
       }
     }
-    if (finished) await finished
+    if (finished) {
+      await finished
+      // Don't leave the last outgoing pixels on screen during the rebuild.
+      stage.style.visibility = 'hidden'
+    }
     if (next) {
       cancelAnimationFrame(prepare)
       const action = draw.getAttribute('aria-label')
@@ -585,19 +591,17 @@ async function transitionMachine(next) {
       draw.classList.toggle('changed', action !== draw.getAttribute('aria-label'))
     }
     if (viewerVisible === false) return
-    // Render the separated parts before revealing them or starting the clock.
-    assembly = rig.hardware ? machineEntrance() : null
+    // Draw the offscreen starting pose before revealing the incoming machine.
+    assembly = machineEntrance()
     request()
     await new Promise(requestAnimationFrame)
-    exit?.cancel()
+    if (viewerVisible === false) return
     stage.style.visibility = ''
-    if (assembly) await assembly.play(stage)
-    else await stage.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320 }).finished
+    await assembly.play(stage)
   } finally {
     assembly = null
     last = null
     stage.style.visibility = viewerVisible === false ? 'hidden' : ''
-    exit?.cancel()
     if (next) {
       cancelAnimationFrame(prepare)
       dock.inert = false

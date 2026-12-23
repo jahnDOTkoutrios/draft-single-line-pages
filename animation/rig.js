@@ -831,7 +831,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   ])
   const display = await openMachineDisplay(element)
   const { canvas, context } = display
-  const renderer = display.renderer ?? (await import('./software.js?v=18')).softwareRenderer(canvas, paper)
+  const renderer = display.renderer ?? (await import('./software.js?v=19')).softwareRenderer(canvas, paper)
   // WebKit with P3 drawing buffers but no unpackColorSpace converts WebGL
   // to sRGB in both drawImage and toBlob. Remember this before Three assigns it.
   const nativeUpload = context && 'unpackColorSpace' in context
@@ -1091,16 +1091,16 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     baked?.position.set(renderedPoint.x, renderedPoint.h, renderedPoint.z)
     if (context && pose.moved) renderer.shadowMap.needsUpdate = true
     rig.ink(renderedPoint, detail, preview, paint)
-    if (context && assembly) {
+    if (assembly) {
       // These offsets only exist during the live draw. In particular, a
       // stationary tool must not leave a shadow behind on the next frame.
       contacts.value = false
-      renderer.shadowMap.needsUpdate = true
+      if (context) renderer.shadowMap.needsUpdate = true
       try {
-        assembly.draw(shot.machine, model, components, () => renderer.render(scene, camera))
+        assembly.draw(shot.machine, model, components, () => renderer.render(scene, camera, detail), camera)
       } finally {
         contacts.value = true
-        renderer.shadowMap.needsUpdate = true
+        if (context) renderer.shadowMap.needsUpdate = true
       }
     } else if (context) renderer.render(scene, camera)
     else renderer.render(scene, camera, detail)
