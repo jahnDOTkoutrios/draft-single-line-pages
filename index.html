@@ -12,9 +12,9 @@
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
     <script type="importmap">{"imports":{"./animation/draft.js":"./animation/draft.js?v=ad2f7f79cf2a"}}</script>
-    <script type="module" crossorigin src="./assets/plotter.js?v=102"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=103"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css?v=2">
-    <link rel="stylesheet" href="./assets/machines.css?v=61" />
+    <link rel="stylesheet" href="./assets/machines.css?v=62" />
     <link rel="stylesheet" href="./assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="./assets/focus.css?v=1" />
     <script type="module" src="./assets/focus.js?v=1"></script>
@@ -33,7 +33,7 @@
           <polygon/><g/>
           <circle r="5"/><circle r="5"/><circle r="5"/><circle r="5"/>
         </svg>
-        <div id="lineTools" role="group" aria-label="Text layout" hidden>
+        <div id="lineTools" role="group" aria-label="Text layout" inert>
           <button id="fewerLines" type="button" aria-label="Fewer lines">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg>
           </button>
@@ -41,15 +41,12 @@
           <button id="moreLines" type="button" aria-label="More lines">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M10 4v12"/></svg>
           </button>
-          <label for="lineGap" title="Line spacing">
+          <label for="lineGap">
             <svg viewBox="0 0 22 22" aria-hidden="true">
               <path d="M4.5 3v16M2 5.5 4.5 3 7 5.5M2 16.5 4.5 19 7 16.5M11 4h9M11 11h9M11 18h9"/>
             </svg>
-            <input type="range" id="lineGap" aria-label="Line spacing" min="0" max="390" step="5" value="195"/>
+            <input type="range" id="lineGap" aria-label="Line spacing" min="0" max="450" step="5" value="195"/>
           </label>
-          <button id="resetLines" type="button" aria-label="Reset to automatic lines and spacing" title="Reset to automatic lines and spacing">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3v5h5M3.5 8a6.5 6.5 0 1 1 .7 5"/></svg>
-          </button>
         </div>
         <span class="sr" id="placementHelp">Drag inside to move or drag a corner to resize. Tab to adjust lines and spacing. Use arrows to move, plus and minus to resize, Home to centre, 0 to fit, and Enter or Escape to finish.</span>
         <div id="fallback" hidden>
@@ -84,7 +81,7 @@
       </button>
       <div id="entry">
         <div class="field">
-          <button type="button" id="type" aria-label="Position and size" title="Position and size" aria-pressed="false" aria-controls="guide lineTools" disabled>Aa</button>
+          <button type="button" id="type" aria-label="Position and size" aria-pressed="false" aria-controls="guide lineTools" disabled>Aa</button>
           <input
             id="words"
             value="Draft Single Line"

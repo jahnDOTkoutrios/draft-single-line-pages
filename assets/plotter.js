@@ -1,6 +1,7 @@
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=5'
-import { makeRig } from '../animation/rig.js?v=65'
+import { makeRig } from '../animation/rig.js?v=66'
+import { machineEntrance } from './assembly.js'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
@@ -25,7 +26,7 @@ const surfaces = new Map()
 const paper = document.createElement('canvas')
 const coarse = matchMedia('(pointer:coarse)').matches
 let paint
-let lastFrame, exporting = false, contextLost = false
+let lastFrame, entrance, exporting = false, contextLost = false
 let active,
   rig,
   canvas,
@@ -48,14 +49,14 @@ function frame(now) {
   const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
   last = now
   const { running, machine, color, tool, speed } = active
-  const moving = running && !active.paused
+  const moving = running && !active.paused && !entrance
   const pixelBudget = rig.hardware ? 4600000 : coarse || moving ? 1300000 : 2600000
   const ratio = Math.min(
     2.25,
     devicePixelRatio,
     Math.sqrt(pixelBudget / (canvas.clientWidth * canvas.clientHeight)),
   )
-  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving)
+  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving || !!entrance)
   if (machine === 'gel') {
     const target = active.drained ? 0 : 1
     active.gelLevel ??= 1
@@ -64,14 +65,15 @@ function frame(now) {
     if (active.gelLevel !== target) request()
   }
   const previous = active.timeline
-  const point = active.advance(dt, reduced)
+  const point = active.advance(entrance ? 0 : dt, reduced)
   const { timeline } = active
   if (machine === 'gel' && (timeline !== previous || (running && !active.running))) syncGelForm()
   sound.motion(machine, point, moving && active.running && !el('stage').inert, dt)
   const index = timeline.clips.length - 1
   const dirty = paint(timeline, index, point)
+  const pose = view.pose(dt)
   const shot = {
-    ...view.pose(dt),
+    ...(entrance ? entrance.view(pose) : pose),
     gelLevel: active.gelLevel,
     gelForm: active.gelForm,
     printingForm: active.running ? timeline.clips[index].shot.gelForm : active.gelForm,
@@ -89,7 +91,11 @@ function frame(now) {
   }
   const setting = machine === 'gel' && gelProfiles[active.gelForm].setting
   if (setting) shot[setting.key] = gelValue(active)
-  const camera = rig.render(shot, point, point, dirty)
+  const camera = rig.render(shot, point, point, dirty, null, entrance)
+  if (entrance) {
+    request()
+    return
+  }
   if (!lastFrame) el('openExport').disabled = false
   lastFrame = { shot, point }
   view.overlay(camera, guide(), machine === 'drill' ? '#ed591c' : color)
@@ -177,7 +183,7 @@ function place(point) {
       canvas.setAttribute('aria-describedby', 'placementHelp')
       canvas.focus({ preventScroll: true })
     } else {
-      lineTools.hidden = true
+      lineTools.inert = true
       canvas.removeAttribute('aria-labelledby')
       canvas.removeAttribute('aria-describedby')
     }
@@ -216,7 +222,7 @@ el('type').onclick = () => placing ? place(null) : beginPlacement()
 
 function syncLines({ lines, maxLines } = guide()) {
   const count = lines.length
-  lineTools.hidden = maxLines === 1
+  lineTools.inert = maxLines === 1
   el('lineCount').value = count + (count === 1 ? ' line' : ' lines')
   el('fewerLines').disabled = count === 1
   el('moreLines').disabled = count >= maxLines
@@ -224,13 +230,11 @@ function syncLines({ lines, maxLines } = guide()) {
   lineGap.value = formatting.gap
   lineGap.style.setProperty('--fill', formatting.gap / lineGap.max * 100 + '%')
   lineGap.setAttribute('aria-valuetext', Math.round(formatting.gap / defaultGap * 100) + '%')
-  el('resetLines').disabled = !formatting.lines && formatting.gap === defaultGap
 }
-function reflow({ step, gap = formatting.gap, reset }) {
+function reflow({ step, gap = formatting.gap }) {
   if (!placing) return
   const before = guide()
   if (step) formatting.lines = before.lines.length + step
-  if (reset) formatting.lines = 0
   formatting.gap = gap
   const after = guide()
   place({
@@ -242,7 +246,6 @@ function reflow({ step, gap = formatting.gap, reset }) {
 el('fewerLines').onclick = () => reflow({ step: -1 })
 el('moreLines').onclick = () => reflow({ step: 1 })
 lineGap.oninput = () => reflow({ gap: lineGap.valueAsNumber })
-el('resetLines').onclick = () => reflow({ reset: true, gap: defaultGap })
 document.addEventListener('keydown', e => {
   if (placing && e.key === 'Escape') placementKey(e)
 })
@@ -528,11 +531,11 @@ function changeDock(next, direction) {
 function switchMachine(id) {
   if (!rig || active?.machine === id) return
   const next = surfaces.get(id) ?? work(id, active?.color ?? palette.Cyan ?? palette.Blue, palette.Red)
-  if (active && !reduced && el('stage').animate) return slideMachine(next)
+  if (active && !reduced && el('stage').animate) return transitionMachine(next)
   showControls(next)
   choose(next)
 }
-async function slideMachine(next) {
+async function transitionMachine(next) {
   const id = next.machine
   const stage = el('stage')
   const dock = el('dock')
@@ -542,7 +545,7 @@ async function slideMachine(next) {
   const center = { transform: 'translateX(0%)' }
   el('machineOpen').disabled = true
   stage.inert = true
-  // Match the speed at the two screen edges, then ease the new machine to rest.
+  // The outgoing machine slides away while the incoming controls change.
   const exit = stage.animate([center, away(-1)], {
     duration: 300,
     easing: 'cubic-bezier(.5,0,.8,.55)',
@@ -562,13 +565,19 @@ async function slideMachine(next) {
     cancelAnimationFrame(prepare)
     const action = draw.getAttribute('aria-label')
     choose(next, incoming)
+    // The software renderer uses a flat image of the machine.
+    if (rig.hardware) entrance = machineEntrance()
     dock.inert = false
     draw.classList.toggle('changed', action !== draw.getAttribute('aria-label'))
     // Render the incoming bed before revealing the canvas again.
     await new Promise(requestAnimationFrame)
     exit.cancel()
-    await stage.animate([away(1), center], { duration: 400, easing: 'cubic-bezier(.2,.6,.35,1)' }).finished
+    if (entrance) await entrance.play(stage)
+    else await stage.animate([away(1), center], { duration: 400, easing: 'cubic-bezier(.2,.6,.35,1)' }).finished
   } finally {
+    entrance = null
+    last = null
+    request()
     cancelAnimationFrame(prepare)
     exit.cancel()
     dock.inert = false

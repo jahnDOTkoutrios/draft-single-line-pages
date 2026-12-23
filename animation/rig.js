@@ -3,13 +3,13 @@ import { enableP3, inkSpace, materialInk } from './ink-color.js'
 import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { drill } from './drill.js?v=2'
-import { printer } from './printer.js?v=5'
-import { gel } from './gel.js?v=25'
+import { printer } from './printer.js?v=6'
+import { gel } from './gel.js?v=26'
 import { cyclesLighting } from './cycles.js?v=5'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
-import { mirror, armSize } from './mirror.js?v=4'
-import { sewing } from './sewing.js?v=2'
+import { mirror, armSize } from './mirror.js?v=5'
+import { sewing } from './sewing.js?v=3'
 import { filament } from './filament.js?v=3'
 import * as THREE from './vendor.js?v=6'
 import { X as WebGLRenderTarget } from './engine-chunk.js'
@@ -588,12 +588,13 @@ function plaque({ parent, x, y, z, width, height, machine, dark }) {
   return nameplate
 }
 
-function machineParts(model, paper, bed, detail, machine) {
+function machineParts(model, paper, bed, detail, machine, components) {
   const group = new THREE.Group()
   group.name = 'Workhead'
   group.position.y = 0.326
   model.add(group)
-  const base = { model, bed, group, detail, plaque }
+  components.head = group
+  const base = { model, bed, group, detail, plaque, components }
   const move = { drill, printer, sewing, mirror, gel }[machine](base)
   const panel = machine === 'drill' || machine === 'gel' ? machinePanel(model, bed, machine) : null
   let dial = model.getObjectByName('Feed_dial')
@@ -665,11 +666,12 @@ function machineParts(model, paper, bed, detail, machine) {
   }
 }
 
-function parts(model, paper, environment, bed, detail) {
+function parts(model, paper, environment, bed, detail, components) {
   const origin = model.getObjectByName('Steel_nib').position.clone()
   const tools = { Fineliner: [], Marker: [], Jumbo: [], 'Broad nib': [], Pencil: [] }
   const moving = []
   const group = new THREE.Group()
+  Object.assign(components, { moving, pen: group })
   group.position.copy(origin)
   model.traverse((part) => {
     if (!part.isMesh) return
@@ -866,7 +868,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   gltf.scene.traverse((part) => {
     if (part.isMesh) originalGeometry.add(part.geometry)
   })
-  let bed, model, rig, camera, aspect, renderedPoint
+  let bed, model, rig, components, camera, aspect, renderedPoint
   const supportsStudio = !!context && renderer.extensions.has('EXT_color_buffer_float')
   let currentQuality = 'high'
   let preview = false
@@ -947,11 +949,12 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
       }
       model.getObjectByName('Rule_2').material.map = printedSurface(rulerImage(bed.width), detail.anisotropy)
     }
+    const components = {}
     const rig =
       machine === 'plotter'
-        ? parts(model, paper, scene.environment, bed, detail)
-        : machineParts(model, paper, bed, detail, machine)
-    return { model, rig }
+        ? parts(model, paper, scene.environment, bed, detail, components)
+        : machineParts(model, paper, bed, detail, machine, components)
+    return { model, rig, components }
   }
   function compileGel(model, throughBath) {
     // The empty tank contains the outlet and its bead. Compile the outlet
@@ -1028,6 +1031,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     const built = incoming ?? buildBed(bed, quality, machine)
     model = built.model
     rig = built.rig
+    components = built.components
     if (preview) rig.setPreview(true)
     scene.add(model)
     if (!incoming) baked?.attach(model, machine, bed, rig.stock)
@@ -1079,7 +1083,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
       return { model: assembly.model, camera: lens }
     }
   }
-  function render(shot, point, focus, paint = true, detail = null) {
+  function render(shot, point, focus, paint = true, detail = null, entrance = null) {
     useMachine(shot.machine || 'plotter')
     camera = shot.camera === 'Pen mount' ? mount : ortho
     const pose = poseFrame(rig, shot, point, focus, camera, aspect, preview)
@@ -1087,7 +1091,18 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     baked?.position.set(renderedPoint.x, renderedPoint.h, renderedPoint.z)
     if (context && pose.moved) renderer.shadowMap.needsUpdate = true
     rig.ink(renderedPoint, detail, preview, paint)
-    if (context) renderer.render(scene, camera)
+    if (context && entrance) {
+      // These offsets only exist during the live draw. In particular, a
+      // stationary tool must not leave a shadow behind on the next frame.
+      contacts.value = false
+      renderer.shadowMap.needsUpdate = true
+      try {
+        entrance.draw(shot.machine, model, components, () => renderer.render(scene, camera))
+      } finally {
+        contacts.value = true
+        renderer.shadowMap.needsUpdate = true
+      }
+    } else if (context) renderer.render(scene, camera)
     else renderer.render(scene, camera, detail)
     return camera
   }

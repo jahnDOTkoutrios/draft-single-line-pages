@@ -64,7 +64,7 @@ test('automatic and manual line breaks stay stable across spacing changes', () =
   const automatic = layout(text, null, 100)
   assert.deepEqual(automatic.lines, ['Draft', 'Single', 'Line'])
   assert.deepEqual(layout('hallo george', null, 100).lines, ['hallo', 'george'])
-  for (const gap of [0, defaultGap, 390]) {
+  for (const gap of [0, defaultGap, 450]) {
     const compose = lines => layout(text, null, 100, null, null, { lines, gap })
     assert.deepEqual(compose(0).lines, automatic.lines)
     assert.deepEqual(compose(1).lines, [text])
@@ -88,7 +88,7 @@ test('single words need no controls unless automatic layout can break them', () 
 test('line spacing moves glyphs equally in the guide and print, within the bed', () => {
   for (const form of [null, 'round', 'twistAll']) {
     let previous
-    for (const gap of [0, defaultGap, 390]) {
+    for (const gap of [0, defaultGap, 450]) {
       const options = { lines: 2, gap }
       const box = layout('A A', { x: 10, z: -10 }, 70, form, undefined, options)
       options.gap = 1000 // A prepared pass retains its own spacing.

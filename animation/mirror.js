@@ -318,7 +318,7 @@ export function armPose(arm, point) {
   return { yaw: Math.atan2(dx, dz), shoulder: slope + bend, elbow: -2 * bend, wrist: bend - slope }
 }
 
-export function mirror({ model, bed, group, detail }) {
+export function mirror({ model, bed, group, detail, components }) {
   model.getObjectByName('A4').visible = false
   const { width: w, depth: d } = bed
   const finish = (color, metalness = 0.1, roughness = 0.38) =>
@@ -422,7 +422,9 @@ export function mirror({ model, bed, group, detail }) {
       0,
     )
   }
+  const rails = []
   for (const a of [-1, 1]) {
+    const first = model.children.length
     const x = a * (X + 0.268)
     box(model, graphite, x, 0.222, 0, 0.258, 0.129, d + 0.12, 0.054)
     box(model, shell, x, 0.249, 0, 0.414, 0.273, d + 0.505, 0.121)
@@ -439,6 +441,7 @@ export function mirror({ model, bed, group, detail }) {
       disk(model, silver, x, 0.351, z, 0.037, 0.018)
       disk(model, dark, x, 0.362, z, 0.018, 0.008)
     }
+    rails.push(model.children.slice(first))
     const zEdge = a * (Z + 0.121)
     box(model, clear, 0, 0.266, zEdge, w + 0.17, 0.128, 0.203, 0.06)
     box(model, graphite, 0, 0.29, zEdge, w + 0.12, 0.034, 0.057, 0.015)
@@ -454,6 +457,7 @@ export function mirror({ model, bed, group, detail }) {
   }
   // Slewing base and forked shoulder.
   const base = pivot(model, arm.x, 0, arm.z)
+  const spineStart = model.children.length
   // Common rear spine captures the turntable and connects both side rails.
   box(model, graphite, 0, 0.235, arm.z, w + 0.82, 0.18, 0.62, 0.086)
   box(model, shell, 0, 0.298, arm.z, w + 0.92, 0.19, 0.78, 0.094)
@@ -468,6 +472,7 @@ export function mirror({ model, bed, group, detail }) {
     disk(model, silver, end, 0.342, arm.z, 0.098, 0.058)
     disk(model, graphite, end, 0.37, arm.z, 0.052, 0.02)
   }
+  const spine = model.children.slice(spineStart)
   disk(base, satin, 0, 0.383, 0, 0.367, 0.039)
   disk(base, dark, 0, 0.285, 0, 0.325, 0.147, 0.292)
   disk(base, clear, 0, 0.32, 0, 0.352, 0.22, 0.317)
@@ -483,6 +488,7 @@ export function mirror({ model, bed, group, detail }) {
   const upper = pivot(turret, 0, 0, 0),
     fore = pivot(upper, 0, 0, L),
     wrist = pivot(fore, 0, 0, L)
+  if (components) Object.assign(components, { rails, spine, base, turret, fore })
   // Coaxial bearings with a dark gasket, a brushed hub and a clear end cap.
   function bearing(parent, r, width) {
     const axle = (mat, x, rad, h) => {

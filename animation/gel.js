@@ -421,7 +421,7 @@ export function deposits(root) {
   }
 }
 
-export function gel({ model, bed, group, plaque, detail }) {
+export function gel({ model, bed, group, plaque, detail, components }) {
   model.getObjectByName('A4').visible = false
   const w = bed.width,
     d = bed.depth,
@@ -578,10 +578,13 @@ export function gel({ model, bed, group, plaque, detail }) {
   // Rear-mounted Cartesian slide leaves three sides of the vessel open.
   const railZ = -front - 0.23,
     railY = 1.79
+  const posts = []
   for (const s of [-1, 1]) {
-    box(model, s * (half + 0.13), 1.045, railZ, 0.17, 1.51, 0.21, 0.033, shell)
-    box(model, s * (half + 0.13), railY, railZ, 0.21, 0.21, 0.27, 0.04, trim)
+    const post = box(model, s * (half + 0.13), 1.045, railZ, 0.17, 1.51, 0.21, 0.033, shell)
+    const cap = box(model, s * (half + 0.13), railY, railZ, 0.21, 0.21, 0.27, 0.04, trim)
+    posts.push([post, cap])
   }
+  const railStart = model.children.length
   box(model, 0, railY, railZ, w + 0.29, 0.14, 0.19, 0.022, shell)
   const rod = cylinder(model, 0, railY, railZ + 0.107, 0.025, 0.025, w + 0.23, steel)
   rod.rotation.z = Math.PI / 2
@@ -589,6 +592,7 @@ export function gel({ model, bed, group, plaque, detail }) {
   box(model, driveX, railY + 0.025, railZ - 0.076, 0.27, 0.235, 0.27, 0.035, shell)
   for (let slot = -2; slot <= 2; slot++)
     box(model, driveX + slot * 0.032, railY + 0.144, railZ - 0.085, 0.013, 0.003, 0.134, 0.001, dark)
+  const rail = model.children.slice(railStart)
   for (const sign of [-1, 1]) {
     const x = sign * (half + 0.13)
     box(model, x, 0.369, railZ, 0.21, 0.09, 0.25, 0.025, seal)
@@ -597,6 +601,7 @@ export function gel({ model, bed, group, plaque, detail }) {
   }
   const saddle = new T.Group()
   model.add(saddle)
+  if (components) Object.assign(components, { posts, rail, saddle })
   box(saddle, 0, railY + 0.014, railZ, 0.28, 0.23, 0.32, 0.035, trim)
   box(saddle, 0, railY + 0.137, railZ, 0.254, 0.024, 0.286, 0.011, shell)
   cylinder(saddle, -0.08, railY + 0.16, railZ, 0.028, 0.034, 0.032, steel)

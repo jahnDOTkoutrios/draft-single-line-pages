@@ -35,15 +35,15 @@
 .field #type:disabled { color: #bbb; cursor: default; }
 #lineTools {
   --strip-height: 46px;
+  --origin: 50%;
+  --tool-size: var(--strip-height);
   position: absolute;
   left: 50%;
   translate: -50% 0;
   display: flex;
   align-items: center;
   padding: 3px;
-  background: white;
   border-radius: 100px;
-  box-shadow: var(--shadow);
   font-size: 14px;
   white-space: nowrap;
 }
@@ -53,7 +53,9 @@
   outline-offset: -2px;
 }
 #lineTools button:disabled { color: #bcbcbc; }
-#lineTools button svg { width: 19px; height: 19px; }
+/* Match the effective 1.25px stroke of the eraser at this icon size. */
+#lineTools svg { stroke-width: 1.31; }
+#lineTools button svg { width: 19px; height: 19px; transition: color .16s; }
 #lineCount { text-align: center; min-width: 8ch; }
 @media (max-width: 335px) {
   #lineTools button { width: 36px; }
@@ -62,7 +64,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-inline: 3px 6px;
+  margin-inline: 3px 15px;
 }
 #lineTools label::before {
   content: "";
@@ -71,14 +73,25 @@
 }
 #lineTools label:has(:disabled) { color: #bbb; }
 #lineGap {
-  width: clamp(48px, 100vw - 278px, 104px);
+  width: clamp(56px, 100vw - 248px, 120px);
   height: 40px;
   margin: 0;
-  background: linear-gradient(to right, currentColor var(--fill), #ddd var(--fill)) center / 100% 3px no-repeat;
+  --track: linear-gradient(to right, currentColor var(--fill), #ddd var(--fill));
   touch-action: none;
+}
+#lineGap::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 100px;
+  background: var(--track);
+}
+#lineGap::-moz-range-track {
+  height: 3px;
+  border-radius: 100px;
+  background: var(--track);
 }
 #lineGap::-webkit-slider-thumb {
   appearance: none;
+  margin-top: -6.5px;
   width: 16px;
   height: 16px;
   border-radius: 50%;
@@ -93,9 +106,6 @@
 }
 #lineGap:disabled { cursor: default; color: #bbb; }
 #lineGap:focus-visible { outline: 2px solid #19799e; border-radius: 8px; }
-@media (hover: hover) {
-  #lineTools button:enabled:hover { background: #f2f2f2; }
-}
 #openExport {
   position: absolute;
   bottom: var(--bottom);
@@ -210,7 +220,7 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   margin-right: 6px;
 }
 @media (hover: hover) and (pointer: fine) {
-  #openExport:enabled:hover, #exportCameras button:hover { color: #008dd9; }
+  #openExport:enabled:hover, #exportCameras button:hover, #lineTools button:enabled:hover svg { color: #008dd9; }
 }
 @media (hover: hover) {
   #machineMenu [aria-checked='false']:hover {
@@ -243,7 +253,7 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
 }
 /* Like the manual counter, grow a separate capsule behind the controls.
    The panel keeps its full dimensions throughout, including during a reversal. */
-main :is(.picker, .compact #palette) {
+main :is(.picker, .compact #palette, #lineTools) {
   isolation: isolate;
   background: transparent;
   box-shadow: none;
@@ -251,7 +261,7 @@ main :is(.picker, .compact #palette) {
   transform: none;
   transition: none;
 }
-main :is(.picker, .compact #palette)::after {
+main :is(.picker, .compact #palette, #lineTools)::after {
   content: '';
   position: absolute;
   z-index: -1;
@@ -268,7 +278,7 @@ main :is(.picker, .compact #palette)::after {
 #dock #pens button {
   opacity: 1;
 }
-main :is(.picker, .compact #palette)[inert] {
+main :is(.picker, .compact #palette, #lineTools)[inert] {
   visibility: hidden;
   pointer-events: none;
 }
@@ -281,22 +291,22 @@ main :is(.picker, .compact #palette)[inert] {
   #dock .chevron {
     transition: transform .16s ease-in-out;
   }
-  main :is(.picker, .compact #palette)[inert] {
+  main :is(.picker, .compact #palette, #lineTools)[inert] {
     --flatten: .145s cubic-bezier(.36, 0, .45, 1);
   }
   /* Expand across the short axis first, then reveal the list. */
-  main :is(.picker, .compact #palette)::after {
+  main :is(.picker, .compact #palette, #lineTools)::after {
     --short: .25s var(--wake);
     --long: var(--unfold);
     --x: var(--short);
     --y: var(--long);
     transition: width var(--x), left var(--x), height var(--y), opacity var(--fade, .12s);
   }
-  main.compact #dock #palette::after {
+  main.compact #dock #palette::after, main #stage #lineTools::after {
     --x: var(--long);
     --y: 0s;
   }
-  main :is(.picker, .compact #palette)[inert]::after {
+  main :is(.picker, .compact #palette, #lineTools)[inert]::after {
     /* Flatten the tall panels before drawing in the sides. */
     --short: .115s .095s var(--fold);
     --long: var(--flatten);
@@ -306,8 +316,8 @@ main :is(.picker, .compact #palette)[inert] {
     opacity: 0;
     --fade: .07s .15s;
   }
-  /* The palette simply unfolds sideways from a full-height circle. */
-  main.compact #palette[inert]::after {
+  /* Both rails unfold sideways from a full-height circle. */
+  main.compact #palette[inert]::after, main #stage #lineTools[inert]::after {
     --long: var(--fold-sideways);
     left: calc(var(--origin) - var(--tool-size) / 2);
     width: var(--tool-size);
@@ -321,22 +331,26 @@ main :is(.picker, .compact #palette)[inert] {
   main.compact #palette > button:nth-of-type(2) { --offset: 26%; --delay: .2s; }
   main.compact #palette > button:nth-of-type(6) { --offset: -26%; --delay: .2s; }
   main.compact #palette > button:nth-of-type(7) { --offset: -54%; --delay: .24s; }
-  main :is(#dock .picker, .compact #palette) > * {
+  #lineTools #fewerLines { --offset: 20px; --delay: .24s; }
+  #lineTools #lineCount { --offset: 12px; --delay: .18s; }
+  #lineTools label { --offset: -14px; --delay: .2s; }
+  main :is(#dock .picker, .compact #palette, #lineTools) > * {
     transform-origin: var(--origin, 50%) bottom;
     transition: transform .32s var(--delay, .14s) var(--wake), opacity .16s var(--delay, .14s);
   }
-  main :is(#dock .picker, .compact #palette)[inert] > * {
+  main :is(#dock .picker, .compact #palette, #lineTools)[inert] > * {
     opacity: 0;
     transform: scale(.72);
     transition: transform .12s var(--fold), opacity .11s ease-in, clip-path var(--flatten);
   }
-  main.compact #palette[inert] > * {
+  main.compact #palette[inert] > *, main #stage #lineTools[inert] > * {
     transform: translateX(var(--offset, 0px));
     transition: transform .12s var(--fold), opacity .08s ease-out;
   }
   /* Skip the exit when a new panel opens or the keyboard lifts the field. */
   main:not(.compact:has(#words:focus), :has(#dock [aria-expanded=true], #stage.placing))
-    :is(.picker, .compact #palette)[inert] {
+    :is(.picker, .compact #palette)[inert],
+  main #stage #lineTools[inert] {
     transition: visibility 0s var(--hide-after, .22s);
   }
   /* Fold the mixer away quickly while the colour rail stays open. */
@@ -354,8 +368,8 @@ main :is(.picker, .compact #palette)[inert] {
   main.compact #palette:not([inert]) + #inkEditor[inert] {
     transition: visibility 0s var(--hide-after);
   }
-  main :is(.picker, .compact #palette):has(:focus-visible)::after,
-  main :is(.picker, .compact #palette):has(:focus-visible) > * {
+  main :is(.picker, .compact #palette, #lineTools):has(:focus-visible)::after,
+  main :is(.picker, .compact #palette, #lineTools):has(:focus-visible) > * {
     transition: none;
   }
 }

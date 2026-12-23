@@ -4,7 +4,7 @@ import { machines } from './machines.js'
 
 // The fabric stays tensioned in the frame. The column rolls fore and aft
 // while the needle carriage travels along the horizontal arm.
-export function sewing({ model, bed, group, detail, plaque }) {
+export function sewing({ model, bed, group, detail, plaque, components }) {
   const side = Math.max(16, Math.min(detail.full ? 60 : 18, Math.round(detail.sides / 2)))
   const finish = (color, metalness = 0.08, roughness = 0.36) =>
     new T.MeshStandardMaterial({ color, metalness, roughness })
@@ -416,6 +416,7 @@ export function sewing({ model, bed, group, detail, plaque }) {
     toClamp = run(0.0034),
     toEye = run(0.0021),
     tail = run(0.002)
+  if (components) Object.assign(components, { frame, arm, body, selector, wheel, spool })
   let lastTool
   return (shot, point) => {
     body.position.set(point.x, 0.326, point.z)

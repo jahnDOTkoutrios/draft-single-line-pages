@@ -163,7 +163,7 @@ function feedLine(root, material, sides) {
   }
 }
 
-export function printer({ model, bed, group, detail, plaque }) {
+export function printer({ model, bed, group, detail, plaque, components }) {
   const sides = Math.max(28, Math.min(80, detail.sides))
   const polish = detail.full && detail.bevel >= 3 ? 2 : 1
   const finish = (color, metalness = 0.1, roughness = 0.47) =>
@@ -447,6 +447,13 @@ export function printer({ model, bed, group, detail, plaque }) {
   dies.set('Ribbon', ribbon)
   for (const unit of [fixed, panel, portal, bridge, head, rotor, shoe, spool]) weld(unit)
   const flex = feedLine(model, plastic, detail.full ? 12 : 8)
+  // Route from the actual attachment points even when the spool and
+  // printhead are travelling separately during assembly.
+  function connectFeed() {
+    flex(spool.position.x + portal.position.x, spool.position.y + portal.position.y + 0.313,
+      spool.position.z + portal.position.z, group.position.x, group.position.y + 0.929, group.position.z)
+  }
+  if (components) Object.assign(components, { portal, bridge, shoe, spool, panel, connectFeed })
   const feed = spoolFeed()
   let tool, color
   return (shot, point) => {
@@ -466,6 +473,6 @@ export function printer({ model, bed, group, detail, plaque }) {
     portal.position.z = point.z
     bridge.position.y = group.position.y - lifted
     shoe.position.x = point.x
-    flex(spoolX, spoolY + 0.313, spoolZ + point.z, point.x, group.position.y + 0.929, point.z)
+    connectFeed()
   }
 }

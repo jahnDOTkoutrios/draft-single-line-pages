@@ -4,13 +4,15 @@
 
 Press **Space** to start, pause or resume a print. When the machine has focus, **Enter** cycles the camera. In the text field, **Space** inserts a space and **Enter** starts a new print.
 
+Switch machines to see the incoming model assemble in 3D. Printing waits until the tool is in place, and your chosen camera view returns. Reduced motion skips the transition. Browsers without WebGL keep the sliding transition.
+
 Choose the three-dot button to export the current frame. It sits at the bottom right on desktop and top left on mobile. **E** opens the current camera and **S** opens **Surface**. Switch between all five views using the selector, the preview or the arrow keys. On desktop, the top-left button in the export panel opens Animation Studio.
 
 Choose **+** beside the six colour swatches to mix a colour or enter a three- or six-digit hex code. Press **✓** or **Enter** to apply it, or **Escape** to cancel. Each machine remembers its last custom colour until you reload. With the **Double fineliner**, choose **Left** or **Right** to set each nib separately.
 
 The plotter starts with blue in the classic palette. Try the [Display P3 palette](https://jahndotkoutrios.github.io/draft-single-line-pages/?palette=vivid) for one session. Set `defaultPalette` in `assets/inks.js` to `'vivid'` to make it the default. The hex field shows clipped sRGB values. Confirming without editing keeps the original P3 ink.
 
-Choose **Aa** or press **Alt + ↓** in the text field. Drag a corner to resize the lettering proportionally, or drag inside the box to move it. Use **−** and **+** above the machine to change the number of lines. Drag the slider to adjust the space between lines. The curved arrow restores automatic wrapping and normal spacing. Double-tap inside the box to fit and centre it again. Tap outside or choose **Aa** again to finish. With a keyboard, use the arrows to move, **+** and **−** to resize, **Home** to centre, **0** to fit and **Enter** to finish. Opening placement pauses a running print. If you change the layout, the next print uses the new placement and keeps the strokes already on the surface.
+Choose **Aa** or press **Alt + ↓** in the text field. Drag a corner to resize the lettering proportionally, or drag inside the box to move it. Use **−** and **+** above the machine to change the number of lines. Drag the slider to adjust the space between lines. Clearing the text restores automatic wrapping and normal spacing. Double-tap inside the box to fit and centre it again. Tap outside or choose **Aa** again to finish. With a keyboard, use the arrows to move, **+** and **−** to resize, **Home** to centre, **0** to fit and **Enter** to finish. Opening placement pauses a running print. If you change the layout, the next print uses the new placement and keeps the strokes already on the surface.
 
 In Animation Studio, open **Export**, choose **Video** or **Frame** and set **Render quality** to **Studio (Ray tracing)**. For a still, pause on the desired frame first. The PNG uses the current camera and project aspect ratio. **Ultra** is the highest quality without ray tracing.
 
