@@ -28,6 +28,7 @@ export function controls(canvas, request, actions, reduced) {
   let machine,
     placing = false
   const guide = document.querySelector('#guide')
+  const lineTools = document.querySelector('#lineTools')
   const entry = document.querySelector('#entry')
   const dock = document.querySelector('#dock')
   const ray = new Raycaster()
@@ -58,6 +59,13 @@ export function controls(canvas, request, actions, reduced) {
     const top = (compact ? parseFloat(shortcut.top) + parseFloat(shortcut.height)
       : entry.offsetTop + entry.offsetHeight) - stage.offsetTop
     const bottom = (compact ? Math.min(entry.offsetTop, dock.offsetTop) : dock.offsetTop) - stage.offsetTop
+    // In landscape the strip fits between the two corner shortcuts.
+    const wide = stage.parentElement.classList.contains('wide')
+    const toolsTop = wide ? parseFloat(shortcut.top) - stage.offsetTop : top + 10
+    // Keep a square clear for the machine on tall phones. Otherwise dock
+    // under the text field, independent of camera angle and line breaks.
+    const edge = (bottom + top - width) / 2
+    if (lineTools) lineTools.style.top = 'max(' + toolsTop + 'px, ' + edge + 'px - var(--strip-height))'
     viewport = {
       center: (bottom + top) / (2 * height),
       height: Math.max(100, bottom - top) / height,
@@ -247,7 +255,7 @@ export function controls(canvas, request, actions, reduced) {
     // The same press must not also move the guide or toggle the camera.
     if (
       document.activeElement === document.querySelector('#words') ||
-      document.querySelector('#typesetting:not([inert]), #machineMenu:not([inert]), #pens:not([inert]), #colourOpen[aria-expanded=true]')
+      document.querySelector('#machineMenu:not([inert]), #pens:not([inert]), #colourOpen[aria-expanded=true]')
     ) {
       document.querySelector('#words').blur()
       return

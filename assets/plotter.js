@@ -4,12 +4,12 @@ import { makeRig } from '../animation/rig.js?v=65'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
-import { layout, readText, typesetting, setGelForm } from './type.js?v=15'
+import { layout, readText, defaultGap, setGelForm } from './type.js?v=16'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=26'
-import { mobileDock } from './dock.js?v=11'
+import { controls } from './view.js?v=27'
+import { mobileDock } from './dock.js?v=12'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
 import { exportDrawing } from './still.js?v=13'
@@ -35,7 +35,9 @@ let active,
   placing = false,
   size = 100,
   anchor = null
-const textControls = typesetting(edit, () => size)
+const lineTools = el('lineTools')
+const lineGap = el('lineGap')
+const formatting = { lines: 0, gap: defaultGap }
 
 function request() {
   queued ??= requestAnimationFrame(frame)
@@ -148,11 +150,17 @@ async function openExport(surfaceOnly = false) {
     request()
   }
 }
+function compose(text, form, amount) {
+  return layout(text, anchor, size, form, amount, formatting)
+}
 function guide() {
-  if (placing) return layout(readText().text, anchor, size)
+  if (placing) return compose(readText().text)
 }
 function place(point) {
-  if (point && (active.running || draw.disabled)) return
+  if (point && draw.disabled) return
+  // Inspecting a running pass only pauses it. As with typing, the first
+  // actual change keeps the ink so far and prepares a new pass.
+  if (point && placing && active.running) edit()
   const changed = placing !== !!point
   placing = !!point
   if (point) {
@@ -162,11 +170,14 @@ function place(point) {
   if (changed) {
     view.setPlacing(placing)
     el('stage').classList.toggle('placing', placing)
+    el('type').setAttribute('aria-pressed', String(placing))
     if (placing) {
-      canvas.setAttribute('aria-labelledby', 'positionText')
+      syncLines()
+      canvas.setAttribute('aria-labelledby', 'type')
       canvas.setAttribute('aria-describedby', 'placementHelp')
       canvas.focus({ preventScroll: true })
     } else {
+      lineTools.hidden = true
       canvas.removeAttribute('aria-labelledby')
       canvas.removeAttribute('aria-describedby')
     }
@@ -188,16 +199,53 @@ function refresh() {
     : machines[active?.machine ?? 'plotter'].action
   draw.querySelector('span').textContent = action
   draw.setAttribute('aria-label', action)
-  el('positionText').disabled = draw.disabled || !!active?.running
-  textControls.refresh()
+  el('type').disabled = draw.disabled
+  if (!text) {
+    formatting.lines = 0
+    formatting.gap = defaultGap
+  }
   request()
 }
 function beginPlacement() {
-  if (el('positionText').disabled) return
-  textControls.close()
-  place(layout(readText().text, anchor, size).origin)
+  if (draw.disabled || el('stage').inert) return
+  words.blur()
+  if (active.running && !active.paused) play()
+  place(compose(readText().text).origin)
 }
-el('positionText').onclick = beginPlacement
+el('type').onclick = () => placing ? place(null) : beginPlacement()
+
+function syncLines({ lines, maxLines } = guide()) {
+  const count = lines.length
+  lineTools.hidden = maxLines === 1
+  el('lineCount').value = count + (count === 1 ? ' line' : ' lines')
+  el('fewerLines').disabled = count === 1
+  el('moreLines').disabled = count >= maxLines
+  lineGap.disabled = count === 1
+  lineGap.value = formatting.gap
+  lineGap.style.setProperty('--fill', formatting.gap / lineGap.max * 100 + '%')
+  lineGap.setAttribute('aria-valuetext', Math.round(formatting.gap / defaultGap * 100) + '%')
+  el('resetLines').disabled = !formatting.lines && formatting.gap === defaultGap
+}
+function reflow({ step, gap = formatting.gap, reset }) {
+  if (!placing) return
+  const before = guide()
+  if (step) formatting.lines = before.lines.length + step
+  if (reset) formatting.lines = 0
+  formatting.gap = gap
+  const after = guide()
+  place({
+    x: before.origin.x + (before.width - after.width) / 2,
+    z: before.origin.z + (before.height - after.height) / 2,
+  })
+  syncLines(after)
+}
+el('fewerLines').onclick = () => reflow({ step: -1 })
+el('moreLines').onclick = () => reflow({ step: 1 })
+lineGap.oninput = () => reflow({ gap: lineGap.valueAsNumber })
+el('resetLines').onclick = () => reflow({ reset: true, gap: defaultGap })
+document.addEventListener('keydown', e => {
+  if (placing && e.key === 'Escape') placementKey(e)
+})
 // Use the slide and pauses in typing to prepare just the letters on the bed.
 // Each slice warms the regular shape cache. Play never waits for a timer.
 let gelTimer
@@ -207,7 +255,7 @@ function prepareLetters(shot, delay = 0) {
   gelTimer = setTimeout(() => {
     const { text, missing } = readText()
     if (!text || missing.length) return
-    const box = layout(text, anchor, size, shot.gelForm, gelValue(shot))
+    const box = compose(text, shot.gelForm, gelValue(shot))
     // Keep the first letters cached even when a long line exceeds the cache.
     const glyphs = box.solidGlyphs()
     const frames = textFrames(glyphs, box.scale, shot.gelForm)
@@ -229,10 +277,9 @@ function prepareLetters(shot, delay = 0) {
 function start() {
   if (draw.disabled) return
   clearTimeout(gelTimer)
-  textControls.close()
   place(null)
   const { text } = readText()
-  if (active.start(layout(text, anchor, size)) === false) {
+  if (active.start(compose(text)) === false) {
     refresh()
     el('hint').textContent = 'Not enough gel above this print. Move or shrink the text, or clear the bath.'
     return
@@ -243,6 +290,7 @@ function start() {
 }
 function play() {
   if (draw.disabled) return
+  if (placing) place(null)
   if (!active.running) return start()
   active.paused = !active.paused
   status.textContent = active.paused ? 'Paused' : 'Resumed'
@@ -284,7 +332,6 @@ el('empty').onclick = () => {
   edit()
   words.focus({ preventScroll: true })
 }
-el('type').addEventListener('click', () => words.blur())
 words.addEventListener(
   'focus',
   () =>
@@ -297,8 +344,9 @@ document.querySelector('.field').onclick = (e) => {
   if (e.target === e.currentTarget) words.focus({ preventScroll: true })
 }
 
-function fit() {
-  size = 100
+function fit(nextSize = 100) {
+  if (active.running) edit()
+  size = nextSize
   anchor = null
   request()
 }
@@ -321,10 +369,8 @@ function placementKey(e) {
       z: z + (key === 'ArrowDown' ? step : key === 'ArrowUp' ? -step : 0),
     })
   } else if (key === '0') fit()
-  else if (key === 'Home') {
-    anchor = null
-    request()
-  } else {
+  else if (key === 'Home') fit(size)
+  else {
     const next = clamp(Math.round(size) + (key === '-' ? -1 : 1) * (e.shiftKey ? 10 : 1), 10, 100)
     const shift = (1 - next / size) / 2
     place({ x: box.origin.x + box.width * shift, z: box.origin.z + box.height * shift, size: next })
@@ -333,7 +379,7 @@ function placementKey(e) {
 }
 for (const event of ['pointerdown', 'focusin'])
   document.addEventListener(event, e => {
-    if (placing && e.target !== canvas) place(null)
+    if (placing && e.target !== canvas && !e.target.closest('#type, #lineTools')) place(null)
   })
 
 const pickers = []
@@ -406,7 +452,7 @@ const inks = inkControls(async (key, color) => {
   colours.close()
 })
 const colours = picker(el('colourOpen'), el('palette'), el('inks'), inks.close)
-mobileDock(() => view?.resize(), colours, textControls.close)
+mobileDock(() => view?.resize(), colours)
 const icon = (id) => '<svg viewBox="0 0 32 28" aria-hidden="true">' + machineArt[id] + '</svg>'
 function toolIcon(machine, key) {
   return machine === 'gel'
@@ -666,7 +712,7 @@ function syncNozzleSetting() {
   panel.querySelector('output').value = value + unit
 }
 function reshape(control) {
-  const when = active.reshape(() => layout(readText().text, anchor, size))
+  const when = active.reshape(() => compose(readText().text))
   if (when) control.dataset.readout += ' · ' + when
   if (!active.running || when === 'next print') prepareLetters(active, 75)
   refresh()

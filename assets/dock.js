@@ -10,7 +10,7 @@ export function editorLift(entry, bottom, top, iphone, installed) {
 
 // The homepage extends its iframe under Safari's bars. Measure the main
 // panel, which always occupies the visible area inside the safe insets.
-export function mobileDock(resizeView, colours, closeTypesetting) {
+export function mobileDock(resizeView, colours) {
   const main = document.querySelector('main')
   const get = id => document.getElementById(id)
   const words = get('words'), entry = get('entry'), draw = get('draw')
@@ -134,7 +134,6 @@ export function mobileDock(resizeView, colours, closeTypesetting) {
   new ResizeObserver(layout).observe(main)
   words.addEventListener('focus', () => {
     focusHeight = main.clientHeight
-    if (compact) closeTypesetting()
     if (compact && touch.matches && !legacy) {
       // Restore the dock if a physical keyboard leaves the viewport intact.
       endOpening()

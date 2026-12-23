@@ -31,6 +31,71 @@
 #stage.placing .hardware {
   pointer-events: none;
 }
+#type[aria-pressed=true] { color: var(--ink); }
+.field #type:disabled { color: #bbb; cursor: default; }
+#lineTools {
+  --strip-height: 46px;
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  background: white;
+  border-radius: 100px;
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  white-space: nowrap;
+}
+#lineTools button {
+  width: 40px;
+  height: calc(var(--strip-height) - 6px);
+  outline-offset: -2px;
+}
+#lineTools button:disabled { color: #bcbcbc; }
+#lineTools button svg { width: 19px; height: 19px; }
+#lineCount { text-align: center; min-width: 8ch; }
+@media (max-width: 335px) {
+  #lineTools button { width: 36px; }
+}
+#lineTools label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline: 3px 6px;
+}
+#lineTools label::before {
+  content: "";
+  height: 20px;
+  border-left: 1px solid #ddd;
+}
+#lineTools label:has(:disabled) { color: #bbb; }
+#lineGap {
+  width: clamp(48px, 100vw - 278px, 104px);
+  height: 40px;
+  margin: 0;
+  background: linear-gradient(to right, currentColor var(--fill), #ddd var(--fill)) center / 100% 3px no-repeat;
+  touch-action: none;
+}
+#lineGap::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: currentColor;
+}
+#lineGap::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+#lineGap:disabled { cursor: default; color: #bbb; }
+#lineGap:focus-visible { outline: 2px solid #19799e; border-radius: 8px; }
+@media (hover: hover) {
+  #lineTools button:enabled:hover { background: #f2f2f2; }
+}
 #openExport {
   position: absolute;
   bottom: var(--bottom);
@@ -163,7 +228,7 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   flex-direction: column;
   min-height: 0;
 }
-#machineOptions, #toolOptions, #typeOptions {
+#machineOptions, #toolOptions {
   position: relative;
   min-height: 0;
   overflow-y: auto;
@@ -171,15 +236,6 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
 }
 #dock :is(#machineOptions, #toolOptions) button:focus-visible {
   outline-offset: -2px;
-}
-#positionText {
-  width: 100%;
-  min-height: 40px;
-  background: #f1f1f1;
-  margin-bottom: 12px;
-}
-#positionText:disabled {
-  color: #999;
 }
 #actions {
   z-index: 5;
@@ -278,35 +334,8 @@ main :is(.picker, .compact #palette)[inert] {
     transform: translateX(var(--offset, 0px));
     transition: transform .12s var(--fold), opacity .08s ease-out;
   }
-  /* The tall Aa panel reveals full-size rows. Keep its clipping edge
-     aligned with the backdrop, including when a tap reverses the motion. */
-  #typesetting {
-    --travel: .34s .055s cubic-bezier(.25, .78, .23, 1);
-    --hide-after: .18s;
-  }
-  #typesetting[inert] { --travel: .145s cubic-bezier(.3, 0, .45, 1); }
-  main #typesetting.picker::after {
-    --x: .19s var(--wake);
-    --y: var(--travel);
-  }
-  main #typesetting.picker[inert]::after {
-    --x: .11s .07s var(--fold);
-    --fade: .135s .045s ease-in-out;
-  }
-  #typeOptions {
-    clip-path: inset(0 round 15px);
-    transition: clip-path var(--travel), opacity .16s .11s ease-out;
-  }
-  #typesetting[inert] > * {
-    /* The 24px capsule includes 1px of padding at the anchored edge. */
-    --crop: calc(100% - 23px);
-    clip-path: inset(0 0 var(--crop) round 15px);
-    opacity: 0;
-    transition: clip-path var(--travel), opacity .09s ease-in-out;
-  }
-  main.compact #typesetting[inert] > * { clip-path: inset(var(--crop) 0 0 round 15px); }
   /* Skip the exit when a new panel opens or the keyboard lifts the field. */
-  main:not(.compact:has(#words:focus), :has(#type[aria-expanded=true], #dock [aria-expanded=true], #stage.placing))
+  main:not(.compact:has(#words:focus), :has(#dock [aria-expanded=true], #stage.placing))
     :is(.picker, .compact #palette)[inert] {
     transition: visibility 0s var(--hide-after, .22s);
   }
@@ -353,7 +382,6 @@ main :is(.picker, .compact #palette)[inert] {
   padding-left: var(--type-inset);
 }
 @media (max-width: 425px) {
-  #entry { --type-origin: 18.5px; }
   .field #type,
   .field #empty {
     width: 35px;
@@ -362,7 +390,7 @@ main :is(.picker, .compact #palette)[inert] {
     margin-left: 8px;
   }
 }
-main:not(.editing) #entry:has(#typesetting[inert]) {
+main:not(.editing) #entry {
   z-index: 2;
 }
 /* Give the focused editor the full row while the host is panned by the keyboard. */
@@ -391,34 +419,10 @@ main.editing #openExport {
   }
 }
 
-#entry #typesetting {
-  left: 50%;
-  translate: -50% 0;
-  margin-left: 0;
-  transform-origin: center top;
-  animation: none;
-  transition: none;
-  --origin: calc(var(--type-inset) + var(--type-origin, var(--control) / 2 + 1px));
-  --menu-shadow: inset 0 0 0 1px #0002, var(--shadow);
-  border: none;
-  padding: 1px;
-  overflow: visible;
-  height: max-content;
-  max-height: calc(
-    100dvh - var(--control) - var(--gutter) - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
-  );
-}
-main:not(.compact) #typesetting::after { top: 0; bottom: auto; }
-#typeOptions {
-  padding: 14px;
-  border-radius: inherit;
-  scroll-padding-block: 12px;
-}
 #entry {
   pointer-events: none;
 }
-#entry > .field,
-#entry > #typesetting:not([inert]) {
+#entry > .field {
   pointer-events: auto;
 }
 /* Pen plotter comparison, only present at ?lighting=cycles. */
@@ -442,7 +446,6 @@ main:not(.compact) #typesetting::after { top: 0; bottom: auto; }
   color: white;
 }
 main.editing #lighting,
-#entry:has(#typesetting:not([inert])) #lighting,
 #stage.placing ~ #entry #lighting {
   visibility: hidden;
 }
@@ -453,57 +456,6 @@ main.editing #lighting,
     transform: translate(100%, -50%);
   }
 }
-@media (max-width: 760px) {
-  #typesetting .type-heading {
-    margin-top: 8px;
-    padding-top: 8px;
-  }
-  #typesetting :is(#symbols, #alternates) {
-    margin-top: 6px;
-    gap: 4px;
-  }
-}
-/* Only the portfolio has a terminal button above the iframe. */
-@container plotter (min-width: 1px) {
-  #entry #typesetting {
-    max-height: calc(100cqh - var(--control) - var(--gutter) - 22px);
-  }
-}
-@container plotter (max-width: 760px) {
-  #entry #typesetting {
-    max-height: calc(100cqh - var(--control) - var(--gutter) - var(--bottom) - 70px);
-  }
-}
-@media (max-width: 760px) {
-  #typesetting #symbols {
-    grid-template-columns: repeat(auto-fit, minmax(33px, 1fr));
-    column-gap: 3px;
-  }
-}
-@media (max-height: 730px) {
-  #typeOptions {
-    padding: 10px;
-  }
-  #typesetting #breaks:not(:empty) {
-    max-height: 66px;
-    padding-top: 6px;
-    line-height: 1.15;
-  }
-  #typesetting :is(#symbols, #alternates) button {
-    height: 34px;
-  }
-}
-@media (max-height: 690px) {
-  #typesetting .type-heading {
-    margin-top: 5px;
-    padding-top: 5px;
-  }
-  #typesetting :is(#symbols, #alternates) {
-    margin-top: 4px;
-    row-gap: 3px;
-  }
-}
-
 #exportPreview {
   --preview-vh: 1dvh;
   --export-control: #f4f4f4;
@@ -832,7 +784,7 @@ main:not(.compact) #inks[inert] { width: 0; }
 #stage .hardware:focus-visible { outline: 2px solid #007ad4; }
 /* The nozzle name above the dial already indicates keyboard focus. */
 #stage #gelForm:focus-visible { outline-color: transparent; }
-main:has(#words:focus, #typesetting:not([inert]), #machineMenu:not([inert]), #pens:not([inert]), #inkEditor:not([inert]), #colourOpen[aria-expanded=true]) .hardware {
+main:has(#words:focus, #machineMenu:not([inert]), #pens:not([inert]), #inkEditor:not([inert]), #colourOpen[aria-expanded=true]) .hardware {
   pointer-events: none;
 }
 #stage .hardware::after {
@@ -1010,19 +962,14 @@ main.compact #dock :is(#machineMenu, #pens) {
 main.compact #dock #machineMenu { --origin: 21%; }
 main.compact #dock #pens { --origin: 35%; left: 50%; translate: -35% 0; }
 main.compact #dock:has(#inks[inert]) #pens { --origin: 50%; translate: -50% 0; }
-main.compact #entry :is(#typesetting, #hint, #lighting) {
+main.compact #entry :is(#hint, #lighting) {
   top: auto;
   bottom: calc(100% + var(--space));
   transform-origin: center bottom;
 }
-main.compact #entry #typesetting {
-  width: 100%;
-  max-height: calc(var(--available) - var(--bottom) - var(--tool-size) - 2 * var(--space) - var(--top-inset) - 2 * var(--control) - 8px);
-}
 main.compact #hint { margin: 0; }
 main.compact :is(#hint, #lighting) { left: 50%; translate: -50% 0; width: max-content; max-width: 100%; }
 main.compact #entry #lighting { right: auto; transform: none; }
-main.compact:has(#typesetting:not([inert])) #hint,
 main.compact:has(#dock [aria-expanded=true]) #entry :is(#hint, #lighting) { visibility: hidden; }
 main.compact.keyboard #dock {
   opacity: 0;
@@ -1066,12 +1013,6 @@ main.compact.wide #dock {
   right: calc((100% - var(--row)) / 2);
   transform: none;
   width: var(--tools-width);
-}
-main.compact.wide #entry #typesetting {
-  left: 0;
-  translate: none;
-  width: min(368px, var(--available) + 60px);
-  max-height: calc(var(--available) - var(--bottom) - 116px);
 }
 main.compact.wide #dock #palette { left: auto; right: 0; width: max(100%, 270px); }
 main.compact.wide #palette button::before { width: 23px; }

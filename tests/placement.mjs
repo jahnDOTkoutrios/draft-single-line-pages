@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { defaultGap, layout } from '../assets/type.js'
 import { area, placementFrame, resizeBox } from '../assets/placement.js'
 
 const box = { origin: { x: -0.5, z: -0.1 }, width: 1, height: 0.52, size: 60 }
@@ -55,5 +56,49 @@ test('vertical bars, dashes and tiny marks retain usable handles and a draggable
     assert.equal(frame.hit(x, y, true), 'move')
     frame.corners.forEach(([u, v], i) => assert.equal(frame.hit(u, v, true), i))
     near(frame.drag(2, -50 * width, -50 * height).size, 30)
+  }
+})
+
+test('automatic and manual line breaks stay stable across spacing changes', () => {
+  const text = 'Draft Single Line'
+  const automatic = layout(text, null, 100)
+  assert.deepEqual(automatic.lines, ['Draft', 'Single', 'Line'])
+  assert.deepEqual(layout('hallo george', null, 100).lines, ['hallo', 'george'])
+  for (const gap of [0, defaultGap, 390]) {
+    const compose = lines => layout(text, null, 100, null, null, { lines, gap })
+    assert.deepEqual(compose(0).lines, automatic.lines)
+    assert.deepEqual(compose(1).lines, [text])
+    assert.deepEqual(compose(2).lines, ['Draft', 'Single Line'])
+    assert.deepEqual(compose(10).lines, automatic.lines)
+  }
+})
+
+test('single words need no controls unless automatic layout can break them', () => {
+  assert.equal(layout('george', null, 100).maxLines, 1)
+  const text = 'A'.repeat(40)
+  const auto = layout(text, null, 100)
+  assert.equal(auto.maxLines, 3)
+  for (const lines of [1, 2, 3]) {
+    const box = layout(text, null, 100, null, null, { lines })
+    assert.equal(box.lines.length, lines)
+    assert.equal(box.lines.join(''), text)
+  }
+})
+
+test('line spacing moves glyphs equally in the guide and print, within the bed', () => {
+  for (const form of [null, 'round', 'twistAll']) {
+    let previous
+    for (const gap of [0, defaultGap, 390]) {
+      const options = { lines: 2, gap }
+      const box = layout('A A', { x: 10, z: -10 }, 70, form, undefined, options)
+      options.gap = 1000 // A prepared pass retains its own spacing.
+      const [first, second] = box.solidGlyphs()
+      const spacing = (second.z - first.z) / box.scale - gap
+      if (previous !== undefined) near(previous, spacing)
+      previous = spacing
+      near(box.origin.z, area.top)
+      near(box.origin.x + box.width, area.left + area.width)
+      assert.ok(box.height <= area.height + 1e-8)
+    }
   }
 })
