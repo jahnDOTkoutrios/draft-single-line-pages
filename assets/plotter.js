@@ -26,7 +26,9 @@ const surfaces = new Map()
 const paper = document.createElement('canvas')
 const coarse = matchMedia('(pointer:coarse)').matches
 let paint
-let viewerVisible // Only the embedded terminal supplies a visibility signal.
+// Direct visits start visible. The terminal opts out during mobileDock()
+// until its own entrance has settled.
+let viewerVisible = true
 let lastFrame, assembly, exporting = false, contextLost = false
 let active,
   rig,

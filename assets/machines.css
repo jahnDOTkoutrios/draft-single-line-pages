@@ -438,6 +438,14 @@ main.editing #openExport {
 }
 #entry > .field {
   pointer-events: auto;
+  animation: field-in .42s var(--wake) backwards;
+}
+/* Bring the whole field in together so both corners and the shadow stay intact. */
+#entry .field :is(#type, #words, #empty) {
+  animation: none;
+}
+@keyframes field-in {
+  from { opacity: 0; transform: scale(.965); }
 }
 /* Pen plotter comparison, only present at ?lighting=cycles. */
 #lighting {
