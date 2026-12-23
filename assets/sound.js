@@ -148,7 +148,7 @@ export function machineSound() {
     return silent
   }
   let sync
-  fetch(new URL('./assembly.mp3', import.meta.url))
+  fetch(new URL('./assembly.mp3?v=2', import.meta.url))
     .then(response => response.arrayBuffer())
     .then(data => ctx.decodeAudioData(data))
     .then(buffer => { sync = assemblyVoice(ctx, buffer) })
