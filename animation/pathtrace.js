@@ -55,15 +55,17 @@ export function tracedSilicone(source) {
 const media = {
   gel:     { ior: 1.345, roughness: 0.014, tint: 0xf3fbff },
   acrylic: { ior: 1.49, roughness: 0.035, tint: 0xc2ecff, distance: 0.24 },
-  resin:   { ior: 1.4, roughness: 0.065, tint: 0xc8eeff, distance: 0.48 },
-  frosted: { ior: 1.4, roughness: 0.21, tint: 0xc5e4f0, distance: 0.6 },
+  // The loom's stacked covers amplify bright internal reflections. Keep
+  // the stronger highlights on the small resin caps and the metal below.
+  resin:   { ior: 1.32, roughness: 0.045, specularIntensity: 0.55, tint: 0xc8eeff, distance: 0.48 },
+  frosted: { ior: 1.205, roughness: 0.082, specularIntensity: 0.01, tint: 0xc5e4f0, distance: 0.6 },
 }
 export function tracedMedium(medium) {
-  const { ior, roughness, tint, distance } = media[medium]
+  const { ior, roughness, tint, distance, specularIntensity = 1 } = media[medium]
   return new MeshPhysicalMaterial({
     ...(distance ? { side: DoubleSide } : {}),
     color: distance ? 0xffffff : tint,
-    transmission: 1, ior, roughness, metalness: 0,
+    transmission: 1, ior, roughness, specularIntensity, metalness: 0,
     thickness: distance ? 1 : 0,
     attenuationColor: tint,
     attenuationDistance: distance ?? Infinity,

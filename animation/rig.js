@@ -866,17 +866,8 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   gltf.scene.traverse((part) => {
     if (part.isMesh) originalGeometry.add(part.geometry)
   })
-  let bed, model, rig, camera, aspect, studio, renderedPoint
+  let bed, model, rig, camera, aspect, renderedPoint
   const supportsStudio = !!context && renderer.extensions.has('EXT_color_buffer_float')
-  async function beginStudio() {
-    if (!supportsStudio) throw new Error('Studio needs WebGL 2 with floating-point colour buffers.')
-    const { studioSession } = await import('./studio.js?v=5')
-    studio = studioSession(scene, renderer)
-  }
-  function endStudio() {
-    studio?.dispose()
-    studio = null
-  }
   let currentQuality = 'high'
   let preview = false
   const mode = new URLSearchParams(location.search).get('lighting')
@@ -1039,7 +1030,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     rig = built.rig
     if (preview) rig.setPreview(true)
     scene.add(model)
-    if (!incoming && !studio) baked?.attach(model, machine, bed, rig.stock)
+    if (!incoming) baked?.attach(model, machine, bed, rig.stock)
     return model
   }
   function resize(w, h, quick = false) {
@@ -1096,8 +1087,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     baked?.position.set(renderedPoint.x, renderedPoint.h, renderedPoint.z)
     if (context && pose.moved) renderer.shadowMap.needsUpdate = true
     rig.ink(renderedPoint, detail, preview, paint)
-    if (studio) studio.render(model, camera)
-    else if (context) renderer.render(scene, camera)
+    if (context) renderer.render(scene, camera)
     else renderer.render(scene, camera, detail)
     return camera
   }
@@ -1216,7 +1206,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     camera.translateZ(distance)
     camera.updateProjectionMatrix()
   }
-  const loadTracer = () => import('./pathtrace.js?v=23')
+  const loadTracer = () => import('./pathtrace.js?v=24')
   async function traceMovie(width, height, signal, encode) {
     const { traceVideo } = await loadTracer()
     return traceVideo(() => ({ scene, model, camera }), width, height, signal, encode)
@@ -1345,6 +1335,6 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   }
   return {
     canvas, resize, setBed, prepareGel, render, captureFrames, traceMovie, tracePNG, stillFrame, renderStill, hardware: !!context,
-    supportsStudio, beginStudio, endStudio, readyLighting, enableLighting: baked && (value => baked.enable(value)),
+    supportsStudio, readyLighting, enableLighting: baked && (value => baked.enable(value)),
   }
 }

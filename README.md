@@ -12,7 +12,7 @@ The plotter starts with blue in the classic palette. Try the [Display P3 palette
 
 Choose **Aa → Position and size** or press **Alt + ↓** in the text field. Drag a corner to resize the lettering proportionally, or drag inside the box to move it. Double-tap inside to fit and centre it again. Tap outside to finish. With a keyboard, use the arrows to move, **+** and **−** to resize, **Home** to centre, **0** to fit and **Enter** to finish.
 
-For a ray-traced still in Animation Studio, pause on a frame and choose **Export → Frame → Ultra → Ray tracing**. Pick a resolution and click **Export current frame**. The preview updates during rendering. The PNG uses the current camera and project aspect ratio, with the same 16 samples per pixel as the plotter.
+In Animation Studio, open **Export**, choose **Video** or **Frame** and set **Render quality** to **Studio (Ray tracing)**. For a still, pause on the desired frame first. The PNG uses the current camera and project aspect ratio. **Ultra** is the highest quality without ray tracing.
 
 Ray-traced PNGs use the [WebGPU demo](https://gkjohnson.github.io/three-gpu-pathtracer/index.html) renderer on compatible devices. It loads on demand with OIDN colour and normal guides, ACES tone mapping and FSR sharpening at 1. The modules, BVH workers and denoiser weights in `animation/gpu/` belong to the same pinned build. Keep their filenames and update the imports in `animation/webgpu-still.js` together when upgrading. See [third-party notices](animation/gpu/LICENSES.txt).
 

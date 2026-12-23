@@ -4,7 +4,7 @@ import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=10'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=64'
+import { makeRig, cameras } from './rig.js?v=65'
 import { tracePreview } from './trace-preview.js'
 import {
   detailRenderer,
@@ -2430,8 +2430,10 @@ function dimensions(short) {
 function exportsUI() {
   const dialog = el('exportDialog')
   const quality = el('exportQuality')
-  const rayTrace = el('videoRayTrace')
-  const traceEnabled = () => quality.value === 'ultra' && rayTrace.checked && rig.supportsStudio
+  if (!rig.supportsStudio) {
+    if (quality.value === 'studio') quality.value = 'ultra'
+    quality.querySelector('[value="studio"]').remove()
+  }
   const fps = el('fps'),
     res = el('resolution')
   const message = el('exportMessage'),
@@ -2490,7 +2492,6 @@ function exportsUI() {
     scenePanel.hidden = true
     resetFile('glb')
     resetFile('blenderSetup')
-    rayTrace.checked = false
     resultPanel.hidden = true
     el('lastVideo').hidden = blender || still || !last
     start.hidden = el('settings').hidden = false
@@ -2529,7 +2530,7 @@ function exportsUI() {
     download.querySelector('span').textContent = 'Download ' + (blob.type === 'video/mp4' ? 'MP4' : 'WebM')
     const rateText = mode === 'frames' ? rate + ' fps' : 'Real-time capture'
     el('videoMeta').textContent =
-      (record.studio ? 'Studio · ' : '') +
+      (record.traced ? 'Studio (Ray tracing) · ' : record.studio ? 'Studio · ' : '') +
       width +
       ' × ' +
       height +
@@ -2585,8 +2586,6 @@ function exportsUI() {
     el('retrySmall').textContent =
       'Try ' + Math.min(+res.value, 720) + 'p · ' + Math.min(+fps.value, 30) + ' fps'
     const [width, height] = dimensions(+res.value)
-    const studio = quality.value === 'studio'
-    el('videoRayOption').hidden = blender || quality.value !== 'ultra'
     const { offset, duration } = bounds()
     const skipped = timeline.clips.findIndex(c => c.bathFull && c.end > offset && c.start < offset + duration)
     if (!still && skipped !== -1)
@@ -2598,16 +2597,7 @@ function exportsUI() {
       start.textContent = 'Export GLB'
       return
     }
-    rayTrace.disabled = !rig.supportsStudio
-    el('videoRayUnavailable').hidden = !rayTrace.disabled
-    if (quality.value !== 'ultra' || rayTrace.disabled) rayTrace.checked = false
-    const traced = traceEnabled()
-    if (studio && !rig.supportsStudio) {
-      info.textContent =
-        'Studio needs WebGL 2 with floating-point colour buffers. Choose Ultra on this device.'
-      start.textContent = 'Studio unavailable'
-      return
-    }
+    const traced = quality.value === 'studio'
     if (still) {
       info.textContent = 'PNG · Shot ' + two(active + 1) + ' · ' + clock(time) +
         (traced ? ' · Ray tracing at 16 samples per pixel' : '')
@@ -2617,34 +2607,27 @@ function exportsUI() {
     }
     let format
     try {
-      format = await videoFormat(width, height, +fps.value, studio || traced)
+      format = await videoFormat(width, height, +fps.value, traced)
     } catch {}
     if (id !== check) return
     info.textContent = format
       ? format + ' · ' + clock(bounds().duration) + ' · ' + project.ratio + ' · No UI'
       : 'Video encoding is unavailable here. Download your project and open it in a full browser such as Chrome or Safari.'
-    if (studio)
-      info.textContent = format
-        ? info.textContent +
-          ' · Soft shadows and contact shading. Studio renders frame by frame and takes longer.'
-        : 'Studio needs a frame encoder. Try a smaller size or choose Ultra.'
     if (traced)
       info.textContent = format
         ? info.textContent + ' · Ray tracing takes longer. WebGPU uses 16 samples per pixel, WebGL uses 8.'
-        : 'Ray tracing needs a frame encoder. Turn it off or try a smaller resolution.'
+        : 'Ray tracing needs a frame encoder. Try a smaller resolution or choose Ultra.'
     start.disabled = !format
     start.textContent = 'Export ' + (format || 'video')
-    if (!format && !studio && (+res.value > 720 || +fps.value > 30)) el('retrySmall').hidden = false
+    if (!format && !traced && (+res.value > 720 || +fps.value > 30)) el('retrySmall').hidden = false
   }
   range.onchange =
     res.onchange =
-    quality.onchange =
-    rayTrace.onchange =
-      () => {
-        rememberView()
-        message.textContent = ''
-        details()
-      }
+    quality.onchange = () => {
+      rememberView()
+      message.textContent = ''
+      details()
+    }
   fps.onchange = () => {
     el('fpsLabel').textContent = fps.value + ' fps'
     rememberView()
@@ -2690,8 +2673,7 @@ function exportsUI() {
         true
     el('progress').hidden = el('cancel').hidden = false
     el('progress').value = 0
-    const studio = !blender && quality.value === 'studio'
-    const traced = !blender && traceEnabled()
+    const traced = !blender && quality.value === 'studio'
     let label = traced ? 'Ray tracing' : 'Rendering',
       prev = -1
     message.textContent = still ? 'Preparing frame…' : 'Preparing video…'
@@ -2739,35 +2721,16 @@ function exportsUI() {
         dialog.scrollTop = 0
         return
       }
-      if (studio) {
-        message.textContent = 'Preparing studio lighting…'
-        await rig.beginStudio()
-        running.signal.throwIfAborted()
-        currentBed = null
-      }
-      configureRender(studio ? 'ultra' : quality.value)
-      const factor =
-        studio && rig.hardware
-          ? Math.max(1, Math.min(2, Math.sqrt((studio ? 5e6 : 9e6) / (width * height))))
-          : 1
-      rig.resize(Math.round(width * factor), Math.round(height * factor))
-      const video = (traced && !still) || factor > 1 ? (secondary = document.createElement('canvas')) : canvas
-      let ctx
-      if (video !== canvas) {
-        video.width = width
-        video.height = height
-        ctx = video.getContext('2d', { alpha: false })
-        ctx.imageSmoothingQuality = 'high'
-      }
+      configureRender(traced ? 'ultra' : quality.value)
+      rig.resize(width, height)
       if (still) {
         const { signal } = running
         await rig.readyLighting(timeline.clips[currentClip(timeline, frameTime)].machine)
         signal.throwIfAborted()
         draw(frameTime, framePose)
-        if (ctx) ctx.drawImage(canvas, 0, 0, width, height)
         const blob = traced
           ? await traceCurrentFrame(width, height, signal)
-          : await new Promise(resolve => video.toBlob(resolve, 'image/png'))
+          : await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
         signal.throwIfAborted()
         if (!blob) throw new Error('Could not encode the frame.')
         const name = 'Draft-shot-' + two(active + 1) + '-' + clock(frameTime).replace(':', '-') + '.png'
@@ -2778,9 +2741,16 @@ function exportsUI() {
         dialog.scrollTop = 0
         return
       }
+      let ctx
+      if (traced) {
+        secondary = document.createElement('canvas')
+        secondary.width = width
+        secondary.height = height
+        ctx = secondary.getContext('2d', { alpha: false })
+      }
       const encode = (traceFrame, backend) => renderVideo({
-        framesOnly: studio || traced,
-        canvas: video,
+        framesOnly: traced,
+        canvas: secondary || canvas,
         width,
         height,
         duration,
@@ -2793,8 +2763,7 @@ function exportsUI() {
           await rig.readyLighting(timeline.clips[currentClip(timeline, at)].machine)
           running.signal.throwIfAborted()
           draw(at)
-          if (traceFrame) return ctx.drawImage(await traceFrame(), 0, 0)
-          if (ctx) ctx.drawImage(canvas, 0, 0, width, height)
+          if (traceFrame) ctx.drawImage(await traceFrame(), 0, 0)
         },
         status(text) {
           label = text
@@ -2812,10 +2781,10 @@ function exportsUI() {
         ? await rig.traceMovie(width, height, running.signal, encode)
         : await encode()
       const filename =
-        (studio ? 'Draft-Studio-' : 'Draft-') + project.ratio.replace(':', 'x') + '.' + result.extension
+        (traced ? 'Draft-Studio-' : 'Draft-') + project.ratio.replace(':', 'x') + '.' + result.extension
       const record = {
         blob: result.blob,
-        studio,
+        traced,
         mode: result.mode,
         filename,
         width,
@@ -2845,15 +2814,11 @@ function exportsUI() {
         ? 'Export cancelled.'
         : 'Export failed. ' + error.message + (blender ? '' : ' Try a smaller size or a different browser.')
       el('retrySmall').hidden =
-        blender || still || studio ||
+        blender || still || traced ||
         cancelled ||
         (+res.value <= 720 && +fps.value <= 30 && quality.value === 'draft')
     } finally {
       if (secondary) secondary.width = secondary.height = 1
-      if (studio) {
-        rig.endStudio()
-        currentBed = null
-      }
       running = null
       el('exportClose').hidden = false
       el('progress').hidden = el('cancel').hidden = true

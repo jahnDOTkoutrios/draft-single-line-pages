@@ -58,7 +58,11 @@ test('the bath and covers transmit light without using stochastic alpha', () => 
     assert.ok(cover.thickness > 0 && Number.isFinite(cover.attenuationDistance))
     assert.ok(cover.ior > 1)
   }
-  assert.ok(tracedMedium('frosted').roughness > tracedMedium('resin').roughness)
+  const shell = tracedMedium('frosted'), cap = tracedMedium('resin')
+  assert.ok(shell.roughness > cap.roughness && shell.roughness < 0.1)
+  assert.ok(shell.specularIntensity < cap.specularIntensity && cap.specularIntensity < 1)
+  assert.equal(film.specularIntensity, 1)
+  assert.equal(tracedMedium('acrylic').specularIntensity, 1)
 })
 
 test('live gel shades the pigment in the opaque pass beneath the refractive bath', () => {
