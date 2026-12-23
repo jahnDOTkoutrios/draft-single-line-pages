@@ -210,7 +210,14 @@ export function cyclesLighting(refresh, contacts, amount = { value: 1 }) {
       // Leave those meshes on live lighting when the vertices don't match.
       if (!g || part.name !== item.name || g.attributes.position.count !== item.count ||
           (g.index?.count ?? 0) !== item.indices || !part.material.isMeshStandardMaterial) continue
-      replacements.set(part, unwrap(g, item))
+      const unwrapped = unwrap(g, item)
+      if (part.userData.assemblyRanges) {
+        // UV seams duplicate vertices and the bake may omit zero-area faces.
+        // Keep the original vertex IDs for the live exploded view only.
+        unwrapped.userData = { ...g.userData }
+        Object.defineProperty(unwrapped.userData, 'assemblySource', { value: item.source })
+      }
+      replacements.set(part, unwrapped)
     }
     if (!replacements.size) return 0
     texture = new DataTexture(light, width, height, redFormat)

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group } from '../animation/vendor.js'
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh } from '../animation/vendor.js'
 import { machineEntrance, machineExit } from '../assets/assembly.js'
+import { slideBatches } from '../assets/assembly-batches.js'
 
 const target = { yaw: 20, tilt: 45, zoom: 100, viewport: { height: .8, center: .5 } }
 
@@ -65,6 +66,60 @@ test('disassembly retraces the parts and camera movement on a faster clock', () 
   for (const t of [0, .125, .25, .5, .75, .875, 1]) {
     assert.deepEqual(sample(leave, t), sample(enter, 1 - t))
   }
+})
+
+test('the plotter separates the pen sections and guide rods, then restores the paused pose', () => {
+  const model = new Group(), pen = new Group(), nib = new Group(), cap = new Group()
+  const guide = new Group(), beam = new Group()
+  guide.name = 'X_guide'
+  beam.name = 'Crossbar'
+  pen.position.x = 1.3
+  nib.position.y = .04
+  cap.position.y = 1.06
+  pen.add(nib, cap)
+  model.add(guide, beam, pen)
+  const parts = { moving: [{ part: guide }, { part: beam }], pen }
+  const leave = sequence(true)
+  leave.at(.9)
+  leave.draw('plotter', model, parts, () => {
+    assert.ok(nib.position.y < .04)
+    assert.ok(cap.position.y > 1.06)
+    assert.ok(pen.position.y > 0)
+    assert.ok(guide.position.z > beam.position.z)
+  })
+  assert.deepEqual(pen.position.toArray(), [1.3, 0, 0])
+  assert.equal(nib.position.y, .04)
+  assert.equal(cap.position.y, 1.06)
+  assert.equal(guide.position.z, 0)
+  assert.equal(beam.position.z, 0)
+})
+
+test('a lightmap arriving mid-switch keeps split vertices with their original part', () => {
+  const group = new Group(), mesh = new Mesh(), parts = {}
+  group.add(mesh)
+  mesh.userData.assemblyRanges = [['bearing', 0, 1]]
+  let shift
+  const move = slideBatches([group], parts, nodes => { shift = nodes[0].position })
+  move('bearing')
+  function check(source) {
+    const geometry = new BufferGeometry()
+    const indices = source ?? [0, 1]
+    const rest = indices.flatMap(i => [i, 2, 3])
+    const position = new Float32BufferAttribute(rest, 3)
+    geometry.setAttribute('position', position)
+    geometry.userData.assemblySource = source
+    mesh.geometry = geometry
+    shift.set(0, 1, 0)
+    parts.syncAssembly()
+    assert.deepEqual([...position.array], indices.flatMap(i => [i, i === 0 ? 3 : 2, 3]))
+    assert.equal(mesh.frustumCulled, false)
+    shift.set(0, 0, 0)
+    parts.syncAssembly()
+    assert.deepEqual([...position.array], rest)
+    assert.equal(mesh.frustumCulled, true)
+  }
+  check()
+  check([1, 0, 0])
 })
 
 test('the printer feed follows the temporary pose and resets even if rendering fails', () => {

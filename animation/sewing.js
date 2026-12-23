@@ -35,13 +35,16 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
 
   // Pack rigid parts by finish. Each moving assembly remains independent,
   // while all the little rings, screws and vents take only a few draw calls.
+  function mark(parent, first, key) {
+    for (const node of parent.children.slice(first)) if (node.isMesh) node.userData.assemblyKey = key
+  }
   function pack(parent) {
     const materials = new Map()
     for (const mesh of parent.children) {
       if (!mesh.isMesh) continue
       if (!materials.has(mesh.material))
-        materials.set(mesh.material, { coords: [], normals: [], indices: [] })
-      const { coords, normals, indices } = materials.get(mesh.material)
+        materials.set(mesh.material, { coords: [], normals: [], indices: [], ranges: [] })
+      const { coords, normals, indices, ranges } = materials.get(mesh.material)
       const g = mesh.geometry
       mesh.updateMatrix()
       g.applyMatrix4(mesh.matrix)
@@ -77,16 +80,19 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
         normals.push(nx, ny, nz)
       }
       if (g.index) for (const n of g.index.array) indices.push(n + start)
+      const key = mesh.userData.assemblyKey
+      if (key) ranges.push([key, start, coords.length / 3])
       g.dispose()
     }
     for (const child of [...parent.children]) if (child.isMesh) parent.remove(child)
-    for (const [paint, { coords, normals, indices }] of materials) {
+    for (const [paint, { coords, normals, indices, ranges }] of materials) {
       const shape = new T.BufferGeometry()
       shape.setAttribute('position', new T.Float32BufferAttribute(coords, 3))
       shape.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
       shape.normalizeNormals()
       shape.setIndex(indices)
-      part(parent, shape, paint)
+      const mesh = part(parent, shape, paint)
+      if (ranges.length) mesh.userData.assemblyRanges = ranges
     }
   }
   const box = (root, paint, x, y, z, w, h, d, r = 0) =>
@@ -150,12 +156,16 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
   for (const s of [-1, 1])
     for (const q of [-1, 1]) pin(base, graphite, s * (half + 0.26), 0.017, q * (depth + 0.15), 0.085, 0.034)
   const track = bed.depth + 0.29
+  const plate = base.children.length
   box(base, edges, right, 0.312, -0.14, 0.36, 0.025, track, 0.012)
+  mark(base, plate, 'plate')
   for (const sign of [-1, 1]) {
     const x = right + sign * 0.102
+    const runner = base.children.length
     box(base, graphite, x, 0.322, -0.14, 0.063, 0.016, track - 0.055)
     pin(base, nickel, x, 0.33, -0.14, 0.019, track - 0.11, 'z')
     for (const z of [-depth - 0.245, depth - 0.035]) box(base, graphite, x, 0.337, z, 0.065, 0.037, 0.063, 0.01)
+    mark(base, runner, 'runner' + sign)
   }
   // Nested steel tension rings sit in a shallow seat.
   const frame = assembly(base, 0, 0.317, 0)
@@ -166,9 +176,14 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
     casting(frame, paint, path, 0, 0, 0, h, r, true, 4)
   }
   hoop(black, -0.016, 0.134, 0.045, 0.003)
+  const inner = frame.children.length
   hoop(steel, -0.009, 0.066, 0.059, 0.006)
+  mark(frame, inner, 'inner')
+  const outer = frame.children.length
   hoop(slate, 0.084, 0.124, 0.057, 0.006)
+  mark(frame, outer, 'outer')
   const lock = -half - 0.158
+  const clamp = frame.children.length
   for (const z of [-0.092, 0.092]) {
     box(frame, nickel, lock, 0.038, z, 0.14, 0.054, 0.047, 0.009)
     pin(frame, graphite, lock + 0.035, 0.066, z, 0.012, 0.006)
@@ -176,8 +191,10 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
   pin(frame, nickel, lock - 0.025, 0.037, 0, 0.013, 0.31, 'z')
   pin(frame, nickel, lock - 0.025, 0.037, 0.155, 0.037, 0.063, 'z')
   pin(frame, black, lock - 0.025, 0.037, 0.188, 0.021, 0.005, 'z')
+  mark(frame, clamp, 'clamp')
   pack(frame)
   // Two recessed buttons and a needle-up indicator on the front lip.
+  const buttons = base.children.length
   for (const [x, r, paint] of [
     [half + 0.195, 0.07, graphite],
     [half - 0.004, 0.048, enamel],
@@ -187,6 +204,7 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
   }
   box(base, chrome, half + 0.195, 0.347, depth + 0.267, 0.007, 0.004, 0.06)
   pin(base, black, half - 0.16, 0.32, depth + 0.267, 0.022, 0.012)
+  mark(base, buttons, 'buttons')
   pack(base)
   plaque?.({
     parent: base,
@@ -202,8 +220,10 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
   // Long-arm casting. The column rides on two short slide bearings. Its
   // open left end leaves the other side of the hoop completely accessible.
   const arm = assembly(model)
+  const bearing = arm.children.length
   box(arm, black, right, 0.368, 0, 0.404, 0.058, 0.462, 0.02)
   box(arm, graphite, right, 0.405, 0, 0.425, 0.046, 0.483, 0.021)
+  mark(arm, bearing, 'bearing')
   const cap = half + 0.481,
     tip = -half - 0.104
   const curve = new T.Shape()
@@ -221,13 +241,17 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
   curve.closePath()
   casting(arm, enamel, curve, 0, 0, -0.132, 0.264, 0.063)
   // The inset belt sits just behind the front linear guide.
+  const belt = arm.children.length
   box(arm, edges, 0.02, 1.056, 0.196, bed.width + 0.094, 0.082, 0.01, 0.005)
   box(arm, black, 0.02, 1.061, 0.203, bed.width + 0.08, 0.043, 0.007)
+  mark(arm, belt, 'belt')
+  const guide = arm.children.length
   pin(arm, nickel, 0.02, 1.056, 0.217, 0.015, bed.width + 0.081, 'x')
   for (const x of [-half + 0.009, half + 0.031]) {
     box(arm, graphite, x, 1.056, 0.21, 0.046, 0.073, 0.042, 0.01)
     pin(arm, black, x, 1.056, 0.234, 0.008, 0.005, 'z')
   }
+  mark(arm, guide, 'guide')
   // Decorative stitch index and a five-position mechanical selector.
   const selector = assembly(arm, right, 1.081, 0.202)
   pin(selector, black, 0, 0, 0.009, 0.121, 0.023, 'z')
@@ -258,17 +282,21 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
   const wheel = assembly(arm, half + 0.556, 1.039, 0)
   pin(wheel, black, 0, 0, 0, 0.169, 0.034, 'x')
   pin(wheel, graphite, 0.022, 0, 0, 0.161, 0.044, 'x')
+  const hub = wheel.children.length
   pin(wheel, steel, 0.047, 0, 0, 0.127, 0.013, 'x')
   pin(wheel, nickel, 0.055, 0, 0, 0.036, 0.006, 'x')
   box(wheel, black, 0.055, 0.094, 0, 0.005, 0.041, 0.013)
+  mark(wheel, hub, 'hub')
   pack(wheel)
   pack(arm)
 
   // A separate slim shuttle hugs the front of the cantilever. Its curved
   // cover conceals the slide, leaving the presser and needle fully exposed.
   const body = assembly(model)
+  const shuttle = body.children.length
   box(body, graphite, 0, 0.76, -0.157, 0.327, 0.201, 0.102, 0.018)
   box(body, graphite, 0, 0.836, -0.127, 0.356, 0.303, 0.115, 0.019)
+  mark(body, shuttle, 'shuttle')
   const shell = new T.Shape()
   shell.moveTo(-0.074, 0.304)
   shell.quadraticCurveTo(-0.118, 0.304, -0.118, 0.367)
@@ -311,8 +339,8 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
     return reel
   }
   const spool = reel(body, 0.024, 1.022, -0.026, 0.108, 0.219, thread)
-  reel(base, -half - 0.368, 0.317, -depth * 0.47, 0.124, 0.143, spareDark)
-  reel(base, -half - 0.368, 0.317, -depth * 0.47 + 0.296, 0.124, 0.143, spareLight)
+  const dark = reel(base, -half - 0.368, 0.317, -depth * 0.47, 0.124, 0.143, spareDark)
+  const light = reel(base, -half - 0.368, 0.317, -depth * 0.47 + 0.296, 0.124, 0.143, spareLight)
   cable(
     body,
     thread,
@@ -416,7 +444,9 @@ export function sewing({ model, bed, group, detail, plaque, components }) {
     toClamp = run(0.0034),
     toEye = run(0.0021),
     tail = run(0.002)
-  if (components) Object.assign(components, { frame, arm, body, selector, wheel, spool })
+  if (components) Object.assign(components, {
+    base, frame, arm, body, selector, wheel, spool, bobbins: [dark, light], presser, feet,
+  })
   let lastTool
   return (shot, point) => {
     body.position.set(point.x, 0.326, point.z)

@@ -22,7 +22,8 @@ function weld(parent) {
     if (pieces.length === 1 && pieces[0].geometry.index) continue
     const points = [],
       normals = [],
-      triangles = []
+      triangles = [],
+      ranges = []
     for (const mesh of pieces) {
       mesh.updateMatrix()
       const geom = mesh.geometry
@@ -54,6 +55,8 @@ function weld(parent) {
         normals.push(normal.getX(i), normal.getY(i), normal.getZ(i))
       }
       if (geom.index) for (const index of geom.index.array) triangles.push(first + index)
+      const key = mesh.userData.assemblyKey
+      if (key) ranges.push([key, first, points.length / 3])
       parent.remove(mesh)
       geom.dispose()
     }
@@ -64,8 +67,15 @@ function weld(parent) {
     merged.userData.refined = true
     const mesh = new T.Mesh(merged, material)
     mesh.castShadow = mesh.receiveShadow = true
+    if (ranges.length) mesh.userData.assemblyRanges = ranges
     parent.add(mesh)
   }
+}
+
+// Mark sections before welding so the assembly can move each section
+// independently without changing mesh order or the baked lightmap.
+function mark(parent, first, key) {
+  for (const node of parent.children.slice(first)) if (node.isMesh) node.userData.assemblyKey = key
 }
 
 // Keep rotation deterministic when jumping between clips or exporting an
@@ -240,9 +250,11 @@ export function printer({ model, bed, group, detail, plaque, components }) {
     box(fixed, black, 0, 0.197, z, 2 * rail + 0.226, 0.007, 0.036)
     for (const sign of [-1, 1]) {
       const x = sign * rail
+      const corner = fixed.children.length
       box(fixed, black, x, 0.028, z, 0.258, 0.056, 0.177, 0.015)
       box(fixed, black, x, 0.119, z, 0.269, 0.171, 0.207, 0.013)
       for (const delta of [-0.082, 0.082]) fastener(fixed, x + delta, 0.117, z + 0.104)
+      mark(fixed, corner, 'corner' + sign + (z === fore ? 'front' : 'back'))
     }
   }
   plaque?.({
@@ -258,6 +270,7 @@ export function printer({ model, bed, group, detail, plaque, components }) {
   for (const sign of [-1, 1]) {
     const x = sign * rail,
       z = (fore + aft) / 2
+    const guide = fixed.children.length
     box(fixed, graphite, x, 0.12, z, 0.312, 0.154, fore - aft, 0.008)
     box(fixed, black, x, 0.201, z, 0.169, 0.017, fore - aft)
     box(fixed, steel, x, 0.216, z, 0.076, 0.022, fore - aft)
@@ -267,6 +280,7 @@ export function printer({ model, bed, group, detail, plaque, components }) {
       box(fixed, grey, x, 0.221, stop, 0.143, 0.044, 0.066, 0.007)
       round(fixed, black, x, 0.243, stop, 0.017, 0.007, 6)
     }
+    mark(fixed, guide, 'guide' + sign)
     box(fixed, graphite, sign * (half - 0.084), 0.1, z, 0.116, 0.093, fore - aft)
     for (const side of [-1, 1]) {
       const px = sign * (half - 0.047),
@@ -292,6 +306,7 @@ export function printer({ model, bed, group, detail, plaque, components }) {
   const panel = child(model, half - 0.203, 0.24, end + 0.282)
   panel.rotation.x = -0.83
   box(panel, black, 0, 0, 0, 0.8, 0.299, 0.112, 0.026)
+  const faceplate = panel.children.length
   box(panel, ivory, 0, 0, 0.055, 0.783, 0.282, 0.018, 0.009)
   const lcd = finish(0xa6b29a, 0.06, 0.45)
   box(panel, lcd, -0.114, 0, 0.064, 0.462, 0.197, 0.014, 0.006)
@@ -307,6 +322,7 @@ export function printer({ model, bed, group, detail, plaque, components }) {
   rim(panel, cavity, -0.041, 0.051, 0.072, 0.013, 0.004, 12)
   for (let i = 0; i < 4; i++)
     box(panel, i === 3 ? edge : sage, 0.01 + 0.022 * i, -0.023, 0.072, 0.014, 0.077, 0.003)
+  mark(panel, faceplate, 'display')
   const encoder = child(panel, 0.256, 0, 0.084)
   encoder.name = 'Feed_dial'
   encoder.userData.axis = 'z'
@@ -319,8 +335,11 @@ export function printer({ model, bed, group, detail, plaque, components }) {
   for (const sign of [-1, 1]) {
     const x = rail * sign,
       screw = x - sign * 0.14
+    const foot = portal.children.length
     box(portal, black, x, 0.273, beam + 0.038, 0.302, 0.113, 0.415, 0.013)
     box(portal, steel, x, 0.32, beam + 0.038, 0.312, 0.028, 0.39, 0.005)
+    mark(portal, foot, 'foot' + sign)
+    const post = portal.children.length
     box(portal, graphite, x, 0.998, beam, 0.21, 1.35, 0.221, 0.009)
     box(portal, cavity, x, 1.01, beam + 0.111, 0.034, 1.32, 0.005)
     box(portal, cavity, x + sign * 0.106, 1.01, beam, 0.005, 1.32, 0.041)
@@ -329,15 +348,21 @@ export function printer({ model, bed, group, detail, plaque, components }) {
       box(portal, edge, x + sign * 0.106, 1.01, beam + dir * 0.086, 0.004, 1.319, 0.009)
     }
     box(portal, ivory, x, 0.356, beam, 0.253, 0.063, 0.272, 0.009)
+    mark(portal, post, 'post' + sign)
+    const motor = portal.children.length
     box(portal, black, screw, 0.433, beam + 0.19, 0.164, 0.203, 0.157, 0.01)
     for (const h of [0.349, 0.517]) box(portal, grey, screw, h, beam + 0.19, 0.168, 0.034, 0.161, 0.006)
     round(portal, steel, screw, 0.575, beam + 0.19, 0.043, 0.089, 20)
     round(portal, edge, screw, 1.132, beam + 0.19, 0.02, 1.074, 14)
     coil(portal, steel, screw, 0.619, beam + 0.19, 1.018, 0.02, 0.006, 29)
+    mark(portal, motor, 'motor' + sign)
+    const cap = portal.children.length
     box(portal, ivory, x - sign * 0.069, 1.642, beam + 0.115, 0.265, 0.083, 0.275, 0.008)
     box(portal, ivory, x, 1.713, beam, 0.227, 0.213, 0.238, 0.011)
     for (const y of [1.667, 1.77]) fastener(portal, x, y, beam + 0.12)
+    mark(portal, cap, 'cap' + sign)
 
+    const bearing = bridge.children.length
     box(bridge, black, x - sign * 0.029, 1.033, beam + 0.161, 0.244, 0.319, 0.121, 0.011)
     box(bridge, grey, x - sign * 0.066, 1.036, beam + 0.228, 0.295, 0.242, 0.055, 0.016)
     for (const y of [0.949, 1.123]) fastener(bridge, x, y, beam + 0.257)
@@ -345,6 +370,7 @@ export function printer({ model, bed, group, detail, plaque, components }) {
     disk(bridge, black, x - sign * 0.097, 1.031, beam + 0.263, 0.078, 0.033, 24)
     disk(bridge, steel, x - sign * 0.097, 1.031, beam + 0.283, 0.032, 0.009, 16)
     disk(bridge, cavity, x - sign * 0.097, 1.031, beam + 0.289, 0.013, 0.005, 6)
+    mark(bridge, bearing, 'bearing' + sign)
   }
   box(portal, graphite, 0, 1.729, beam, 2 * rail - 0.16, 0.189, 0.206, 0.009)
   box(portal, cavity, 0, 1.729, beam + 0.105, 2 * rail - 0.232, 0.034, 0.005)
@@ -352,7 +378,9 @@ export function printer({ model, bed, group, detail, plaque, components }) {
   box(bridge, graphite, 0, 1.034, -0.284, 2 * rail - 0.249, 0.198, 0.126, 0.008)
   box(bridge, cavity, 0, 1.038, -0.213, 2 * rail - 0.182, 0.047, 0.021)
   for (const h of [0.965, 1.106]) {
+    const rod = bridge.children.length
     round(bridge, steel, 0, h, -0.205, 0.019, 2 * rail - 0.263, 18).rotation.z = Math.PI / 2
+    mark(bridge, rod, h > 1 ? 'upper' : 'lower')
   }
 
   // The filament supply travels with the portal. This keeps the free end
@@ -363,14 +391,17 @@ export function printer({ model, bed, group, detail, plaque, components }) {
   box(portal, ivory, spoolX, 1.827, beam, 0.257, 0.069, 0.235, 0.011)
   box(portal, graphite, spoolX, 2.035, beam - 0.087, 0.136, 0.493, 0.082, 0.01)
   disk(portal, steel, spoolX, spoolY, spoolZ, 0.068, 0.381, 32)
+  const endcap = portal.children.length
   disk(portal, black, spoolX, spoolY, spoolZ + 0.178, 0.076, 0.048, 36)
   disk(portal, steel, spoolX, spoolY, spoolZ + 0.204, 0.036, 0.008)
   disk(portal, cavity, spoolX, spoolY, spoolZ + 0.209, 0.016, 0.004, 6)
+  mark(portal, endcap, 'endcap')
   const spool = child(portal, spoolX, spoolY, spoolZ)
   disk(spool, plastic, 0, 0, 0, 0.313, 0.232, 64)
   for (let i = -4; i <= 4; i++) rim(spool, thread, 0, 0, i * 0.025, 0.312, 0.006, 40)
   for (const sign of [-1, 1]) {
     const z = sign * 0.132
+    const flange = spool.children.length
     disk(spool, black, 0, 0, z, 0.114, 0.046, 48)
     rim(spool, black, 0, 0, z, 0.35, 0.024, 64)
     rim(spool, blade, 0, 0, z + sign * 0.019, 0.349, 0.005, 64)
@@ -378,6 +409,7 @@ export function printer({ model, bed, group, detail, plaque, components }) {
       const a = (turn * i) / 6
       box(spool, black, 0.219 * Math.cos(a), 0.219 * Math.sin(a), z, 0.248, 0.063, 0.029).rotation.z = a
     }
+    mark(spool, flange, 'flange' + sign)
   }
   // A slide bearing wraps the parallel X guides behind the hot end.
   const shoe = child(bridge)
@@ -402,6 +434,7 @@ export function printer({ model, bed, group, detail, plaque, components }) {
   round(head, plastic, 0, 0.914, 0, 0.048, 0.018, 24)
   round(head, cavity, 0, 0.926, 0, 0.03, 0.008, 20)
   // Front fan, including its body, inlet lip, pitched rotor and centre bearing.
+  const fan = head.children.length
   disk(head, black, 0, 0.628, 0.146, 0.164, 0.015, 56)
   disk(head, cavity, 0, 0.628, 0.155, 0.145, 0.007, 56)
   rim(head, blade, 0, 0.628, 0.157, 0.15, 0.007)
@@ -417,8 +450,10 @@ export function printer({ model, bed, group, detail, plaque, components }) {
   }
   disk(head, black, 0, 0.628, 0.174, 0.063, 0.026, 40)
   disk(head, orange, 0, 0.628, 0.189, 0.034, 0.005, 32)
+  mark(head, fan, 'fan')
   for (const x of [-0.166, 0.166]) for (const h of [0.481, 0.775]) fastener(head, x, h, 0.145)
   // Heater cartridge, radiating fins and the break between steel and brass.
+  const heater = head.children.length
   round(head, black, 0, 0.4, 0, 0.097, 0.061, 32)
   round(head, blade, 0, 0.332, 0, 0.059, 0.172)
   for (let i = 0; i < 6; i++) round(head, steel, 0, 0.26 + i * 0.023, 0, 0.084, 0.013)
@@ -432,6 +467,7 @@ export function printer({ model, bed, group, detail, plaque, components }) {
   round(head, brass, 0, 0.112, 0, 0.051, 0.011)
   round(head, brass, 0, 0.09, 0, 0.062, 0.035, 6)
   round(head, brass, 0, 0.069, 0, 0.052, 0.01)
+  mark(head, heater, 'heater')
   // Smooth tapered circular die or the wide rectangular ribbon shoe.
   const dies = new Map()
   for (const [name, radius] of Object.entries(nozzles)) {
@@ -453,7 +489,9 @@ export function printer({ model, bed, group, detail, plaque, components }) {
     flex(spool.position.x + portal.position.x, spool.position.y + portal.position.y + 0.313,
       spool.position.z + portal.position.z, group.position.x, group.position.y + 0.929, group.position.z)
   }
-  if (components) Object.assign(components, { portal, bridge, shoe, spool, panel, connectFeed })
+  if (components) Object.assign(components, {
+    fixed, portal, bridge, shoe, spool, panel, encoder, housing: head, rotor, dies: [...dies.values()], connectFeed,
+  })
   const feed = spoolFeed()
   let tool, color
   return (shot, point) => {

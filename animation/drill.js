@@ -9,9 +9,10 @@ function assembly(parent, name) {
   part.name = name
   parent.add(part)
   const batches = new Map()
+  let section
   function add(shape, finish, x = 0, y = 0, z = 0) {
-    if (!batches.has(finish)) batches.set(finish, { pos: [], norm: [], ids: [] })
-    const { pos, norm, ids } = batches.get(finish)
+    if (!batches.has(finish)) batches.set(finish, { pos: [], norm: [], ids: [], ranges: [] })
+    const { pos, norm, ids, ranges } = batches.get(finish)
     const start = pos.length / 3
     const { position, normal } = shape.attributes
     for (let i = 0; i < position.count; i++) {
@@ -20,23 +21,26 @@ function assembly(parent, name) {
     }
     const indices = shape.index?.array
     for (let i = 0; i < (indices?.length || position.count); i++) ids.push(start + (indices ? indices[i] : i))
+    // Preserve vertex spans for the live exploded view without splitting batches.
+    if (section) ranges.push([section, start, start + position.count])
     shape.dispose()
   }
   function finish() {
-    for (const [surface, { pos, norm, ids }] of batches) {
+    for (const [surface, { pos, norm, ids, ranges }] of batches) {
       const geometry = new T.BufferGeometry()
       geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
       geometry.setAttribute('normal', new T.Float32BufferAttribute(norm, 3))
       geometry.setIndex(ids)
       geometry.userData.refined = true
       const mesh = new T.Mesh(geometry, surface)
+      if (ranges.length) mesh.userData.assemblyRanges = ranges
       mesh.castShadow = mesh.receiveShadow = true
       part.add(mesh)
     }
     batches.clear()
     return part
   }
-  return { add, finish }
+  return { add, finish, section(name) { section = name } }
 }
 
 // Each flute has a polished land, a relieved facet and a deeper chip gullet.
@@ -187,12 +191,14 @@ export function drill({ model, bed, group, detail, plaque }) {
     body.add(g.rotateX(-Math.PI / 2), m, x, y - h / 2 + r, z)
   }
 
+  bedParts.section('skid')
   casting(bedParts, rubber, 0, 0.033, 0, width - 0.13, 0.066, depth - 0.13, 0.16)
+  bedParts.section('casting')
   casting(bedParts, graphite, 0, 0.139, 0, width, 0.183, depth, 0.16, 0.022)
   casting(bedParts, carbon, 0, 0.237, 0, width - 0.045, 0.023, depth - 0.045, 0.15, 0.007)
   for (let i = 0; i < 16; i++)
     box(bedParts, rubber, half - 0.39 + i * 0.046, 0.153, depth / 2, 0.017, 0.103, 0.004)
-  plaque({
+  const nameplate = plaque({
     parent: model,
     x: -half + 0.125,
     y: 0.153,
@@ -202,11 +208,13 @@ export function drill({ model, bed, group, detail, plaque }) {
     machine: 'drill',
     dark: true,
   })
+  if (nameplate) nameplate.userData.assemblyKey = 'casting'
 
   // Longitudinal aluminium T-slots terminate just behind the front lip.
   const table = bed.width + 0.424,
     slots = Math.round(table / 0.271),
     pitch = table / slots
+  bedParts.section('table')
   box(bedParts, rubber, 0, 0.251, 0, table, 0.014, bed.depth + 0.604)
   for (let i = 0; i < slots; i++) {
     const x = (i + 0.5) * pitch - table / 2
@@ -218,6 +226,7 @@ export function drill({ model, bed, group, detail, plaque }) {
   }
   // The cut surface supplies the top face, all the way down into the
   // pockets. Cap only the underside and edges of the 5 mm aluminium blank.
+  bedParts.section(null)
   bedParts.add(new T.PlaneGeometry(bed.width, bed.depth).rotateX(Math.PI / 2), machined, 0, 0.276, 0)
   for (const sign of [-1, 1]) {
     bedParts.add(
@@ -238,17 +247,22 @@ export function drill({ model, bed, group, detail, plaque }) {
   for (const side of [-1, 1]) {
     const x = (half + 0.405) * side
     // Keep the Y ways above the recessed fixture.
+    bedParts.section('way' + side)
     box(bedParts, carbon, x, 0.267, -0.02, 0.368, 0.044, bed.depth + 0.78, 0.016)
+    bedParts.section('table')
     box(bedParts, graphite, 0, 0.26, side * (reach + 0.358), table, 0.03, 0.112, 0.007)
     // Captured Y ways, hardened runner and adjustable end stops.
+    bedParts.section('way' + side)
     box(bedParts, graphite, x, 0.331, -0.14, 0.34, 0.098, bed.depth + 0.47, 0.016)
     box(bedParts, rubber, x, 0.382, -0.14, 0.256, 0.012, bed.depth + 0.44)
     box(bedParts, machined, x, 0.406, -0.14, 0.147, 0.05, bed.depth + 0.44)
     box(bedParts, steel, x, 0.431, -0.14, 0.106, 0.019, bed.depth + 0.44)
     for (const end of [-1, 1]) {
       const stopZ = (reach + 0.167) * end - 0.14
+      bedParts.section('way' + side)
       box(bedParts, carbon, x, 0.424, stopZ, 0.317, 0.103, 0.141, 0.012)
       for (const row of [-1, 1]) screw(bedParts, x + row * 0.109, 0.476, stopZ, 0.027)
+      bedParts.section('clamps' + end)
       const foot = (table / 2 - pitch) * side,
         z = (reach + 0.051) * end
       box(bedParts, machined, foot, 0.301, z + end * 0.095, 0.134, 0.05, 0.073, 0.005)
@@ -261,6 +275,7 @@ export function drill({ model, bed, group, detail, plaque }) {
       cylinder(bedParts, rubber, foot, 0.44, z + end * 0.031, 0.016, 0.002, 6)
     }
     // Broad sled and tapered cast uprights, with paired recessed bolts.
+    rail.section('cheek' + side)
     casting(rail, carbon, x, 0.482, -0.289, 0.397, 0.106, 0.674, 0.06)
     const shape = new T.Shape(
       [
@@ -294,12 +309,14 @@ export function drill({ model, bed, group, detail, plaque }) {
   // keys balance the other side of the control strip.
   const stopX = half + 0.349,
     stopZ = reach + 0.267
+  bedParts.section('stop')
   cylinder(bedParts, rubber, stopX, 0.301, stopZ, 0.163, 0.032, 40)
   cylinder(bedParts, stone, stopX, 0.329, stopZ, 0.157, 0.034, 40)
   cylinder(bedParts, carbon, stopX, 0.36, stopZ, 0.078, 0.057, 32)
   cylinder(bedParts, signalOrange, stopX, 0.398, stopZ, 0.088, 0.05, 40, 'y', 0.118)
   cylinder(bedParts, signalOrange, stopX, 0.446, stopZ, 0.118, 0.053, 40)
   cylinder(bedParts, signalOrange, stopX, 0.479, stopZ, 0.118, 0.014, 40, 'y', 0.103)
+  bedParts.section('keys')
   for (let i = 0; i < 2; i++) {
     const x = -half - 0.288 - i * 0.158
     cylinder(bedParts, rubber, x, 0.306, stopZ, 0.067, 0.041, 24)
@@ -309,11 +326,13 @@ export function drill({ model, bed, group, detail, plaque }) {
 
   // Ribbed aluminium cross member and ground steel linear guides.
   const span = bed.width + 0.49
+  rail.section('beam')
   box(rail, alloy, 0, 0.792, -0.418, span, 0.433, 0.331, 0.017)
   for (const offset of [-0.09, 0.09]) {
     box(rail, machined, 0, 1.01, -0.418 + offset, span, 0.005, 0.043)
     box(rail, carbon, 0, 1.014, -0.418 + offset, span, 0.005, 0.026)
   }
+  rail.section('guides')
   for (const y of [0.672, 0.884]) {
     box(rail, machined, 0, y, -0.248, span, 0.072, 0.026)
     cylinder(rail, steel, 0, y, -0.213, 0.031, span, 24, 'x')
@@ -333,6 +352,7 @@ export function drill({ model, bed, group, detail, plaque }) {
       screw(back, x, y, -0.098, 0.013, 'z')
     }
   }
+  back.section('drive')
   box(back, rubber, 0, 1.24, -0.23, 0.188, 0.181, 0.17, 0.009)
   box(back, machined, 0, 1.333, -0.23, 0.188, 0.024, 0.17, 0.006)
   cylinder(back, carbon, -0.139, 1.215, -0.26, 0.025, 0.113, sockets)
@@ -365,6 +385,7 @@ export function drill({ model, bed, group, detail, plaque }) {
   cylinder(housing, steel, 0.094, 0.57, 0.16, 0.023, 0.018, 6, 'x')
   cylinder(housing, carbon, 0, 0.74, 0, 0.148, 0.172)
   cylinder(housing, collar, 0, 0.795, 0, 0.152, 0.058)
+  housing.section('cap')
   revolve(housing, alloy, [
     [0, 0.823],
     [0.147, 0.823],

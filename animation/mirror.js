@@ -422,30 +422,37 @@ export function mirror({ model, bed, group, detail, components }) {
       0,
     )
   }
-  const rails = []
+  const rails = [], sides = []
   for (const a of [-1, 1]) {
     const first = model.children.length
     const x = a * (X + 0.268)
-    box(model, graphite, x, 0.222, 0, 0.258, 0.129, d + 0.12, 0.054)
-    box(model, shell, x, 0.249, 0, 0.414, 0.273, d + 0.505, 0.121)
+    const body = box(model, graphite, x, 0.222, 0, 0.258, 0.129, d + 0.12, 0.054)
+    const cover = box(model, shell, x, 0.249, 0, 0.414, 0.273, d + 0.505, 0.121)
+    const rods = [], sockets = []
     for (const side of [-1, 1]) {
       const rod = disk(model, side === a ? dark : silver, x + side * 0.096, 0.303, 0, 0.019, d + 0.09)
       rod.rotation.x = Math.PI / 2
+      rods.push(rod)
     }
+    const stripStart = model.children.length
     box(model, dark, x, 0.306, 0, 0.118, 0.053, d * 0.44, 0.023)
     for (let i = -2; i <= 2; i++)
       box(model, a === 1 ? lightBlue : satin, x, 0.338, i * 0.047, 0.104, 0.012, 0.017, 0.005)
+    const strip = model.children.slice(stripStart)
     for (const sign of [-1, 1]) {
       const z = sign * d * 0.324
-      box(model, graphite, x, 0.314, z, 0.15, 0.058, d * 0.138, 0.023)
-      disk(model, silver, x, 0.351, z, 0.037, 0.018)
-      disk(model, dark, x, 0.362, z, 0.018, 0.008)
+      const seat = box(model, graphite, x, 0.314, z, 0.15, 0.058, d * 0.138, 0.023)
+      const washer = disk(model, silver, x, 0.351, z, 0.037, 0.018)
+      const bolt = disk(model, dark, x, 0.362, z, 0.018, 0.008)
+      sockets.push({ seat, washer, bolt })
     }
     rails.push(model.children.slice(first))
     const zEdge = a * (Z + 0.121)
-    box(model, clear, 0, 0.266, zEdge, w + 0.17, 0.128, 0.203, 0.06)
+    const edge = box(model, clear, 0, 0.266, zEdge, w + 0.17, 0.128, 0.203, 0.06)
+    const trimStart = model.children.length
     box(model, graphite, 0, 0.29, zEdge, w + 0.12, 0.034, 0.057, 0.015)
     box(model, satin, 0, 0.314, zEdge, w + 0.12, 0.016, 0.018, 0.006)
+    sides.push({ side: a, body, cover, rods, strip, sockets, edge, trim: model.children.slice(trimStart) })
   }
   const arm = armSize(bed),
     L = arm.length
@@ -459,50 +466,58 @@ export function mirror({ model, bed, group, detail, components }) {
   const base = pivot(model, arm.x, 0, arm.z)
   const spineStart = model.children.length
   // Common rear spine captures the turntable and connects both side rails.
-  box(model, graphite, 0, 0.235, arm.z, w + 0.82, 0.18, 0.62, 0.086)
-  box(model, shell, 0, 0.298, arm.z, w + 0.92, 0.19, 0.78, 0.094)
+  const backbone = box(model, graphite, 0, 0.235, arm.z, w + 0.82, 0.18, 0.62, 0.086)
+  const lid = box(model, shell, 0, 0.298, arm.z, w + 0.92, 0.19, 0.78, 0.094)
+  const buses = []
   for (const sign of [-1, 1]) {
     const end = sign * (X + 0.268)
     const start = arm.x + sign * 0.32
     const span = Math.abs(end - start)
     const mid = (end + start) / 2
+    const startIndex = model.children.length
     box(model, dark, mid, 0.33, arm.z, span, 0.046, 0.16, 0.022)
     box(model, satin, mid, 0.35, arm.z + 0.044, span, 0.024, 0.021, 0.009)
     box(model, lightBlue, mid, 0.35, arm.z - 0.044, span, 0.02, 0.018, 0.008)
-    disk(model, silver, end, 0.342, arm.z, 0.098, 0.058)
-    disk(model, graphite, end, 0.37, arm.z, 0.052, 0.02)
+    const bar = model.children.slice(startIndex)
+    const ring = disk(model, silver, end, 0.342, arm.z, 0.098, 0.058)
+    const cap = disk(model, graphite, end, 0.37, arm.z, 0.052, 0.02)
+    buses.push({ side: sign, bar, ring, cap })
   }
   const spine = model.children.slice(spineStart)
-  disk(base, satin, 0, 0.383, 0, 0.367, 0.039)
+  const flange = disk(base, satin, 0, 0.383, 0, 0.367, 0.039)
   disk(base, dark, 0, 0.285, 0, 0.325, 0.147, 0.292)
-  disk(base, clear, 0, 0.32, 0, 0.352, 0.22, 0.317)
-  disk(base, silver, 0, 0.404, 0, 0.269, 0.05)
-  disk(base, cord, 0, 0.444, 0, 0.247, 0.037)
+  const sleeve = disk(base, clear, 0, 0.32, 0, 0.352, 0.22, 0.317)
+  const hub = disk(base, silver, 0, 0.404, 0, 0.269, 0.05)
+  const gasket = disk(base, cord, 0, 0.444, 0, 0.247, 0.037)
   const turret = pivot(base, 0, 0.875, 0)
   disk(turret, graphite, 0, -0.343, 0, 0.247, 0.148, 0.213)
-  disk(turret, shell, 0, -0.295, 0, 0.27, 0.25, 0.238)
+  const collar = disk(turret, shell, 0, -0.295, 0, 0.27, 0.25, 0.238)
+  const forks = []
   for (const a of [-1, 1]) {
-    box(turret, satin, a * 0.167, -0.136, 0, 0.078, 0.38, 0.266, 0.036)
-    box(turret, clear, a * 0.167, -0.109, 0, 0.109, 0.491, 0.338, 0.054)
+    const bracket = box(turret, satin, a * 0.167, -0.136, 0, 0.078, 0.38, 0.266, 0.036)
+    const cover = box(turret, clear, a * 0.167, -0.109, 0, 0.109, 0.491, 0.338, 0.054)
+    forks.push({ side: a, bracket, cover })
   }
   const upper = pivot(turret, 0, 0, 0),
     fore = pivot(upper, 0, 0, L),
     wrist = pivot(fore, 0, 0, L)
-  if (components) Object.assign(components, { rails, spine, base, turret, fore })
+  const bearings = [], links = []
   // Coaxial bearings with a dark gasket, a brushed hub and a clear end cap.
   function bearing(parent, r, width) {
     const axle = (mat, x, rad, h) => {
       const part = disk(parent, mat, x, 0, 0, rad, h)
       part.rotation.z = Math.PI / 2
+      return part
     }
     axle(graphite, 0, r, width)
     for (const a of [-1, 1]) {
       const x = (a * width) / 2
-      axle(silver, x, r * 0.9, 0.033)
-      axle(dark, x + a * 0.022, r * 0.72, 0.024)
-      axle(satin, x + a * 0.039, r * 0.41, 0.018)
-      axle(lens, x + a * 0.05, r * 0.226, 0.012)
-      axle(clear, x + a * 0.036, r * 1.04, 0.065)
+      const race = axle(silver, x, r * 0.9, 0.033)
+      const seal = axle(dark, x + a * 0.022, r * 0.72, 0.024)
+      const hub = axle(satin, x + a * 0.039, r * 0.41, 0.018)
+      const pin = axle(lens, x + a * 0.05, r * 0.226, 0.012)
+      const cover = axle(clear, x + a * 0.036, r * 1.04, 0.065)
+      const bolts = []
       for (let j = 0; j < 4; j++) {
         const angle = (TAU * j) / 4
         const bolt = disk(
@@ -515,7 +530,9 @@ export function mirror({ model, bed, group, detail, components }) {
           0.012,
         )
         bolt.rotation.z = Math.PI / 2
+        bolts.push(bolt)
       }
+      bearings.push({ side: a, race, seal, hub, pin, cover, bolts })
     }
   }
 
@@ -533,26 +550,30 @@ export function mirror({ model, bed, group, detail, components }) {
     }
     shroud.geometry.computeVertexNormals()
     box(parent, graphite, 0, 0, L / 2, r * 0.76, r * 0.78, length, 0.039)
+    const rods = [], clamps = []
     for (const a of [-1, 1]) {
       const rod = disk(parent, a === sign ? silver : dark, a * r * 0.58, 0, L * 0.5, r * 0.092, length)
       rod.rotation.x = Math.PI / 2
+      rods.push(rod)
     }
     for (const u of [0.22, 0.74]) {
-      box(parent, satin, 0, 0, L * u, r * 1.27, r * 1.31, 0.074, 0.021)
-      box(parent, dark, 0, 0, L * u + 0.046, r * 1.18, r * 1.13, 0.019, 0.008)
+      const clip = box(parent, satin, 0, 0, L * u, r * 1.27, r * 1.31, 0.074, 0.021)
+      const seal = box(parent, dark, 0, 0, L * u + 0.046, r * 1.18, r * 1.13, 0.019, 0.008)
+      clamps.push({ clip, seal })
     }
-    lead(parent, cord, 0.012, [
+    const wire = lead(parent, cord, 0.012, [
       [0, r * 0.5, 0.1],
       [0, r * 1.52, L * 0.29],
       [0, r * 1.43, L * 0.58],
       [0, r * 0.53, L - 0.1],
     ])
-    lead(parent, lightBlue, 0.009, [
+    const fibre = lead(parent, lightBlue, 0.009, [
       [sign * r * 0.52, 0, 0.1],
       [sign * r * 0.57, r * 0.54, L * 0.36],
       [sign * r * 0.54, r * 0.52, L * 0.68],
       [sign * r * 0.45, 0, L - 0.11],
     ])
+    const marks = parent.children.length
     for (let i = -2; i <= 2; i++)
       box(
         parent,
@@ -565,41 +586,46 @@ export function mirror({ model, bed, group, detail, components }) {
         0.017,
         0.005,
       )
+    links.push({ sign, shroud, rods, clamps, wire, fibre, marks: parent.children.slice(marks) })
   }
   link(upper, 0.168, 1)
   link(fore, 0.139, -1)
   disk(wrist, graphite, 0, -0.14, 0, 0.084, 0.162)
-  disk(wrist, clear, 0, -0.165, 0, 0.109, 0.144)
-  disk(wrist, silver, 0, -0.225, 0, 0.093, 0.027)
-  disk(wrist, dark, 0, -0.247, 0, 0.071, 0.036)
+  const cuff = disk(wrist, clear, 0, -0.165, 0, 0.109, 0.144)
+  const coupling = disk(wrist, silver, 0, -0.225, 0, 0.093, 0.027)
+  const chuck = disk(wrist, dark, 0, -0.247, 0, 0.071, 0.036)
   // The lens is positioned by the timeline and meets the wrist at y=.718+h.
   // Slim glass skirt around the stacked objective and its rotating filter.
-  disk(group, dark, 0, 0.149, 0, 0.044, 0.08, 0.063)
-  disk(group, silver, 0, 0.174, 0, 0.07, 0.016)
+  const objective = disk(group, dark, 0, 0.149, 0, 0.044, 0.08, 0.063)
+  const bezel = disk(group, silver, 0, 0.174, 0, 0.07, 0.016)
   disk(group, graphite, 0, 0.201, 0, 0.072, 0.041)
-  disk(group, tint, 0, 0.223, 0, 0.085, 0.011)
-  disk(group, clear, 0, 0.182, 0, 0.076, 0.085, 0.102)
-  hoop(group, clear, 0.089, 0.016, 0.148)
-  hoop(group, graphite, 0.061, 0.004, 0.142)
-  disk(group, silver, 0, 0.243, 0, 0.099, 0.022)
-  disk(group, dark, 0, 0.313, 0, 0.092, 0.127)
-  disk(group, satin, 0, 0.337, 0, 0.113, 0.053)
-  disk(group, graphite, 0, 0.377, 0, 0.108, 0.023)
-  box(group, shell, 0, 0.318, 0, 0.336, 0.179, 0.336, 0.078)
+  const filter = disk(group, tint, 0, 0.223, 0, 0.085, 0.011)
+  const skirt = disk(group, clear, 0, 0.182, 0, 0.076, 0.085, 0.102)
+  const rim = hoop(group, clear, 0.089, 0.016, 0.148)
+  const bottomRing = hoop(group, graphite, 0.061, 0.004, 0.142)
+  const seat = disk(group, silver, 0, 0.243, 0, 0.099, 0.022)
+  const barrel = disk(group, dark, 0, 0.313, 0, 0.092, 0.127)
+  const band = disk(group, satin, 0, 0.337, 0, 0.113, 0.053)
+  const topRing = disk(group, graphite, 0, 0.377, 0, 0.108, 0.023)
+  const housing = box(group, shell, 0, 0.318, 0, 0.336, 0.179, 0.336, 0.078)
+  const wiring = []
   for (const a of [-1, 1]) {
-    disk(group, silver, 0.115 * a, 0.317, 0, 0.013, 0.142)
-    lead(group, a === 1 ? lightBlue : cord, 0.006, [
+    const post = disk(group, silver, 0.115 * a, 0.317, 0, 0.013, 0.142)
+    const wire = lead(group, a === 1 ? lightBlue : cord, 0.006, [
       [a * 0.06, 0.262, 0],
       [a * 0.122, 0.269, 0.047],
       [a * 0.126, 0.342, 0.038],
       [a * 0.093, 0.363, 0],
     ])
+    wiring.push({ side: a, post, wire })
   }
+  const lensStart = group.children.length
   hoop(group, silver, 0.086, 0.009, 0.397)
   crown(group, lens, 0.393, 0.077, 0.022)
   disk(group, tint, 0, 0.416, 0, 0.027, 0.005)
-  hoop(group, clear, 0.202, 0.04, 0.321)
-  hoop(group, dark, 0.205, 0.005, 0.321)
+  const cap = group.children.slice(lensStart)
+  const guard = hoop(group, clear, 0.202, 0.04, 0.321)
+  const guardRing = hoop(group, dark, 0.205, 0.005, 0.321)
   const cradle = hoop(group, satin, 0.175, 0.006, 0.322)
   const drum = new T.Group()
   group.add(drum)
@@ -607,6 +633,12 @@ export function mirror({ model, bed, group, detail, components }) {
     const u = (i * TAU) / 5
     disk(drum, i ? dark : lightBlue, Math.cos(u) * 0.106, 0.394, Math.sin(u) * 0.106, 0.009, 0.01)
   }
+  if (components) Object.assign(components, {
+    rails, spine, base, turret, fore, upper, wrist, sides, backbone, lid, buses,
+    flange, sleeve, hub, gasket, collar, forks, links, bearings, cuff, coupling, chuck,
+    optics: { objective, bezel, filter, skirt, rim, bottomRing, seat, barrel, band,
+      topRing, housing, wiring, cap, guard, guardRing, cradle, drum },
+  })
   const bars = []
   for (let i = 0; i < 5; i++) bars.push(disk(group, beam, 0, 0, 0, 0.0055, 1, 0.003))
   const p = new T.Vector3(0, 0.11, 0),

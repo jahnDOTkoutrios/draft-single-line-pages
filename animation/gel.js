@@ -489,12 +489,15 @@ export function gel({ model, bed, group, plaque, detail, components }) {
   const glass = mat(0xb7e6ff, 0.12)
   Object.assign(glass, { transparent: true, opacity: 0.075, depthWrite: false, name: 'Diffuser' })
   glass.userData.opticalMedium = 'acrylic'
+  const rim = []
   for (const sign of [-1, 1]) {
     const side = box(model, sign * (half + 0.037), floor + tank / 2, 0, 0.023, tank, d + 0.102, 0.008, glass)
     const wall = box(model, 0, floor + tank / 2, sign * (front + 0.037), w + 0.054, tank, 0.023, 0.008, glass)
     side.renderOrder = wall.renderOrder = 4
-    box(model, sign * (half + 0.037), floor + tank, 0, 0.013, 0.012, d + 0.083, 0.004, seal)
-    box(model, 0, floor + tank, sign * (front + 0.037), w + 0.087, 0.012, 0.013, 0.004, seal)
+    rim.push([
+      box(model, sign * (half + 0.037), floor + tank, 0, 0.013, 0.012, d + 0.083, 0.004, seal),
+      box(model, 0, floor + tank, sign * (front + 0.037), w + 0.087, 0.012, 0.013, 0.004, seal),
+    ])
   }
   // The intake slots sit below the lettering, near the front corner.
   const intake = cylinder(model, -half + 0.13, floor + 0.017, front - 0.13, 0.07, 0.07, 0.008, steel)
@@ -584,24 +587,24 @@ export function gel({ model, bed, group, plaque, detail, components }) {
     const cap = box(model, s * (half + 0.13), railY, railZ, 0.21, 0.21, 0.27, 0.04, trim)
     posts.push([post, cap])
   }
-  const railStart = model.children.length
-  box(model, 0, railY, railZ, w + 0.29, 0.14, 0.19, 0.022, shell)
+  const rail = box(model, 0, railY, railZ, w + 0.29, 0.14, 0.19, 0.022, shell)
   const rod = cylinder(model, 0, railY, railZ + 0.107, 0.025, 0.025, w + 0.23, steel)
   rod.rotation.z = Math.PI / 2
   const driveX = half + 0.14
+  const driveStart = model.children.length
   box(model, driveX, railY + 0.025, railZ - 0.076, 0.27, 0.235, 0.27, 0.035, shell)
   for (let slot = -2; slot <= 2; slot++)
     box(model, driveX + slot * 0.032, railY + 0.144, railZ - 0.085, 0.013, 0.003, 0.134, 0.001, dark)
-  const rail = model.children.slice(railStart)
+  const motor = model.children.slice(driveStart)
+  const screws = []
   for (const sign of [-1, 1]) {
     const x = sign * (half + 0.13)
     box(model, x, 0.369, railZ, 0.21, 0.09, 0.25, 0.025, seal)
     for (const z of [-front - 0.27, front + 0.25])
-      cylinder(model, sign * (half + 0.31), 0.33, z, 0.024, 0.024, 0.008, steel)
+      screws.push(cylinder(model, sign * (half + 0.31), 0.33, z, 0.024, 0.024, 0.008, steel))
   }
   const saddle = new T.Group()
   model.add(saddle)
-  if (components) Object.assign(components, { posts, rail, saddle })
   box(saddle, 0, railY + 0.014, railZ, 0.28, 0.23, 0.32, 0.035, trim)
   box(saddle, 0, railY + 0.137, railZ, 0.254, 0.024, 0.286, 0.011, shell)
   cylinder(saddle, -0.08, railY + 0.16, railZ, 0.028, 0.034, 0.032, steel)
@@ -618,12 +621,14 @@ export function gel({ model, bed, group, plaque, detail, components }) {
   cylinder(head, 0, railY + 0.145, 0, 0.052, 0.056, 0.021, trim)
   cylinder(head, 0, railY + 0.17, 0, 0.028, 0.033, 0.03, steel)
   const barrel = mat(0x005fff, 0.2)
+  const barrelStart = head.children.length
   cylinder(head, 0, 1.625, 0, 0.061, 0.061, 0.196, barrel)
   for (const y of [1.525, 1.725]) cylinder(head, 0, y, 0, 0.073, 0.073, 0.026, steel)
   for (let mark = 0; mark <= 6; mark++) {
     const length = mark % 3 === 0 ? 0.036 : 0.018
     box(head, 0.018 - length / 2, 1.55 + mark * 0.025, 0.06, length, 0.004, 0.004, 0, shell)
   }
+  const syringe = head.children.slice(barrelStart)
   const socketY = floor + tank + 0.06
   const guideTube = cylinder(head, 0, 0, 0, 0.016, 0.016, 1, steel)
   const needle = cylinder(group, 0, 0, 0, 0.009, 0.009, 1, steel)
@@ -713,7 +718,10 @@ export function gel({ model, bed, group, plaque, detail, components }) {
       indices.push(a, b, a + sides, b, b + sides, a + sides)
     }
   feed.setIndex(indices)
-  piece(saddle, feed, dark, 0, 0, 0)
+  const hoseMesh = piece(saddle, feed, dark, 0, 0, 0)
+  if (components) Object.assign(components, {
+    rim, posts, rail, rod, motor, screws, saddle, boom, slide, syringe, hoseMesh,
+  })
   const curve = new T.CatmullRomCurve3(Array.from({ length: 5 }, () => new T.Vector3()))
   const tangent = new T.Vector3(),
     lateral = new T.Vector3(),
