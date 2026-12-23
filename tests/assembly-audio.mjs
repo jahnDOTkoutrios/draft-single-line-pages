@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { machineEntrance, machineExit } from '../assets/assembly.js'
-import { assemblyVoice } from '../assets/sound.js'
+import { assemblyVoice, firstMachineAudio } from '../assets/sound.js'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' does not match ' + b)
 
@@ -80,4 +80,28 @@ test('the quicker terminal exit ends exactly with the 800 ms animation', () => {
   exit.play(stage)
   sync('plotter', exit)
   near(played[0].length / played[0].rate, .8)
+})
+
+test('a blocked iframe passes sound timing to its host only until its own audio starts', () => {
+  const ctx = new EventTarget(), events = []
+  ctx.state = 'suspended'
+  const relay = firstMachineAudio(ctx, { postMessage: data => events.push(data) })
+  const motion = machineEntrance(), { stage, clock } = fixture()
+  motion.play(stage)
+  clock.currentTime = clock.duration / 2
+  relay.motion('plotter', {}, false, .01)
+  relay.assembly('plotter', motion)
+  assert.deepEqual(events[0].time, motion.audioTime())
+  relay.assembly()
+  relay.motion('plotter', { x: 1, z: 2, ink: true, index: 5, text: 'private' }, true, .01)
+  assert.deepEqual(events[2].point, { x: 1, z: 2, ink: true, index: 5 })
+  relay.motion('plotter', {}, false, .01)
+  ctx.state = 'running'
+  ctx.dispatchEvent(new Event('statechange'))
+  relay.assembly('plotter', motion)
+  relay.stop()
+  assert.deepEqual(events.map(e => e.command), ['assembly', 'stop', 'motion', 'stop', 'release'])
+  events.length = 0
+  firstMachineAudio(ctx, { postMessage: data => events.push(data) }).assembly('plotter', motion)
+  assert.deepEqual(events.map(e => e.command), ['release'])
 })

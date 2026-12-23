@@ -134,6 +134,51 @@ export function assemblyVoice(ctx, buffer) {
   }
 }
 
+// Some browsers only unlock the document that received the terminal click.
+// Relay the first machine to the opt-in host until this frame can play it.
+export function firstMachineAudio(ctx, host) {
+  let released = false, sending = null
+  function send(command, fields) {
+    if (!released) host.postMessage({ type: 'plotter-audio', command, ...fields }, '*')
+  }
+  function handoff() {
+    if (ctx.state !== 'running') return
+    send('release')
+    released = true
+    ctx.removeEventListener('statechange', handoff)
+  }
+  ctx.addEventListener('statechange', handoff)
+  handoff()
+  return {
+    clip(buffer) {
+      // Structured clone leaves the frame's original available for decoding.
+      send('clip', { buffer })
+    },
+    stop() {
+      if (sending) send('stop')
+      sending = null
+    },
+    assembly(machine, motion) {
+      if (released) return
+      if (ctx.state === 'running') return handoff()
+      const time = motion?.audioTime()
+      if (!time) return this.stop()
+      sending = 'assembly'
+      send('assembly', { machine, time })
+    },
+    motion(machine, point, playing, dt) {
+      if (released) return
+      if (!playing) {
+        if (sending === 'motion') this.stop()
+        return
+      }
+      const { x, z, ink, index } = point
+      sending = 'motion'
+      send('motion', { machine, point: { x, z, ink: !!ink, index }, dt })
+    },
+  }
+}
+
 export function machineSound() {
   const Audio = window.AudioContext || window.webkitAudioContext
   const silent = { motion() {}, detents() {}, assembly() {} }
@@ -147,16 +192,24 @@ export function machineSound() {
   } catch {
     return silent
   }
+  const host = window.parent !== window && document.querySelector('meta[name="plotter-audio"]')
+    ? firstMachineAudio(ctx, window.parent) : null
   let sync
   fetch(new URL('./assembly.mp3?v=2', import.meta.url))
     .then(response => response.arrayBuffer())
-    .then(data => ctx.decodeAudioData(data))
+    .then(data => {
+      host?.clip(data)
+      return ctx.decodeAudioData(data)
+    })
     .then(buffer => { sync = assemblyVoice(ctx, buffer) })
     .catch(() => {}) // The motors and controls also work without the clip.
   function assembly(machine, motion) {
-    sync?.(machine, visible && !document.hidden ? motion : null)
+    const current = visible && !document.hidden ? motion : null
+    host?.assembly(machine, current)
+    sync?.(machine, current)
   }
   function silence() {
+    host?.stop()
     synth.silence()
     sync?.()
   }
@@ -193,7 +246,11 @@ export function machineSound() {
     }
   }
   function motion(machine, point, playing, dt) {
-    if (!visible || ctx.state !== 'running') return
+    if (!visible || document.hidden) return
+    if (ctx.state !== 'running') {
+      host?.motion(machine, point, playing, dt)
+      return
+    }
     if (playing) synth.motion(machine, point, dt)
     else if (active) synth.silence()
     active = playing

@@ -1,5 +1,5 @@
 import { toolLabel } from '../animation/silicone.js?v=2'
-import { machineSound } from './sound.js?v=8'
+import { machineSound } from './sound.js?v=9'
 import { makeRig } from '../animation/rig.js?v=70'
 import { machineEntrance, machineExit } from './assembly.js?v=8'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
