@@ -1,5 +1,5 @@
 import { toolLabel } from './silicone.js?v=2'
-import { toolArt as penIcons } from './tool-art.js?v=7'
+import { toolArt as penIcons } from './tool-art.js?v=8'
 
 // Keep the real form controls for labels, validation, live playback and saved files.
 // Only their pickers are replaced. Pointer input lands on the surrounding pill.

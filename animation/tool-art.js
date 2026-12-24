@@ -68,7 +68,7 @@ export const toolArt = {
   Zigzag: stitch('M6 3l12 5-12 5 12 5-12 5 12 5', 2.5),
   Chain: stitch('M12 12C-3 0 27 0 12 12Zm0 9C-3 7 27 7 12 21Zm0 9C-3 16 27 16 12 30Z', 2.2),
   Satin: stitch('M6 6l12-3M6 10l12-3M6 14l12-3M6 18l12-3M6 22l12-3M6 26l12-3M6 30l12-3', 2.6),
-  Ray: stitch('M12 3v26M6 9h12', 2.4),
+  Ray: stitch('M12 6v20', 2.4),
   Fork: stitch('M12 3v8L6 19v10m6-18 6 8v10', 2.2),
   Comb: stitch('M12 3v8M4 28V11h16v17m-11-17v17m6-17v17', 1.8),
   Fan: stitch('M12 3v6L3 27m9-18 9 18M12 9v20', 2.3),
