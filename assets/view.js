@@ -280,6 +280,7 @@ export function controls(canvas, request, actions, reduced) {
     })
     if (fingers.size > 1) for (const f of fingers.values()) f.pinched = true
   }
+  canvas.onpointerleave = () => canvas.removeAttribute('data-over-control')
   canvas.onpointermove = (e) => {
     if (placing) {
       if (!frame) return
@@ -294,7 +295,7 @@ export function controls(canvas, request, actions, reduced) {
     }
     const f = fingers.get(e.pointerId)
     if (!f) {
-      canvas.style.cursor = target(e) ? 'pointer' : 'grab'
+      canvas.toggleAttribute('data-over-control', !!target(e))
       return
     }
     const dx = e.clientX - f.x,
@@ -305,6 +306,8 @@ export function controls(canvas, request, actions, reduced) {
     f.moved += Math.hypot(dx, dy)
     if (d) scale(distance() / d)
     else if (mode !== 'top' && !f.pinched && !pinch && f.moved >= 6) {
+      canvas.setAttribute('data-orbiting', '')
+      canvas.removeAttribute('data-over-control')
       const base = cameraPose(mode, width < visibleHeight, bathView, zoom)
       const moved = dragView({ ...base, yaw: base.yaw + yaw, tilt: base.tilt + tilt },
         dx, dy, width, height, visibleHeight)
@@ -314,6 +317,7 @@ export function controls(canvas, request, actions, reduced) {
     }
   }
   canvas.onpointerup = (e) => {
+    canvas.removeAttribute('data-orbiting')
     if (placing) {
       if (drag?.id !== e.pointerId) return
       const tap = !drag.moved && drag.handle === 'move'
@@ -341,6 +345,7 @@ export function controls(canvas, request, actions, reduced) {
     if (paper(e) || ray.intersectObject(machine, true).some(({ object }) => object.visible)) toggleView()
   }
   canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+    canvas.removeAttribute('data-orbiting')
     fingers.delete(e.pointerId)
     if (drag?.id === e.pointerId) drag = null
     request()

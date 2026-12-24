@@ -25,6 +25,9 @@
 @media (pointer: coarse) {
   #guide circle { r: 6px; }
 }
+#stage #machine { cursor: default; }
+#stage #machine[data-over-control] { cursor: pointer; }
+#stage #machine[data-orbiting] { cursor: grabbing; }
 #stage.placing #machine {
   cursor: var(--placement-cursor, default) !important;
 }
