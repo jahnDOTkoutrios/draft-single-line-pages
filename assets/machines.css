@@ -392,11 +392,24 @@ main :is(.picker, .compact #palette, #lineTools)[inert] {
     width: var(--tool-size);
     height: 100%;
   }
-  /* Let the rows fade as the moving edge passes over them. */
-  #dock .picker > *, #styleOptions { --delay: .21s; clip-path: inset(0); }
-  #stage #styleMenu > * { transform-origin: var(--origin) top; }
-  #stage #styleMenu[inert] > * { clip-path: inset(0 0 100%); }
+  /* Finish both axes of the style menu before fading its rows in place. */
+  #styleMenu {
+    --open-time: .25s;
+    --unfold: calc(var(--open-time) - .04s) .04s var(--wake);
+  }
+  @keyframes showStyleOptions { from { opacity: 0; } }
+  #styleMenu:not([inert]) > * {
+    animation: showStyleOptions .13s var(--open-time) backwards;
+  }
+  #styleMenu:has(:focus-visible) > * { animation-delay: 0s; animation-duration: 0s; }
+  #styleOptions { clip-path: inset(0); }
+  #styleMenu[inert] > * {
+    opacity: 0;
+    clip-path: inset(0 0 100%);
+    transition: opacity .08s ease-out, clip-path var(--flatten);
+  }
   #stage.placing #styleMenu[inert] { transition: visibility 0s .22s; }
+  #dock .picker > * { --delay: .21s; clip-path: inset(0); }
   #dock .picker[inert] > * { clip-path: inset(100% 0 0); }
   /* Match the travel to the swatch spacing. */
   main.compact #palette > button:nth-of-type(1) { --offset: 54%; --delay: .24s; }
