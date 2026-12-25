@@ -5,11 +5,12 @@ import { machineEntrance, machineExit } from './assembly.js?v=9'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
-import { layout, readText, defaultGap, setGelForm } from './type.js?v=17'
+import { font } from '../animation/draft.js'
+import { layout, readText, defaultGap, setGelForm, styleKey } from './type.js?v=18'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=28'
+import { controls } from './view.js?v=29'
 import { mobileDock } from './dock.js?v=14'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
@@ -42,6 +43,7 @@ let active,
 const lineTools = el('lineTools')
 const lineGap = el('lineGap')
 const typeStyle = el('typeStyle')
+const styleMenu = el('styleMenu')
 const formatting = { lines: 0, gap: defaultGap, style: typeStyle.value }
 
 function request() {
@@ -190,6 +192,7 @@ function place(point) {
       canvas.setAttribute('aria-describedby', 'placementHelp')
       canvas.focus({ preventScroll: true })
     } else {
+      styles.open(false)
       lineTools.inert = true
       canvas.removeAttribute('aria-labelledby')
       canvas.removeAttribute('aria-describedby')
@@ -231,7 +234,6 @@ function syncLines({ lines, maxLines } = guide()) {
   const count = lines.length
   lineTools.classList.toggle('style-only', maxLines === 1)
   lineTools.inert = false
-  typeStyle.value = formatting.style
   el('lineCount').value = count + (count === 1 ? ' line' : ' lines')
   el('fewerLines').disabled = count === 1
   el('moreLines').disabled = count >= maxLines
@@ -253,7 +255,6 @@ function reflow({ step, gap = formatting.gap, style = formatting.style }) {
   })
   syncLines(after)
 }
-typeStyle.onchange = () => reflow({ style: typeStyle.value })
 el('fewerLines').onclick = () => reflow({ step: -1 })
 el('moreLines').onclick = () => reflow({ step: 1 })
 lineGap.oninput = () => reflow({ gap: lineGap.valueAsNumber })
@@ -365,7 +366,7 @@ function fit(nextSize = 100) {
   request()
 }
 function placementKey(e) {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+  if (!styleMenu.inert || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
   const key = e.key
   if (!key.startsWith('Arrow') && !['Enter', 'Escape', 'Home', '0', '+', '=', '-'].includes(key)) return
   e.preventDefault()
@@ -449,6 +450,29 @@ function picker(button, menu, region = menu, onClose) {
 }
 const models = picker(el('machineOpen'), el('machineMenu'))
 const tools = picker(el('pen'), el('pens'))
+const styles = picker(typeStyle, styleMenu)
+const styleRows = styleMenu.querySelectorAll('button')
+for (const row of styleRows) {
+  const paths = ch => font.strokes[styleKey(ch, row.value)].join(' ')
+  row.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true" viewBox="0 0 1260 930">
+    <path d="${paths('G')}"/><path transform="translate(630)" d="${paths('g')}"/>
+  </svg>`)
+  row.onclick = () => {
+    if (row.value !== formatting.style) {
+      typeStyle.value = row.value
+      el('styleName').textContent = row.textContent.trim()
+      for (const option of styleRows) option.setAttribute('aria-checked', String(option === row))
+      reflow({ style: row.value })
+    }
+    styles.close()
+  }
+}
+typeStyle.addEventListener('click', e => {
+  if (!e.detail && !styleMenu.inert) styleMenu.querySelector('[aria-checked=true]').focus({ preventScroll: true })
+})
+styleMenu.addEventListener('keydown', e => {
+  if (e.key === 'Tab') styles.close()
+})
 const inks = inkControls(async (key, color) => {
   if (active[key] !== color) {
     active.change({ [key]: color })

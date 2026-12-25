@@ -11,10 +11,10 @@
     <title>Draft Single Line</title>
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
-    <script type="importmap">{"imports":{"./animation/draft.js":"./animation/draft.js?v=cf0e58293c4a","./animation/gel-outlines.js":"./animation/gel-outlines.js?v=01e5658a6f07","./animation/gel-style-outlines.js":"./animation/gel-style-outlines.js?v=644b0794fcae"}}</script>
-    <script type="module" crossorigin src="./assets/plotter.js?v=116"></script>
+    <script type="importmap">{"imports":{"./animation/draft.js":"./animation/draft.js?v=2d2382c35b21","./animation/gel-outlines.js":"./animation/gel-outlines.js?v=01e5658a6f07","./animation/gel-style-outlines.js":"./animation/gel-style-outlines.js?v=a5e4be4372b7"}}</script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=117"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css?v=2">
-    <link rel="stylesheet" href="./assets/machines.css?v=65" />
+    <link rel="stylesheet" href="./assets/machines.css?v=66" />
     <link rel="stylesheet" href="./assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="./assets/focus.css?v=1" />
     <script type="module" src="./assets/focus.js?v=1"></script>
@@ -34,14 +34,19 @@
           <circle r="5"/><circle r="5"/><circle r="5"/><circle r="5"/>
         </svg>
         <div id="lineTools" role="group" aria-label="Text layout" inert>
-          <span id="stylePicker">
-            <select id="typeStyle" aria-label="Letter style">
-              <option value="original">Original</option>
-              <option value="geometric">Geometric</option>
-              <option value="modular">Modular</option>
-            </select>
-            <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"/></svg>
-          </span>
+          <div id="stylePicker">
+            <button id="typeStyle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="styleMenu" value="original">
+              <span class="sr">Letter style </span><span id="styleName">Original</span>
+              <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"/></svg>
+            </button>
+            <div id="styleMenu" class="picker" role="menu" aria-label="Letter style" inert>
+              <div id="styleOptions" role="none">
+                <button type="button" role="menuitemradio" value="original" aria-checked="true" tabindex="-1">Original</button>
+                <button type="button" role="menuitemradio" value="geometric" aria-checked="false" tabindex="-1">Geometric</button>
+                <button type="button" role="menuitemradio" value="modular" aria-checked="false" tabindex="-1">Modular</button>
+              </div>
+            </div>
+          </div>
           <button id="fewerLines" type="button" aria-label="Fewer lines">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg>
           </button>

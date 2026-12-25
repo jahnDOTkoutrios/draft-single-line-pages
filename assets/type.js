@@ -23,7 +23,13 @@ export function readText() {
   return { text, missing }
 }
 
-function measure(text, form, amount, suffix) {
+// Both the style menu samples and the machines use these same drawings.
+export function styleKey(ch, style) {
+  const suffix = style === 'modular' ? '.ss13' : style === 'geometric' ? '.ss12' : ''
+  return suffix && Object.hasOwn(font.strokes, ch + suffix) ? ch + suffix : ch
+}
+
+function measure(text, form, amount, style) {
   let left = Infinity,
     top = Infinity,
     right = -Infinity,
@@ -34,7 +40,7 @@ function measure(text, form, amount, suffix) {
     if (ch !== ' ') {
       // Select once, so the placement preview, pen and solid passes share
       // the same paths. Non-alphabetic symbols keep their original drawing.
-      const key = suffix && Object.hasOwn(font.strokes, ch + suffix) ? ch + suffix : ch
+      const key = styleKey(ch, style)
       const [x0, y0, x1, y1] = form ? gelBounds(key, form, amount) : font.bounds[key]
       x = gelSpacing(form, x0, x, right)
       cells.push({ key, x })
@@ -120,8 +126,7 @@ export function layout(text, anchor, size, form = gelForm, amount = gelAmount, {
   // reachable with the stepper, preferring whole words whenever possible.
   const chunks = [...text.matchAll(/\S{1,17}/gu)]
   const count = Math.min(lines, chunks.length)
-  const suffix = style === 'modular' ? '.ss13' : style === 'geometric' ? '.ss12' : ''
-  const row = line => measure(line, form, amount, suffix)
+  const row = line => measure(line, form, amount, style)
   // Choose automatic breaks at normal spacing so moving the slider never rewraps text.
   const rows = count ? balanced(text, count > words.length ? chunks : words, count, row) : auto(text, row).rows
   const box = fit(rows, gap)

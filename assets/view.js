@@ -19,6 +19,45 @@ export function cameraPose(mode, portrait, bath, zoom) {
   return { yaw: bath ? 13 : portrait ? 15 : 20, tilt: bath ? 55 : portrait ? 52 : 45, zoom }
 }
 
+// Two traces leave the upper left together, turn the adjacent corners and
+// meet at the far grip. Time each grip to its distance along the projected
+// frame, so a single line and a tall column both land on the same beat.
+function drawGuide(guide, frame, glyphs, px) {
+  const [start, right, , bottom] = frame.corners
+  const length = ([x, y]) => Math.hypot(x - start[0], y - start[1])
+  const span = length(right) + length(bottom)
+  const outline = guide.querySelector('polygon')
+  const grips = guide.querySelectorAll('circle')
+  const radius = parseFloat(getComputedStyle(grips[0]).r) || grips[0].r.baseVal.value
+  // Read all lengths before starting animations to avoid a style flush per glyph.
+  const paths = guide.querySelector('g').children
+  const distances = glyphs.map((_, i) => Math.ceil(paths[i].getTotalLength() * px) + 2)
+  const duration = 460
+  outline.animate([
+    { strokeDasharray: '0 ' + 2 * span, strokeDashoffset: 0, fillOpacity: 0 },
+    { strokeDasharray: 2 * span + ' 0', strokeDashoffset: span, fillOpacity: getComputedStyle(outline).fillOpacity },
+  ], { delay: 25, duration, fill: 'backwards', easing: 'cubic-bezier(.445,.05,.55,.95)' })
+  const stops = [0, length(right) / span, 1, length(bottom) / span]
+  grips.forEach((grip, i) => {
+    const arrival = Math.acos(1 - 2 * stops[i]) / Math.PI
+    grip.animate([{ r: '0px' }, { r: radius + 1.5 + 'px', offset: .62 }, { r: radius + 'px' }],
+      { delay: duration * arrival, duration: 154, fill: 'backwards', easing: 'cubic-bezier(.22,.8,.34,1)' })
+  })
+
+  // Stagger by a letter's position on the bed, independently of line breaks.
+  // Non-scaling strokes use screen-space dashes even inside the SVG matrix.
+  const sweep = glyphs.map(({ x, z }) => x + z)
+  const first = Math.min(...sweep)
+  const range = Math.max(...sweep) - first
+  distances.forEach((distance, i) => {
+    const delay = range ? 305 * Math.pow((sweep[i] - first) / range, .76) : 0
+    // Leave room for the round cap before the first stroke starts.
+    const strokeDasharray = distance + ' ' + (distance + 6)
+    paths[i].animate([{ strokeDasharray, strokeDashoffset: distance + 3 }, { strokeDasharray, strokeDashoffset: 0 }],
+      { delay: 55 + delay, duration: range ? 305 : 500, fill: 'backwards', easing: 'cubic-bezier(.56,.01,.26,1)' })
+  })
+}
+
 export function controls(canvas, request, actions, reduced) {
   const hardware = [...document.querySelectorAll('#stage .hardware')]
   const handles = {
@@ -29,6 +68,13 @@ export function controls(canvas, request, actions, reduced) {
     placing = false
   const guide = document.querySelector('#guide')
   const lineTools = document.querySelector('#lineTools')
+  // Drawing is purely presentational. Never let an in-flight dash hide a
+  // freshly reflowed line or delay grabbing a handle.
+  function finishGuide() {
+    for (const animation of guide.getAnimations?.({ subtree: true }) ?? []) animation.cancel()
+  }
+  lineTools?.addEventListener('input', finishGuide)
+  lineTools?.addEventListener('click', finishGuide)
   const entry = document.querySelector('#entry')
   const dock = document.querySelector('#dock')
   const ray = new Raycaster()
@@ -133,6 +179,7 @@ export function controls(canvas, request, actions, reduced) {
     }
     guide.toggleAttribute('hidden', !box)
     if (!box) return
+    const opening = !frame && !reduced && guide.animate
     frame = placementFrame(box, (x, z) => project(new Vector3(x, 0.326, z)))
     guide.style.color = color
     guide.querySelector('polygon').setAttribute('points', frame.corners.join(' '))
@@ -153,6 +200,7 @@ export function controls(canvas, request, actions, reduced) {
       }
       path.setAttribute('transform', 'translate(' + (x - box.origin.x) / box.scale + ' ' + (z - box.origin.z) / box.scale + ')')
     })
+    if (opening) drawGuide(guide, frame, glyphs, unit * box.scale)
   }
   function localPoint(e) {
     const rect = canvas.getBoundingClientRect()
@@ -208,7 +256,7 @@ export function controls(canvas, request, actions, reduced) {
       yaw = tilt = 0
       if (bathView || mode === 'follow' || mode === 'attached') setView('top')
       transition = current = null
-    }
+    } else finishGuide()
   }
   function setView(next) {
     if (mode !== next && current && !reduced && !placing) {
@@ -262,6 +310,7 @@ export function controls(canvas, request, actions, reduced) {
     }
     if (placing) {
       if (!e.isPrimary || drag || !frame) return
+      finishGuide()
       const [x, y] = localPoint(e)
       const handle = frame.hit(x, y, e.pointerType !== 'mouse')
       if (handle === null) return actions.place(null)
@@ -377,7 +426,10 @@ export function controls(canvas, request, actions, reduced) {
       { passive: false },
     )
   canvas.onkeydown = (e) => {
-    if (placing) return actions.placementKey(e)
+    if (placing) {
+      finishGuide()
+      return actions.placementKey(e)
+    }
     if (e.key === 'Enter') {
       e.preventDefault()
       if (!e.repeat) toggleView()

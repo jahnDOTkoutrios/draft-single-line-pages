@@ -60,6 +60,7 @@ main.compact.wide #lineTools {
   display: flex;
   align-items: center;
   flex: none;
+  --style-width: calc(9ch + 46px);
 }
 #lineTools.style-only > :not(#stylePicker) { display: none; }
 #lineTools:not(.style-only) #stylePicker::after {
@@ -68,25 +69,37 @@ main.compact.wide #lineTools {
   border-right: 1px solid #ddd;
 }
 #typeStyle {
-  appearance: none;
-  background: none;
-  border: none;
-  border-radius: 100px;
-  width: calc(9ch + 46px);
+  position: relative;
+  width: var(--style-width);
   height: calc(var(--strip-height) - 6px);
   padding: 0 32px 0 14px;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  text-align: center;
-  text-align-last: center;
+  margin-right: 3px;
 }
-#typeStyle:focus-visible { outline: 2px solid #19799e; outline-offset: -2px; }
-#stylePicker svg { position: absolute; right: 12px; pointer-events: none; }
-@media (hover: hover) {
-  #stylePicker:hover { color: #008dd9; }
+.style-only #typeStyle { margin-right: 0; }
+#typeStyle .chevron { position: absolute; right: 12px; }
+#styleMenu {
+  --origin: calc(var(--style-width) / 2 + 3px);
+  position: absolute;
+  top: calc(100% + 12px);
+  left: -3px;
+  width: calc(9ch + 113px);
+  max-height: calc(100dvh - 160px);
 }
-#lineTools button {
+.style-only #styleMenu { left: 50%; translate: -50% 0; --origin: 50%; }
+main #stage #styleMenu::after { top: 0; bottom: auto; }
+#styleMenu button {
+  height: 44px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 12px;
+  width: 100%;
+}
+#styleMenu button svg { width: 32px; height: 24px; stroke-width: 55; }
+#stylePicker button:focus-visible { outline: 1.5px solid currentColor; outline-offset: -3px; }
+@media (forced-colors: active) {
+  #stylePicker button:focus-visible { outline-color: Highlight; }
+}
+#lineTools > button {
   flex: none;
   width: 40px;
   height: calc(var(--strip-height) - 6px);
@@ -95,7 +108,7 @@ main.compact.wide #lineTools {
 #lineTools button:disabled { color: #bcbcbc; }
 /* Match the effective 1.25px stroke of the eraser at this icon size. */
 #lineTools svg { stroke-width: 1.31; }
-#lineTools button svg { width: 19px; height: 19px; transition: color .16s; }
+#lineTools > button svg { width: 19px; height: 19px; transition: color .16s; }
 #lineCount { text-align: center; min-width: 8ch; }
 #lineTools label {
   display: flex;
@@ -120,15 +133,16 @@ main.compact.wide #lineTools {
 }
 @media (max-width: 430px) {
   #lineTools { font-size: 13px; }
-  #lineTools button { width: 36px; }
+  #lineTools > button { width: 36px; }
   #lineCount { min-width: 7ch; }
-  #typeStyle { width: calc(9ch + 36px); padding: 0 25px 0 11px; }
-  #stylePicker svg { right: 8px; }
+  #stylePicker { --style-width: calc(9ch + 36px); }
+  #typeStyle { padding: 0 25px 0 11px; }
+  #typeStyle .chevron { right: 8px; }
   #lineTools label { gap: 6px; margin-inline: 0 11px; }
 }
 @media (max-width: 360px) {
   #lineTools label svg { display: none; }
-  #lineTools button { width: 32px; }
+  #lineTools > button { width: 32px; }
 }
 #lineGap::-webkit-slider-runnable-track {
   height: 3px;
@@ -215,7 +229,7 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   width: 26px;
   height: 24px;
 }
-#machineOpen[aria-expanded='true'] {
+#machineOpen[aria-expanded='true'], #typeStyle[aria-expanded='true'] {
   background: var(--ink);
   color: white;
 }
@@ -225,27 +239,30 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
 /* Keep the controls and menu rows anchored on hover and press. */
 #dock :is(#machineOpen, #pen, #colourOpen),
 #dock :is(#machineMenu, #pens) button,
+#stylePicker button,
 #palette button {
   transform: none;
   transition: color .16s, background-color .16s;
 }
-#dock .chevron {
+:is(#dock, #stylePicker) .chevron {
   transition: none;
 }
-#dock [aria-expanded='true'] .chevron {
+:is(#dock, #stylePicker) [aria-expanded='true'] .chevron {
   transform: scaleY(-1);
 }
-#machineMenu {
+:is(#machineMenu, #styleMenu) {
   --menu-shadow: 0 10px 40px #0001, 0 2px 8px #0001;
+  border-radius: 26px;
+  padding: 7px;
+}
+#machineMenu {
   position: absolute;
   bottom: calc(100% + 9px);
   left: 0;
-  border-radius: 26px;
-  padding: 7px;
   width: var(--machine-width);
   max-height: calc(100dvh - 166px);
 }
-#machineOptions {
+#machineOptions, #styleOptions {
   display: grid;
   gap: 4px;
 }
@@ -256,11 +273,11 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   gap: 12px;
   padding: 0 12px;
 }
-#machineMenu [aria-checked='true'] {
+:is(#machineMenu, #styleMenu) [aria-checked='true'] {
   color: white;
   background: var(--ink);
 }
-#machineMenu [aria-checked='true']::after {
+:is(#machineMenu, #styleMenu) [aria-checked='true']::after {
   content: '';
   width: 6px;
   height: 11px;
@@ -271,10 +288,10 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   margin-right: 6px;
 }
 @media (hover: hover) and (pointer: fine) {
-  #openExport:enabled:hover, #exportCameras button:hover, #lineTools button:enabled:hover svg { color: #008dd9; }
+  #openExport:enabled:hover, #exportCameras button:hover, #lineTools > button:enabled:hover svg { color: #008dd9; }
 }
 @media (hover: hover) {
-  #machineMenu [aria-checked='false']:hover {
+  :is(#machineMenu, #styleMenu) [aria-checked='false']:hover, #typeStyle[aria-expanded='false']:hover {
     background: #0001;
   }
 }
@@ -289,7 +306,7 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   flex-direction: column;
   min-height: 0;
 }
-#machineOptions, #toolOptions {
+#machineOptions, #toolOptions, #styleOptions {
   position: relative;
   min-height: 0;
   overflow-y: auto;
@@ -339,7 +356,7 @@ main :is(.picker, .compact #palette, #lineTools)[inert] {
     --unfold: .38s .08s var(--wake);
     --fold-sideways: .18s .03s var(--fold);
   }
-  #dock .chevron {
+  :is(#dock, #stylePicker) .chevron {
     transition: transform .16s ease-in-out;
   }
   main :is(.picker, .compact #palette, #lineTools)[inert] {
@@ -375,7 +392,10 @@ main :is(.picker, .compact #palette, #lineTools)[inert] {
     height: 100%;
   }
   /* Let the rows fade as the moving edge passes over them. */
-  #dock .picker > * { --delay: .21s; clip-path: inset(0); }
+  #dock .picker > *, #styleOptions { --delay: .21s; clip-path: inset(0); }
+  #stage #styleMenu > * { transform-origin: var(--origin) top; }
+  #stage #styleMenu[inert] > * { clip-path: inset(0 0 100%); }
+  #stage.placing #styleMenu[inert] { transition: visibility 0s .22s; }
   #dock .picker[inert] > * { clip-path: inset(100% 0 0); }
   /* Match the travel to the swatch spacing. */
   main.compact #palette > button:nth-of-type(1) { --offset: 54%; --delay: .24s; }

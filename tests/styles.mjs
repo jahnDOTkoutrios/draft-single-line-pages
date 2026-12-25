@@ -29,10 +29,10 @@ test('the original remains the default. Styles cover the alphabet and digits and
   }
 })
 
-test('Modular changes only the eleven chosen letters and their linked accents', () => {
+test('Modular changes only the nine chosen letters and their linked accents', () => {
   const draws = k => JSON.stringify(font.strokes[k])
   const changes = alphabet.filter(k => draws(k + '.ss12') !== draws(k + '.ss13'))
-  assert.deepEqual(changes.sort(), [...'CGSacghmnrsäçáàâÇš'].sort())
+  assert.deepEqual(changes.sort(), [...'CGSacgmnsäçáàâÇš'].sort())
   // Reflect the u curve vertically in its own lower-case zone.
   const mirror = path => path.replace(/([MCV])([0-9. ]+)/g, (_, op, coords) =>
     op + coords.split(' ').map((v, i) => op === 'V' || i % 2 ? +(930 - v).toFixed(3) : v).join(' '))
