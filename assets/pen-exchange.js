@@ -33,9 +33,10 @@ export function penExchange(previous, target, current, dt) {
     return { pen: snapshot(target), amount: 0, lift: travel, scale: 0, hold }
   }
   const pen = entering ? snapshot(target) : current.pen
-  // Accelerate up the barrel axis, then retrace the curve on the way in.
+  // Quartic lift puts 68% of the travel in the last quarter of the
+  // exit. The incoming pen follows the same path in reverse.
   // Keep the full barrel until the nib clears the upper collet (0.426).
-  const lift = travel * (1 - amount) ** 2.5
+  const lift = travel * (1 - amount) ** 4
   const scale = Math.min(1, (travel - lift) / (travel - clearance))
   return { pen, amount, lift, scale }
 }

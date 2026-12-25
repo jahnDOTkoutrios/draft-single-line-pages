@@ -51,14 +51,21 @@ test('the pen clears the holder before shrinking and returns along the same acce
   const quarter = .25 / 4
   const early = step(start, quarter)
   const raised = step(early, quarter)
+  const cleared = step(raised, .035)
   const shrinking = step(raised, quarter)
   const peak = step(shrinking, quarter)
-  assert.ok(early.lift > 0 && raised.lift > .426)
+  assert.ok(early.lift > 0 && raised.lift < .426)
   assert.equal(raised.scale, 1)
+  assert.ok(cleared.lift > .426)
+  assert.equal(cleared.scale, 1)
+  assert.ok(shrinking.lift > .754)
   assert.ok(shrinking.scale < 1 && shrinking.scale > 0)
   assert.ok(raised.lift - early.lift > 3 * early.lift)
   assert.ok(shrinking.lift - raised.lift > raised.lift - early.lift)
   assert.equal(peak.lift, 3.38)
+  // The last quarter of the lift and first quarter of the return
+  // each cover more than two thirds of the travel.
+  assert.ok(peak.lift - shrinking.lift > peak.lift * 2 / 3)
   assert.equal(peak.scale, 0)
   let incoming = step(peak, .15)
   assert.equal(incoming.scale, 0)
@@ -86,7 +93,7 @@ test('the holder stays empty for 150 ms even if the choice changes during the pa
 test('rapid choices reverse smoothly or replace a pending pen at zero', () => {
   const a = pen('Marker'), b = pen('Pencil'), c = pen('Jumbo')
   const start = penExchange(a, b, null, 0)
-  const out = penExchange(b, b, start, .14)
+  const out = penExchange(b, b, start, .19)
   const reverse = penExchange(b, a, out, .07)
   assert.equal(reverse.pen.tool, a.tool)
   assert.ok(reverse.scale > out.scale)
