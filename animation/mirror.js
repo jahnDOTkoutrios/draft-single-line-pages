@@ -1,4 +1,3 @@
-import { timeAtStop } from './tool-change.js?v=2'
 import { materialInk } from './ink-color.js'
 import * as T from './vendor.js?v=6'
 import { penAt } from './sequence.js?v=7'
@@ -206,7 +205,7 @@ export function mirrors(model, bed) {
       while (cursor < seq.length && (index < shot.index || seq[cursor].time <= point.time + 1e-8)) {
         const hit = seq[cursor++]
         const previous = written.get(hit.id)
-        const at = timeAtStop(clip, hit.time / clip.base)
+        const at = clip.write + hit.time / clip.shot.speed
         // Space out impulses along a retraced stroke, independent of frame rate.
         if (timeline.reactive !== false && previous && at - (waves.at(-1)?.at ?? -1) > 0.09)
           waves.push({ x: hit.x, z: hit.z, at })
@@ -651,12 +650,8 @@ export function mirror({ model, bed, group, detail, components }) {
     tint.color.set(materialInk(shot.color))
     beam.color.copy(tint.color).lerp(white, 0.29)
     const n = tools.indexOf(shot.tool)
-    const start = shot.sourceTool ? tools.indexOf(shot.sourceTool.tool) : n
-    const phase = shot.exchange ?? 1
-    const turn = (n - start + 7) % 5 - 2
-    drum.rotation.y = (start + turn * phase) * TAU / 5
-    const tilt = i => Math.cos(shot.seconds * 2.7 + i)
-    cradle.rotation.x = Math.PI / 2 + 0.47 * (tilt(start) * (1 - phase) + tilt(n) * phase)
+    drum.rotation.y = (n * TAU) / 5
+    cradle.rotation.x = Math.PI / 2 + 0.47 * Math.cos(shot.seconds * 2.7 + n)
     cradle.rotation.y = shot.seconds * 1.6
     const pose = armPose(arm, point)
     turret.rotation.y = pose.yaw

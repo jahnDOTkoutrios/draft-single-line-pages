@@ -1,0 +1,67 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { penExchange } from '../assets/pen-exchange.js'
+import { machines } from '../animation/machines.js'
+import { compile } from '../animation/sequence.js'
+
+const pen = tool => ({ machine: 'plotter', tool, color: '#005fff', color2: '#ff0000' })
+
+test('only live pen changes start an exchange', () => {
+  const a = pen('Marker')
+  assert.equal(penExchange(null, a, null, 0), undefined)
+  assert.equal(penExchange(a, { ...a, color: '#000000' }, null, 0), undefined)
+  for (const [machine, { tools }] of Object.entries(machines)) {
+    if (machine === 'plotter') continue
+    const other = { machine, tool: tools[0] }
+    assert.equal(penExchange(a, other, null, 0), undefined)
+    assert.equal(penExchange(other, a, null, 0), undefined)
+    for (const tool of tools) assert.equal(penExchange(other, { machine, tool }, null, 0), undefined)
+  }
+})
+
+test('all pens change at zero scale, easing out and back in without overshoot', () => {
+  for (const from of machines.plotter.tools) for (const to of machines.plotter.tools) {
+    if (from === to) continue
+    const target = pen(to)
+    let state = penExchange(pen(from), target, null, 0)
+    let zero = false
+    assert.equal(state.scale, 1)
+    for (let i = 0; i < 40 && state; i++) {
+      const next = penExchange(target, target, state, i ? 1 / 60 : 0)
+      if (!next) {
+        assert.ok(zero && state.scale > 0.99)
+        state = next
+        break
+      }
+      assert.ok(next.scale >= 0 && next.scale <= 1)
+      assert.ok(zero ? next.scale >= state.scale : next.scale <= state.scale)
+      if (next.scale === 0) zero = true
+      assert.equal(next.pen.tool, zero ? to : from)
+      state = next
+    }
+    assert.equal(state, undefined)
+  }
+})
+
+test('rapid choices reverse smoothly or replace a pending pen at zero', () => {
+  const a = pen('Marker'), b = pen('Pencil'), c = pen('Jumbo')
+  const start = penExchange(a, b, null, 0)
+  const out = penExchange(b, b, start, .14)
+  const reverse = penExchange(b, a, out, .07)
+  assert.equal(reverse.pen.tool, a.tool)
+  assert.ok(reverse.scale > out.scale)
+  const redirected = penExchange(b, c, out, .15)
+  assert.equal(redirected.scale, 0)
+  assert.equal(redirected.pen.tool, c.tool)
+})
+
+test('Studio ignores saved morph and reassembly settings', () => {
+  const shot = tool => ({ ...pen(tool), text: '', delay: 0, hold: .1, speed: 1, changes: [] })
+  function times(toolTransition) {
+    const b = { ...shot('Marker'), toolTransition, changes: [{ ...pen('Pencil'), at: .5 }] }
+    const c = compile({ bed: 'A4', shots: [shot('Fineliner'), b] }).clips[1]
+    return [c.start, c.write, c.finish, c.end, c.points]
+  }
+  assert.deepEqual(times('assemble'), times('cut'))
+  assert.deepEqual(times('morph'), times('cut'))
+})

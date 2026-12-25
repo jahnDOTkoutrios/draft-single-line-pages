@@ -1,7 +1,7 @@
-import { liveExchange, toolFrame } from '../animation/tool-change.js?v=2'
+import { penExchange } from './pen-exchange.js?v=1'
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=10'
-import { makeRig } from '../animation/rig.js?v=72'
+import { makeRig } from '../animation/rig.js?v=73'
 import { machineEntrance, machineExit } from './assembly.js?v=9'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
@@ -57,10 +57,7 @@ function frame(now) {
   const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
   last = now
   const { running, machine, color, tool, speed } = active
-  // Detect the fitted nozzle, which can lag the dial until a letter ends.
-  const fitted = () => active.running ? active.timeline.clips.at(-1).shot.gelForm : active.gelForm
-  const next = { machine, tool, color, color2: active.color2, printingForm: fitted() }
-  exchange = reduced || assembly ? null : liveExchange(lastFrame?.shot, next, exchange, dt)
+  exchange = reduced || assembly ? null : penExchange(lastFrame?.shot, active, exchange, dt)
   const moving = running && !active.paused && !assembly && !exchange
   const pixelBudget = rig.hardware ? 4600000 : coarse || moving ? 1300000 : 2600000
   const ratio = Math.min(
@@ -89,7 +86,7 @@ function frame(now) {
     ...(assembly ? assembly.view(pose) : pose),
     gelLevel: machine === 'gel' && assembly ? assembly.gelLevel(active.gelLevel) : active.gelLevel,
     gelForm: active.gelForm,
-    printingForm: fitted(),
+    printingForm: active.running ? timeline.clips[index].shot.gelForm : active.gelForm,
     drained: active.drained,
     cutDepth: active.cutDepth,
     machine,
@@ -105,9 +102,8 @@ function frame(now) {
   sound.tank(machine === 'gel' ? shot.gelLevel : null, active.drained, assembly)
   const setting = machine === 'gel' && gelProfiles[active.gelForm].setting
   if (setting) shot[setting.key] = gelValue(active)
-  if (!reduced && !assembly && machine === 'gel' && next.printingForm !== shot.printingForm)
-    exchange = liveExchange(next, shot, exchange, 0)
-  const camera = rig.render(toolFrame(shot, exchange), point, point, dirty, null, assembly)
+  const display = exchange ? { ...shot, ...exchange.pen, penScale: exchange.scale } : shot
+  const camera = rig.render(display, point, point, dirty, null, assembly)
   document.body.classList.add('ready')
   if (assembly) {
     request()
