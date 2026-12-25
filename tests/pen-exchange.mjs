@@ -58,7 +58,7 @@ test('the pen clears the holder before shrinking and returns along the same acce
   assert.ok(shrinking.scale < 1 && shrinking.scale > 0)
   assert.ok(raised.lift - early.lift > 3 * early.lift)
   assert.ok(shrinking.lift - raised.lift > raised.lift - early.lift)
-  assert.equal(peak.lift, 2.6)
+  assert.equal(peak.lift, 3.38)
   assert.equal(peak.scale, 0)
   let incoming = step(peak, .15)
   assert.equal(incoming.scale, 0)

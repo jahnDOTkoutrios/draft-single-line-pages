@@ -2,8 +2,10 @@
 // first, so a second click can redirect the change without a visible cut.
 const halfDuration = 0.25
 const emptyDuration = 0.15
-const clearance = 0.58
-const travel = 2.6
+// Scale both distances together so the nib still clears at full size
+// and shrinking starts at the same point in the exchange.
+const clearance = 0.754
+const travel = 3.38
 
 function snapshot({ tool, color, color2 }) {
   return { tool, color, color2 }
