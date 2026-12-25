@@ -43,6 +43,30 @@ test('all pens change at zero scale, easing out and back in without overshoot', 
   }
 })
 
+test('the pen clears the holder before shrinking and returns along the same accelerating curve', () => {
+  const a = pen('Pencil'), b = pen('Marker')
+  const start = penExchange(a, b, null, 0)
+  const step = (state, dt) => penExchange(b, b, state, dt)
+  const early = step(start, .06)
+  const raised = step(early, .06)
+  const shrinking = step(raised, .06)
+  const peak = step(shrinking, .035)
+  assert.ok(early.lift > 0 && raised.lift > .426)
+  assert.equal(raised.scale, 1)
+  assert.ok(shrinking.scale < 1 && shrinking.scale > 0)
+  assert.ok(raised.lift - early.lift > 3 * early.lift)
+  assert.ok(shrinking.lift - raised.lift > raised.lift - early.lift)
+  assert.ok(peak.lift > 2 && peak.scale === 0)
+  let incoming = peak
+  for (const out of [shrinking, raised, early]) {
+    incoming = step(incoming, out === shrinking ? .035 : .06)
+    assert.equal(incoming.pen.tool, b.tool)
+    assert.ok(Math.abs(incoming.lift - out.lift) < 1e-10)
+    assert.ok(Math.abs(incoming.scale - out.scale) < 1e-10)
+  }
+  assert.equal(step(incoming, .061), undefined)
+})
+
 test('rapid choices reverse smoothly or replace a pending pen at zero', () => {
   const a = pen('Marker'), b = pen('Pencil'), c = pen('Jumbo')
   const start = penExchange(a, b, null, 0)

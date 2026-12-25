@@ -754,12 +754,11 @@ function parts(model, paper, environment, bed, detail, components) {
         speed = pen.speed
         dial.rotation.y = -Math.min(2, Math.max(-2, Math.log2(speed))) * 0.95
       }
-      // The pen group is rooted at its nib. Scale about a fixed point just
-      // above the longest barrel, keeping the whole pen on the collet axis.
+      // Lift the nib independently so the pen can leave at full size.
       const scale = pen.penScale ?? 1
       group.visible = scale > 0
       group.scale.setScalar(scale)
-      const y = origin.y + position.h + 1.35 * (1 - scale)
+      const y = origin.y + position.h + (pen.penLift ?? 0)
       if (group.position.x === position.x && group.position.z === position.z) {
         const lifted = group.position.y !== y
         group.position.y = y
