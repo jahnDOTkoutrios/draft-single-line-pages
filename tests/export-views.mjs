@@ -50,7 +50,7 @@ test('flat viewer drags advance once on release, unless a second finger joins', 
   const stage = { addEventListener() {}, offsetTop: 0,
     parentElement: { clientHeight: 600, classList: { contains: () => false } } }
   const canvas = { parentElement: stage, clientWidth: 800, clientHeight: 600,
-    dataset: {}, setAttribute() {}, setPointerCapture() {} }
+    dataset: {}, setAttribute() {}, removeAttribute() {}, setPointerCapture() {} }
   const elements = { '#entry': { offsetTop: 30, offsetHeight: 40 }, '#dock': { offsetTop: 530 },
     '#guide': { toggleAttribute() {} }, '#words': {} }
   const globals = {

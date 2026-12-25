@@ -5,7 +5,7 @@ import { machineEntrance, machineExit } from './assembly.js?v=9'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
-import { layout, readText, defaultGap, setGelForm } from './type.js?v=16'
+import { layout, readText, defaultGap, setGelForm } from './type.js?v=17'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
@@ -41,7 +41,8 @@ let active,
   anchor = null
 const lineTools = el('lineTools')
 const lineGap = el('lineGap')
-const formatting = { lines: 0, gap: defaultGap }
+const typeStyle = el('typeStyle')
+const formatting = { lines: 0, gap: defaultGap, style: typeStyle.value }
 
 function request() {
   queued ??= requestAnimationFrame(frame)
@@ -228,7 +229,9 @@ el('type').onclick = () => placing ? place(null) : beginPlacement()
 
 function syncLines({ lines, maxLines } = guide()) {
   const count = lines.length
-  lineTools.inert = maxLines === 1
+  lineTools.classList.toggle('style-only', maxLines === 1)
+  lineTools.inert = false
+  typeStyle.value = formatting.style
   el('lineCount').value = count + (count === 1 ? ' line' : ' lines')
   el('fewerLines').disabled = count === 1
   el('moreLines').disabled = count >= maxLines
@@ -237,11 +240,12 @@ function syncLines({ lines, maxLines } = guide()) {
   lineGap.style.setProperty('--fill', formatting.gap / lineGap.max * 100 + '%')
   lineGap.setAttribute('aria-valuetext', Math.round(formatting.gap / defaultGap * 100) + '%')
 }
-function reflow({ step, gap = formatting.gap }) {
+function reflow({ step, gap = formatting.gap, style = formatting.style }) {
   if (!placing) return
   const before = guide()
   if (step) formatting.lines = before.lines.length + step
   formatting.gap = gap
+  formatting.style = style
   const after = guide()
   place({
     x: before.origin.x + (before.width - after.width) / 2,
@@ -249,6 +253,7 @@ function reflow({ step, gap = formatting.gap }) {
   })
   syncLines(after)
 }
+typeStyle.onchange = () => reflow({ style: typeStyle.value })
 el('fewerLines').onclick = () => reflow({ step: -1 })
 el('moreLines').onclick = () => reflow({ step: 1 })
 lineGap.oninput = () => reflow({ gap: lineGap.valueAsNumber })

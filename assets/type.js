@@ -23,7 +23,7 @@ export function readText() {
   return { text, missing }
 }
 
-function measure(text, form, amount) {
+function measure(text, form, amount, suffix) {
   let left = Infinity,
     top = Infinity,
     right = -Infinity,
@@ -32,9 +32,12 @@ function measure(text, form, amount) {
   const cells = []
   for (const ch of text) {
     if (ch !== ' ') {
-      const [x0, y0, x1, y1] = form ? gelBounds(ch, form, amount) : font.bounds[ch]
+      // Select once, so the placement preview, pen and solid passes share
+      // the same paths. Non-alphabetic symbols keep their original drawing.
+      const key = suffix && Object.hasOwn(font.strokes, ch + suffix) ? ch + suffix : ch
+      const [x0, y0, x1, y1] = form ? gelBounds(key, form, amount) : font.bounds[key]
       x = gelSpacing(form, x0, x, right)
-      cells.push({ key: ch, x })
+      cells.push({ key, x })
       left = Math.min(left, x + x0)
       right = Math.max(right, x + x1)
       top = Math.min(top, y0)
@@ -111,13 +114,14 @@ function auto(text, measure) {
   return best
 }
 
-export function layout(text, anchor, size, form = gelForm, amount = gelAmount, { lines = 0, gap = defaultGap } = {}) {
+export function layout(text, anchor, size, form = gelForm, amount = gelAmount, { lines = 0, gap = defaultGap, style } = {}) {
   const words = [...text.matchAll(/\S+/gu)]
   // Auto can split long unbroken words at 17 characters. Keep those breaks
   // reachable with the stepper, preferring whole words whenever possible.
   const chunks = [...text.matchAll(/\S{1,17}/gu)]
   const count = Math.min(lines, chunks.length)
-  const row = line => measure(line, form, amount)
+  const suffix = style === 'modular' ? '.ss13' : style === 'geometric' ? '.ss12' : ''
+  const row = line => measure(line, form, amount, suffix)
   // Choose automatic breaks at normal spacing so moving the slider never rewraps text.
   const rows = count ? balanced(text, count > words.length ? chunks : words, count, row) : auto(text, row).rows
   const box = fit(rows, gap)

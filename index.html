@@ -11,10 +11,10 @@
     <title>Draft Single Line</title>
     <link rel="icon" type="image/svg+xml" href="./mark.svg?v=2" />
     <link rel="preload" href="./Draft-Regular.otf" as="font" type="font/otf" crossorigin />
-    <script type="importmap">{"imports":{"./animation/draft.js":"./animation/draft.js?v=ad2f7f79cf2a"}}</script>
-    <script type="module" crossorigin src="./assets/plotter.js?v=115"></script>
+    <script type="importmap">{"imports":{"./animation/draft.js":"./animation/draft.js?v=cf0e58293c4a","./animation/gel-outlines.js":"./animation/gel-outlines.js?v=01e5658a6f07","./animation/gel-style-outlines.js":"./animation/gel-style-outlines.js?v=644b0794fcae"}}</script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=116"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css?v=2">
-    <link rel="stylesheet" href="./assets/machines.css?v=64" />
+    <link rel="stylesheet" href="./assets/machines.css?v=65" />
     <link rel="stylesheet" href="./assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="./assets/focus.css?v=1" />
     <script type="module" src="./assets/focus.js?v=1"></script>
@@ -34,6 +34,14 @@
           <circle r="5"/><circle r="5"/><circle r="5"/><circle r="5"/>
         </svg>
         <div id="lineTools" role="group" aria-label="Text layout" inert>
+          <span id="stylePicker">
+            <select id="typeStyle" aria-label="Letter style">
+              <option value="original">Original</option>
+              <option value="geometric">Geometric</option>
+              <option value="modular">Modular</option>
+            </select>
+            <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"/></svg>
+          </span>
           <button id="fewerLines" type="button" aria-label="Fewer lines">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg>
           </button>
@@ -48,7 +56,7 @@
             <input type="range" id="lineGap" aria-label="Line spacing" min="0" max="450" step="5" value="195"/>
           </label>
         </div>
-        <span class="sr" id="placementHelp">Drag inside to move or drag a corner to resize. Tab to adjust lines and spacing. Use arrows to move, plus and minus to resize, Home to centre, 0 to fit, and Enter or Escape to finish.</span>
+        <span class="sr" id="placementHelp">Drag inside to move or drag a corner to resize. Tab to choose a letter style or adjust lines and spacing. Use arrows to move, plus and minus to resize, Home to centre, 0 to fit, and Enter or Escape to finish.</span>
         <div id="fallback" hidden>
           <img src="./plotter-blank.webp" alt="Pen plotter" />
           <div id="ink"></div>
@@ -81,7 +89,7 @@
       </button>
       <div id="entry">
         <div class="field">
-          <button type="button" id="type" aria-label="Position and size" aria-pressed="false" aria-controls="guide lineTools" disabled>Aa</button>
+          <button type="button" id="type" aria-label="Position, size and letter style" title="Position, size and letter style" aria-pressed="false" aria-controls="guide lineTools" disabled>Aa</button>
           <input
             id="words"
             value="Draft Single Line"
