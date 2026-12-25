@@ -453,9 +453,9 @@ const tools = picker(el('pen'), el('pens'))
 const styles = picker(typeStyle, styleMenu)
 const styleRows = styleMenu.querySelectorAll('button')
 for (const row of styleRows) {
-  const paths = ch => font.strokes[styleKey(ch, row.value)].join(' ')
-  row.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true" viewBox="0 0 1260 930">
-    <path d="${paths('G')}"/><path transform="translate(630)" d="${paths('g')}"/>
+  const sample = font.strokes[styleKey('g', row.value)].join(' ')
+  row.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true" viewBox="0 -370 630 1500">
+    <path d="${sample}"/>
   </svg>`)
   row.onclick = () => {
     if (row.value !== formatting.style) {

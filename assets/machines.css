@@ -82,7 +82,7 @@ main.compact.wide #lineTools {
   position: absolute;
   top: calc(100% + 12px);
   left: -3px;
-  width: calc(9ch + 102px);
+  width: calc(10ch + 81px);
   max-height: calc(100dvh - 160px);
 }
 .style-only #styleMenu { left: 50%; translate: -50% 0; --origin: 50%; }
@@ -94,7 +94,7 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   padding: 0 12px;
   width: 100%;
 }
-#styleMenu button svg { width: 21px; height: 16px; stroke-width: 80; }
+#styleMenu button svg { width: 1ch; height: 1.5em; stroke-width: 68; }
 #stylePicker button:focus-visible { outline: 1.5px solid currentColor; outline-offset: -3px; }
 @media (forced-colors: active) {
   #stylePicker button:focus-visible { outline-color: Highlight; }
