@@ -29,7 +29,7 @@ test('all pens change at zero scale, easing out and back in without overshoot', 
     for (let i = 0; i < 40 && state; i++) {
       const next = penExchange(target, target, state, i ? 1 / 60 : 0)
       if (!next) {
-        assert.equal(i, 30)
+        assert.equal(i, 39)
         assert.ok(zero && state.scale > 0.99)
         state = next
         break
@@ -60,7 +60,8 @@ test('the pen clears the holder before shrinking and returns along the same acce
   assert.ok(shrinking.lift - raised.lift > raised.lift - early.lift)
   assert.equal(peak.lift, 2.6)
   assert.equal(peak.scale, 0)
-  let incoming = peak
+  let incoming = step(peak, .15)
+  assert.equal(incoming.scale, 0)
   for (const out of [shrinking, raised, early]) {
     incoming = step(incoming, quarter)
     assert.equal(incoming.pen.tool, b.tool)
@@ -68,6 +69,18 @@ test('the pen clears the holder before shrinking and returns along the same acce
     assert.ok(Math.abs(incoming.scale - out.scale) < 1e-10)
   }
   assert.equal(step(incoming, quarter), undefined)
+})
+
+test('the holder stays empty for 150 ms even if the choice changes during the pause', () => {
+  const a = pen('Marker'), b = pen('Pencil'), c = pen('Jumbo')
+  let state = penExchange(a, b, null, 0)
+  for (const dt of [.1, .1, .08]) state = penExchange(b, b, state, dt)
+  assert.equal(state.scale, 0)
+  state = penExchange(b, c, state, .11)
+  assert.equal(state.scale, 0)
+  state = penExchange(c, c, state, .02)
+  assert.equal(state.pen.tool, c.tool)
+  assert.ok(Math.abs(state.amount - .01 / .25) < 1e-9)
 })
 
 test('rapid choices reverse smoothly or replace a pending pen at zero', () => {
