@@ -288,7 +288,8 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   margin-right: 6px;
 }
 @media (hover: hover) and (pointer: fine) {
-  #openExport:enabled:hover, #exportCameras button:hover, #lineTools > button:enabled:hover svg { color: #008dd9; }
+  #openExport:enabled:hover, #exportCameras button:hover, #lineTools > button:enabled:hover svg,
+  :is(#typeStyle, #machineOpen):enabled:hover .chevron { color: #008dd9; }
 }
 @media (hover: hover) {
   :is(#machineMenu, #styleMenu) [aria-checked='false']:hover {
