@@ -10,7 +10,7 @@ import { layout, readText, defaultGap, setGelForm, styleKey } from './type.js?v=
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=29'
+import { controls } from './view.js?v=30'
 import { mobileDock } from './dock.js?v=14'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'

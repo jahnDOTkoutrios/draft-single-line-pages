@@ -211,6 +211,19 @@ export function controls(canvas, request, actions, reduced) {
       : handle % 2 ? 'nesw-resize' : 'nwse-resize'
     canvas.style.setProperty('--placement-cursor', cursor)
   }
+  function updateDrag(shift) {
+    const { frame, handle, dx, dy } = drag
+    // Choose once per Shift press. Crossing a diagonal must not flip the axis.
+    if (shift && handle === 'move') drag.axis ??= frame.moveAxis(dx, dy)
+    else drag.axis = null
+    actions.place(frame.drag(handle, dx, dy, drag.axis))
+  }
+  function dragModifier(e) {
+    if (e.key === 'Shift' && !e.repeat && drag?.moved && drag.handle === 'move')
+      updateDrag(e.shiftKey)
+  }
+  window.addEventListener('keydown', dragModifier)
+  window.addEventListener('keyup', dragModifier)
   function aim(e) {
     ray.setFromCamera({ x: (2 * e.clientX) / width - 1, y: 1 - (2 * e.clientY) / height }, camera)
   }
@@ -339,7 +352,9 @@ export function controls(canvas, request, actions, reduced) {
       const dx = x - drag.x, dy = y - drag.y
       if (!drag.moved && Math.hypot(dx, dy) < 2) return
       drag.moved = true
-      actions.place(drag.frame.drag(drag.handle, dx, dy))
+      drag.dx = dx
+      drag.dy = dy
+      updateDrag(e.shiftKey)
       return
     }
     const f = fingers.get(e.pointerId)

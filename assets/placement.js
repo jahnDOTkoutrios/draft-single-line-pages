@@ -56,14 +56,18 @@ export function placementFrame(box, project) {
     if (u >= -padX && u <= right && v >= -padZ && v <= bottom) return 'move'
     return null
   }
-  function drag(handle, dx, dy) {
+  function moveAxis(dx, dy) {
+    const [u, v] = unproject(dx, dy)
+    return Math.abs(u) >= Math.abs(v) ? 'x' : 'z'
+  }
+  function drag(handle, dx, dy, axis) {
     if (handle === 'move') {
       const [u, v] = unproject(dx, dy)
       const midX = area.left + (area.width - box.width) / 2
       const midZ = area.top + (area.height - box.height) / 2
       return {
-        x: Math.abs(x + u - midX) * unitX < 4 ? midX : x + u,
-        z: Math.abs(z + v - midZ) * unitZ < 4 ? midZ : z + v,
+        x: axis === 'z' ? x : Math.abs(x + u - midX) * unitX < 4 ? midX : x + u,
+        z: axis === 'x' ? z : Math.abs(z + v - midZ) * unitZ < 4 ? midZ : z + v,
       }
     }
     // Project the pointer delta onto the ink diagonal. Grabbing a handle
@@ -74,5 +78,5 @@ export function placementFrame(box, project) {
     const factor = 1 + (dx * u + dy * v) / (u * u + v * v || 1)
     return resizeBox(box, handle, factor)
   }
-  return { corners, matrix: [a, b, c, d, ox, oy], hit, drag }
+  return { corners, matrix: [a, b, c, d, ox, oy], hit, moveAxis, drag }
 }

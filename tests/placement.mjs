@@ -49,6 +49,37 @@ test('the middle moves text on the paper axes, snaps at centre and ignores outsi
   near(snapped.z, -0.1)
 })
 
+test('Shift uses the dominant paper direction and keeps it until released', () => {
+  for (const project of [top, angled]) {
+    const frame = placementFrame(box, project)
+    const [x, y] = project(0, 0)
+    const delta = (u, v) => project(u, v).map((p, i) => p - [x, y][i])
+    // In the angled view the first movement looks horizontal on screen.
+    const vertical = frame.moveAxis(...delta(-0.1, 0.15))
+    const horizontal = frame.moveAxis(...delta(-0.15, 0.1))
+    assert.equal(vertical, 'z')
+    assert.equal(horizontal, 'x')
+    const end = delta(0.25, -0.1)
+    const locked = frame.drag('move', ...end, vertical)
+    near(locked.x, box.origin.x)
+    near(locked.z, box.origin.z - 0.1)
+    const across = frame.drag('move', ...end, horizontal)
+    near(across.x, box.origin.x + 0.25)
+    near(across.z, box.origin.z)
+    assert.deepEqual(frame.drag('move', ...end), { x: across.x, z: locked.z })
+    assert.deepEqual(frame.drag(2, ...end, horizontal), frame.drag(2, ...end))
+  }
+})
+
+test('centre snapping only affects the moving axis during a locked drag', () => {
+  const offset = { ...box, origin: { x: -0.49, z: -0.09 } }
+  const frame = placementFrame(offset, top)
+  near(frame.drag('move', -2, -1, 'x').x, -0.5)
+  near(frame.drag('move', -2, -1, 'x').z, -0.09)
+  near(frame.drag('move', 1, -2, 'z').x, -0.49)
+  near(frame.drag('move', 1, -2, 'z').z, -0.1)
+})
+
 test('vertical bars, dashes and tiny marks retain usable handles and a draggable middle', () => {
   for (const [width, height] of [[0, 1], [1, 0], [0.01, 0.01]]) {
     const frame = placementFrame({ ...box, width, height }, top)
