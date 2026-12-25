@@ -1,4 +1,4 @@
-import { penExchange } from './pen-exchange.js?v=2'
+import { penExchange } from './pen-exchange.js?v=3'
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=10'
 import { makeRig } from '../animation/rig.js?v=74'
