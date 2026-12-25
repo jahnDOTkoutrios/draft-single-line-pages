@@ -442,6 +442,7 @@ export function softwareRenderer(canvas, paper) {
   function render(scene, camera, detail = paper.detail, surfaceOnly = false) {
     if (
       fast &&
+      !scene.userData.separating &&
       scene.userData.machine === 'plotter' &&
       !camera.isPerspectiveCamera &&
       camera.rotation.x === -Math.PI / 2

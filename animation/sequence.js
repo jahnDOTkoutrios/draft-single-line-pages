@@ -1,3 +1,4 @@
+import { drawingTime, exchangeAt, exchangesFor, scheduleExchanges } from './tool-change.js'
 import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { markSurface, prepareMarks, drawMark } from './process.js'
 import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=9'
@@ -265,29 +266,29 @@ export function compile(project) {
     }
     const prior = layerStart === i ? null : project.shots[i - 1]
     const previous = prior?.changes?.at(-1) ?? prior
+    const last = project.shots[i - 1]
+    const exchanges = exchangesFor(shot, last && machineOf(last) === machineOf(shot) ? last : null)
     const swap =
-      !!previous &&
+      exchanges[0]?.at !== 0 && !!previous &&
       (previous.tool !== shot.tool || (machineOf(shot) !== 'drill' && previous.color !== shot.color))
     const motion = movement(shot, from, park, swap, undefined, bath)
     const start = Math.max(cursor, shot.startAt ?? 0),
       write = start + shot.delay
-    const finish = write + motion.base / shot.speed
+    const clip = { ...motion, start, write, shot, previous, layerStart }
+    scheduleExchanges(clip, exchanges)
+    const finish = write + motion.base / shot.speed + clip.extra
     const end = Math.max(start + 0.1, finish + shot.hold)
     from = motion.points.at(-1)
     cursor = end
-    clips.push({ ...motion, start, write, finish, end, shot, previous, layerStart })
+    clips.push({ ...clip, finish, end })
   }
   // An explicit out point limits playback and full exports, never the editable shots.
   const duration = project.duration ?? cursor
   return { bed, clips, contentEnd: cursor, duration, span: Math.max(cursor, duration) }
 }
 
-function localTime(clip, time) {
-  return clamp((time - clip.write) * clip.shot.speed, 0, clip.base)
-}
-
 export function position(clip, time) {
-  const t = localTime(clip, time)
+  const t = drawingTime(clip, time)
   const points = clip.points
   if (t <= 0) return { ...points[0], index: 0 }
   if (t >= clip.base - 1e-8) return { ...points.at(-1), index: points.length - 1 }
@@ -309,7 +310,7 @@ export function position(clip, time) {
     roll: (a.roll || 0) * (1 - k) + (b.roll || 0) * k,
     index: lo,
     layer: b.layer,
-    ink: b.ink,
+    ink: b.ink && !(clip.exchanges?.length && exchangeAt(clip, time)),
     time: t,
   }
 }

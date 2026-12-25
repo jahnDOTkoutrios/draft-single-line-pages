@@ -1,6 +1,7 @@
+import { liveExchange, toolFrame } from '../animation/tool-change.js'
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=10'
-import { makeRig } from '../animation/rig.js?v=70'
+import { makeRig } from '../animation/rig.js?v=71'
 import { machineEntrance, machineExit } from './assembly.js?v=9'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
@@ -30,7 +31,7 @@ let paint
 // Direct visits start visible. The terminal opts out during mobileDock()
 // until its own entrance has settled.
 let viewerVisible = true
-let lastFrame, assembly, exporting = false, contextLost = false
+let lastFrame, assembly, exchange, exporting = false, contextLost = false
 let active,
   rig,
   canvas,
@@ -56,14 +57,18 @@ function frame(now) {
   const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
   last = now
   const { running, machine, color, tool, speed } = active
-  const moving = running && !active.paused && !assembly
+  // Detect the fitted nozzle, which can lag the dial until a letter ends.
+  const fitted = () => active.running ? active.timeline.clips.at(-1).shot.gelForm : active.gelForm
+  const next = { machine, tool, color, color2: active.color2, printingForm: fitted() }
+  exchange = reduced || assembly ? null : liveExchange(lastFrame?.shot, next, exchange, dt)
+  const moving = running && !active.paused && !assembly && !exchange
   const pixelBudget = rig.hardware ? 4600000 : coarse || moving ? 1300000 : 2600000
   const ratio = Math.min(
     2.25,
     devicePixelRatio,
     Math.sqrt(pixelBudget / (canvas.clientWidth * canvas.clientHeight)),
   )
-  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving || !!assembly)
+  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving || !!assembly || !!exchange)
   if (machine === 'gel') {
     const target = active.drained ? 0 : 1
     active.gelLevel ??= 1
@@ -72,7 +77,7 @@ function frame(now) {
     if (active.gelLevel !== target) request()
   }
   const previous = active.timeline
-  const point = active.advance(assembly ? 0 : dt, reduced)
+  const point = active.advance(assembly || exchange ? 0 : dt, reduced)
   const { timeline } = active
   if (machine === 'gel' && (timeline !== previous || (running && !active.running))) syncGelForm()
   sound.motion(machine, point, moving && active.running && !el('stage').inert, dt)
@@ -84,7 +89,7 @@ function frame(now) {
     ...(assembly ? assembly.view(pose) : pose),
     gelLevel: machine === 'gel' && assembly ? assembly.gelLevel(active.gelLevel) : active.gelLevel,
     gelForm: active.gelForm,
-    printingForm: active.running ? timeline.clips[index].shot.gelForm : active.gelForm,
+    printingForm: fitted(),
     drained: active.drained,
     cutDepth: active.cutDepth,
     machine,
@@ -100,7 +105,9 @@ function frame(now) {
   sound.tank(machine === 'gel' ? shot.gelLevel : null, active.drained, assembly)
   const setting = machine === 'gel' && gelProfiles[active.gelForm].setting
   if (setting) shot[setting.key] = gelValue(active)
-  const camera = rig.render(shot, point, point, dirty, null, assembly)
+  if (!reduced && !assembly && machine === 'gel' && next.printingForm !== shot.printingForm)
+    exchange = liveExchange(next, shot, exchange, 0)
+  const camera = rig.render(toolFrame(shot, exchange), point, point, dirty, null, assembly)
   document.body.classList.add('ready')
   if (assembly) {
     request()
@@ -108,6 +115,7 @@ function frame(now) {
   }
   if (!lastFrame) el('openExport').disabled = false
   lastFrame = { shot, point }
+  if (exchange) request()
   view.overlay(camera, guide(), machine === 'drill' ? '#ed591c' : color)
   if (moving) {
     if (!active.running) {
@@ -157,6 +165,10 @@ async function openExport(surfaceOnly = false) {
   exporting = true
   sound.motion(active.machine, lastFrame.point, false, 0)
   try {
+    if (exchange) {
+      exchange = null
+      rig.render(lastFrame.shot, lastFrame.point, lastFrame.point, false)
+    }
     const cameras = view.exportViews(lastFrame.shot)
     await exportDrawing(rig, lastFrame, cameras, surfaceOnly ? 'surface' : cameras.mode)
   } finally {

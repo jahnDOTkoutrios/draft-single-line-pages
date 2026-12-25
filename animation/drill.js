@@ -101,7 +101,7 @@ function flute(body, lip, wall, radius, length, turns, count, steps, profile) {
   }
 }
 
-export function drill({ model, bed, group, detail, plaque }) {
+export function drill({ model, bed, group, detail, plaque, components }) {
   const finish = (color, metalness = 0.1, roughness = 0.38) =>
     new T.MeshStandardMaterial({ color, metalness, roughness })
   const alloy = finish(0xc9ccd1, 0.53, 0.32)
@@ -494,6 +494,7 @@ export function drill({ model, bed, group, detail, plaque }) {
     cylinder(body, carbon, 0, 0.051, 0, 0.032, 0.006)
     shank(body, 0.028, 0.054, 0.021)
   })
+  if (components) Object.assign(components, { spindle, cutters: [...cutters.values()] })
   return function pose(shot, point) {
     bridge.position.z = point.z
     carriage.position.set(point.x, 0, point.z)

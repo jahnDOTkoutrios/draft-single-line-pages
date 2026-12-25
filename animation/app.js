@@ -1,10 +1,11 @@
+import { drawingTime, exchangeAt, timeAtStop, toolFrame } from './tool-change.js'
 import { toolLabel } from './silicone.js?v=2'
 import { drafts, videoCache } from './storage.js'
 import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=11'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=65'
+import { makeRig, cameras } from './rig.js?v=71'
 import { tracePreview } from './trace-preview.js'
 import {
   detailRenderer,
@@ -18,7 +19,7 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js?v=20'
+} from './sequence.js?v=22'
 import { toolArt as penIcons, machineArt } from './tool-art.js?v=8'
 import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=36'
 import { gelProfiles, defaultGelForm } from './gel-profiles.js?v=3'
@@ -106,6 +107,7 @@ function shot(text, options = {}) {
     x: 50,
     y: 50,
     tool: 'Marker',
+    toolTransition: 'cut',
     color: colors.Blue,
     speed: 1,
     delay: 0,
@@ -607,7 +609,7 @@ function frameAt(seconds, preview = !playing && !running ? previewPose : null) {
     drained: section.shot.drained,
     seconds,
   }
-  return { section, index, scene, shot, point, focus }
+  return { section, index, scene, shot: toolFrame(shot, exchangeAt(section, seconds)), point, focus }
 }
 function draw(seconds, preview) {
   const { section, index, shot, point, focus } = frameAt(seconds, preview)
@@ -616,7 +618,7 @@ function draw(seconds, preview) {
     !updated &&
     (running || playing) &&
     rendered === section &&
-    point.time === section.base &&
+    !section.extra && point.time === section.base &&
     section.lastTime === point.time &&
     !section.shot.transition && !section.shot.keys.length
   )
@@ -658,7 +660,7 @@ function resize() {
 }
 let lastInk
 function currentInk() {
-  return penAt(clip(), Math.max(0, (time - clip().write) * selected().speed))
+  return penAt(clip(), drawingTime(clip(), time))
 }
 // Keep the rack values for saved projects and machine round trips. Gel has
 // one finish, so only the colour varies between stops in a shot.
@@ -680,7 +682,7 @@ function inkList() {
   el('inkStops').replaceChildren(
     ...[selected(), ...selected().changes].map((pen, index) => {
       const stop = document.createElement('button')
-      const at = c.write + (pen.at || 0) * (c.finish - c.write)
+      const at = timeAtStop(c, pen.at || 0)
       const stamp = clock(at)
       const name = gel ? colorName(pen.color) : toolLabel(pen.tool)
       stop.setAttribute('aria-label', noun + ' ' + (index + 1) + ' · ' + name + ' · ' + stamp)
@@ -703,26 +705,24 @@ function editInk(field, value) {
     item = selected(),
     pen = currentInk()
   const gel = c.machine === 'gel'
-  const insert = !field || (playing && c.base > 0 && time > c.write && time < c.finish)
+  let at = drawingTime(c, time) / (c.base || 1)
+  const insert = !field || (playing && at > 0 && at < 1)
   if (playing && field && pen[field] === value) return
   if (playing && field && c.base && time >= c.finish) {
     toast('This pass is complete. Change ' + (gel ? 'colours' : 'tools') + ' during a stroke.')
     syncColor()
     return
   }
-  let at = (time - c.write) / (c.finish - c.write || 1)
-  if (insert && (at <= 0 || at >= 1)) {
-    if (!field) {
-      at = 0.5
-      if (item.changes.length) {
-        const cuts = [0, ...item.changes.map((p) => p.at), 1]
-        let longest = 0
-        for (let i = 1; i < cuts.length; i++)
-          if (cuts[i] - cuts[i - 1] > longest) {
-            longest = cuts[i] - cuts[i - 1]
-            at = (cuts[i] + cuts[i - 1]) / 2
-          }
-      }
+  if (!field && (at <= 0 || at >= 1)) {
+    at = 0.5
+    if (item.changes.length) {
+      const cuts = [0, ...item.changes.map((p) => p.at), 1]
+      let longest = 0
+      for (let i = 1; i < cuts.length; i++)
+        if (cuts[i] - cuts[i - 1] > longest) {
+          longest = cuts[i] - cuts[i - 1]
+          at = (cuts[i] + cuts[i - 1]) / 2
+        }
     }
   }
   if (insert && item.changes.length >= 100) {
@@ -737,9 +737,7 @@ function editInk(field, value) {
     const stop = { at, tool: base.tool, color: base.color, color2: base.color2 }
     if (field) stop[field] = value
     item.changes = cleanChanges([...item.changes, stop], machineOf(item))
-    time = c.write + at * (c.finish - c.write)
   } else if (field) pen[field] = value
-  const fraction = clamp((time - c.write) / (c.finish - c.write || 1), 0, 1)
   if (playing && insert && c.machine === 'plotter') {
     // Retain already painted ink. A new stop changes the remainder of this
     // drawing and may add a tool swap before the following shot.
@@ -750,7 +748,7 @@ function editInk(field, value) {
     store()
   } else rebuild()
   const next = clip()
-  seek(Math.min(clipEnd(next), next.write + fraction * (next.finish - next.write)), true)
+  seek(Math.min(clipEnd(next), timeAtStop(next, at)), true)
   if (playing) anchor = performance.now() - time * 1000
   if (!field) {
     const choice = gel ? 'colour' : c.machine === 'drill' ? 'cutter' : 'tool or colour'
@@ -969,8 +967,8 @@ function changeMachine(target, all) {
   let limited = false
   for (const [i, c] of next.clips.entries()) {
     const old = timeline.clips[i]
-    if (c.base === old.base || !c.base || !old.base) continue
-    const speed = c.base / (old.finish - old.write)
+    if ((c.base === old.base && c.extra === old.extra) || !c.base || !old.base) continue
+    const speed = c.base / Math.max(0.0001, old.finish - old.write - c.extra)
     c.shot.speed = clamp(speed, 0.1, 10)
     if (c.shot.speed !== speed) limited = true
   }
@@ -1072,6 +1070,7 @@ function inspect(preserve) {
   for (const input of fields) {
     if (input === preserve || cameraFields.includes(input.id)) continue
     if (input.type === 'checkbox') input.checked = selected()[input.id]
+    else if (input.id === 'toolTransition') input.value = selected().toolTransition ?? 'cut'
     else input.value = input.id === 'speed' ? decimal(selected().speed) : selected()[input.id]
   }
   const c = clip()
@@ -1079,8 +1078,8 @@ function inspect(preserve) {
   el('start').min = Math.floor((timeline.clips[active - 1]?.end ?? 0) * 100) / 100
   el('start').max = Math.ceil(Math.max(c.write + 600, timeline.span))
   const duration = el('drawTime')
-  duration.min = Math.max(0.001, Math.floor(c.base * 10) / 100)
-  duration.max = Math.ceil(c.base * 1000) / 100
+  duration.min = Math.max(0.001, Math.floor((c.base / 10 + c.extra) * 100) / 100)
+  duration.max = Math.ceil((c.base * 10 + c.extra) * 100) / 100
   duration.disabled = !c.base
   if (preserve !== duration) duration.value = (c.finish - c.write).toFixed(2)
   el('length').textContent = (c.end - c.start).toFixed(2) + ' s'
@@ -1512,7 +1511,7 @@ function buildTrack() {
         : pen.color
     if (item.changes.length) {
       const cuts = [item, ...item.changes].map((pen) => {
-        const progress = (item.delay + (pen.at || 0) * (c.finish - c.write)) / duration
+        const progress = (timeAtStop(c, pen.at || 0) - c.start) / duration
         return [tone(pen), 100 * progress + '%']
       })
       const stops = cuts.map(([color, start], i) => color + ' ' + start + ' ' + (cuts[i + 1]?.[1] || '100%'))
@@ -1728,7 +1727,7 @@ function bindTimeline() {
           c.write,
           c.finish,
           c.end,
-          ...c.shot.changes.map((p) => c.write + p.at * (c.finish - c.write)),
+          ...c.shot.changes.map((p) => timeAtStop(c, p.at)),
           ...c.shot.keys.map((key) => atTime(c, key.at)),
         ]) {
           if (Math.abs(target - raw) < distance) {
@@ -1845,11 +1844,11 @@ function bindTimeline() {
         drag.patch = { hold }
         guideAt(c.finish + hold, 'Hold ' + decimal(hold) + 's')
       } else {
-        const speed = clamp(c.base / Math.max(0.0001, c.finish - c.write + diff), 0.1, 10)
+        const speed = clamp(c.base / Math.max(0.0001, c.finish - c.write - c.extra + diff), 0.1, 10)
         drag.patch = { speed }
         guideAt(
-          c.write + c.base / speed + c.shot.hold,
-          decimal(c.base / speed) + 's · ' + decimal(speed) + '×',
+          c.write + c.base / speed + c.extra + c.shot.hold,
+          decimal(c.base / speed + c.extra) + 's · ' + decimal(speed) + '×',
         )
       }
     }
@@ -2053,7 +2052,7 @@ function changeShot(key, value, preserve) {
     if (value - item.delay > earliest) item.startAt = value - item.delay
     else delete item.startAt
   }
-  else if (key === 'drawTime') item.speed = clamp(before.base / value, 0.1, 10)
+  else if (key === 'drawTime') item.speed = clamp(before.base / Math.max(0.0001, value - before.extra), 0.1, 10)
   else item[key] = value
 
   rebuild(preserve)
@@ -2064,6 +2063,8 @@ function changeShot(key, value, preserve) {
   )
     t = clip().finish
   if (key === 'start') t = clip().write
+  if (key === 'toolTransition')
+    t = clip().exchanges[0]?.start ?? timeAtStop(clip(), drawingTime(before, time) / (before.base || 1))
   seek(Math.min(clip().end - 0.00001, t))
   poster = true
 }
@@ -2094,6 +2095,7 @@ function add(duplicate) {
         drained: selected().drained,
         ...nozzleOptions(selected()),
         tool: selected().tool,
+        toolTransition: selected().toolTransition ?? 'cut',
         color: selected().color,
         color2: selected().color2,
       })

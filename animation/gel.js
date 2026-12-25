@@ -720,7 +720,7 @@ export function gel({ model, bed, group, plaque, detail, components }) {
   feed.setIndex(indices)
   const hoseMesh = piece(saddle, feed, dark, 0, 0, 0)
   if (components) Object.assign(components, {
-    rim, posts, rail, rod, motor, screws, saddle, boom, slide, syringe, hoseMesh,
+    rim, posts, rail, rod, motor, screws, saddle, boom, slide, syringe, hoseMesh, nozzles: assemblies,
   })
   const curve = new T.CatmullRomCurve3(Array.from({ length: 5 }, () => new T.Vector3()))
   const tangent = new T.Vector3(),
@@ -764,7 +764,7 @@ export function gel({ model, bed, group, plaque, detail, components }) {
     const form = shot.printingForm ?? shot.gelForm ?? clip?.shot.gelForm ?? defaultGelForm
     const flow = outlet(clip, point)
     group.position.y = floor + flow.h
-    setNozzle(form, point.roll)
+    setNozzle(shot.headForm ?? form, point.roll)
     const fill = shot.gelLevel ?? (shot.drained ? 0 : 1)
     const level = liquidDepth * fill
     if (fill !== lastFill) {

@@ -1,14 +1,15 @@
+import { releasePoint, separateTool } from './tool-pose.js'
 import { copyPixels } from './readback.js'
 import { enableP3, inkSpace, materialInk } from './ink-color.js'
 import { machinePlate } from './mill.js?v=5'
 import { machines, doublePen, nibOffset, secondInk } from './machines.js?v=36'
-import { drill } from './drill.js?v=3'
+import { drill } from './drill.js?v=4'
 import { printer } from './printer.js?v=7'
-import { gel } from './gel.js?v=27'
+import { gel } from './gel.js?v=28'
 import { cyclesLighting } from './cycles.js?v=6'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
-import { mirror, armSize } from './mirror.js?v=6'
+import { mirror, armSize } from './mirror.js?v=7'
 import { sewing } from './sewing.js?v=4'
 import { filament } from './filament.js?v=3'
 import * as THREE from './vendor.js?v=6'
@@ -731,7 +732,7 @@ function parts(model, paper, environment, bed, detail, components) {
     },
     ink(point, patch, quick, changed) {
       updateSheet(paper, quick, changed)
-      updatePaper?.(point, patch, quick, tool === doublePen)
+      updatePaper?.({ ...point, h: group.position.y - origin.y }, patch, quick, tool === doublePen)
     },
     pose(pen, position) {
       const toolChanged = tool !== pen.tool
@@ -831,7 +832,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   ])
   const display = await openMachineDisplay(element)
   const { canvas, context } = display
-  const renderer = display.renderer ?? (await import('./software.js?v=19')).softwareRenderer(canvas, paper)
+  const renderer = display.renderer ?? (await import('./software.js?v=20')).softwareRenderer(canvas, paper)
   // WebKit with P3 drawing buffers but no unpackColorSpace converts WebGL
   // to sRGB in both drawImage and toBlob. Remember this before Three assigns it.
   const nativeUpload = context && 'unpackColorSpace' in context
@@ -954,6 +955,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
       machine === 'plotter'
         ? parts(model, paper, scene.environment, bed, detail, components)
         : machineParts(model, paper, bed, detail, machine, components)
+    rig.components = components
     return { model, rig, components }
   }
   function compileGel(model, throughBath) {
@@ -1061,11 +1063,17 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     return baked?.ready() ?? Promise.resolve(0)
   }
   function poseFrame(parts, shot, point, focus, lens, ratio, quick) {
+    const restoring = !!parts.resetTool
+    parts.resetTool?.()
+    parts.resetTool = null
     if (parts.extrude) point = { ...point, h: point.h + parts.extrude(shot, point) }
-    const moved = parts.pose(shot, point)
-    parts.update?.(shot, point, quick)
+    const exchanging = shot.exchange > 0 && shot.exchange < 1
+    const tip = exchanging ? releasePoint(shot.machine, point, shot.exchange) : point
+    const moved = parts.pose(shot, tip)
+    parts.update?.(shot, tip, quick)
+    if (exchanging) parts.resetTool = separateTool(parts.components, shot.exchange, shot.returnSide)
     positionCamera(lens, shot, point, focus, ratio)
-    return { point, moved }
+    return { point, moved: moved || exchanging || restoring }
   }
   // Keep the export off the live canvas. Using a separate assembly avoids
   // swapping geometry mid-export when the preview's baked lighting loads.
@@ -1087,6 +1095,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     useMachine(shot.machine || 'plotter')
     camera = shot.camera === 'Pen mount' ? mount : ortho
     const pose = poseFrame(rig, shot, point, focus, camera, aspect, preview)
+    if (!context) scene.userData.separating = !!assembly || !!rig.resetTool
     renderedPoint = pose.point
     baked?.position.set(renderedPoint.x, renderedPoint.h, renderedPoint.z)
     if (context && pose.moved) renderer.shadowMap.needsUpdate = true

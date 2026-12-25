@@ -1,3 +1,4 @@
+import { timeAtStop } from './tool-change.js'
 import { materialInk } from './ink-color.js'
 import * as T from './vendor.js?v=6'
 import { penAt } from './sequence.js?v=7'
@@ -205,7 +206,7 @@ export function mirrors(model, bed) {
       while (cursor < seq.length && (index < shot.index || seq[cursor].time <= point.time + 1e-8)) {
         const hit = seq[cursor++]
         const previous = written.get(hit.id)
-        const at = clip.write + hit.time / clip.shot.speed
+        const at = timeAtStop(clip, hit.time / clip.base)
         // Space out impulses along a retraced stroke, independent of frame rate.
         if (timeline.reactive !== false && previous && at - (waves.at(-1)?.at ?? -1) > 0.09)
           waves.push({ x: hit.x, z: hit.z, at })
