@@ -6,7 +6,7 @@ Press **Space** to start, pause or resume a print. When the machine has focus, *
 
 When you switch machines, the current one comes apart and the next one assembles in 3D. Returning from the homepage terminal reassembles the selected machine with your drawing and camera intact. Printing waits until the tool is in place. Reduced motion skips the transition. Browsers without WebGL use a short fade.
 
-Changing tools pauses the plotter while the head comes apart and the new tool seats. In Animation Studio, open **Shot** and set **Swap** to **Reassemble** for the incoming shot. Each tool change takes 0.96 seconds, including changes within that shot. **Hard cut** keeps the original timing. Changing just the colour leaves the tool in place.
+Changing tools pauses the plotter for 0.55 seconds while the head changes shape in place. In Animation Studio, open **Shot** and set **Swap** to **Morph** for the incoming shot. Studio keeps the previous **Reassemble** timing of 0.96 seconds per change, including changes within that shot. **Hard cut** switches instantly. Changing just the colour leaves the tool in place.
 
 Choose the three-dot button to export the current frame. It sits at the bottom right on desktop and top left on mobile. **E** opens the current camera and **S** opens **Surface**. Switch between all five views using the selector, the preview or the arrow keys. On desktop, the top-left button in the export panel opens Animation Studio.
 

@@ -1,4 +1,4 @@
-import { releasePoint, separateTool } from './tool-pose.js'
+import { morphTool } from './tool-pose.js?v=2'
 import { copyPixels } from './readback.js'
 import { enableP3, inkSpace, materialInk } from './ink-color.js'
 import { machinePlate } from './mill.js?v=5'
@@ -9,7 +9,7 @@ import { gel } from './gel.js?v=28'
 import { cyclesLighting } from './cycles.js?v=6'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
-import { mirror, armSize } from './mirror.js?v=7'
+import { mirror, armSize } from './mirror.js?v=8'
 import { sewing } from './sewing.js?v=4'
 import { filament } from './filament.js?v=3'
 import * as THREE from './vendor.js?v=6'
@@ -1068,10 +1068,10 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     parts.resetTool = null
     if (parts.extrude) point = { ...point, h: point.h + parts.extrude(shot, point) }
     const exchanging = shot.exchange > 0 && shot.exchange < 1
-    const tip = exchanging ? releasePoint(shot.machine, point, shot.exchange) : point
+    const tip = exchanging && point.ink ? { ...point, ink: false } : point
     const moved = parts.pose(shot, tip)
     parts.update?.(shot, tip, quick)
-    if (exchanging) parts.resetTool = separateTool(parts.components, shot.exchange, shot.returnSide)
+    if (exchanging) parts.resetTool = morphTool(parts.components, shot)
     positionCamera(lens, shot, point, focus, ratio)
     return { point, moved: moved || exchanging || restoring }
   }

@@ -1,5 +1,5 @@
 // Exchange time is real time. Speed changes only affect travel, so even a
-// fast engraving pass leaves time for the clamp to open and close.
+// fast engraving pass preserves the same morph duration.
 export const exchangeSeconds = 0.96
 
 function hardware(machine, pen) {
@@ -12,7 +12,7 @@ function hardware(machine, pen) {
 
 export function exchangesFor(shot, prior) {
   const list = []
-  if (shot.toolTransition !== 'assemble') return list
+  if (shot.toolTransition !== 'morph' && shot.toolTransition !== 'assemble') return list
   const gel = shot.machine === 'gel'
   let from = gel ? prior : prior?.changes?.at(-1) ?? prior
   function add(to, at) {
@@ -63,29 +63,36 @@ export function exchangeAt(clip, seconds) {
   }
 }
 
-// The incoming tool is already selected in the UI. Only the rendered
-// hardware stays on the old tool until the two halves meet.
+// A lead-in holds the exact previous model. During the morph the regular
+// pose selects the destination and the renderer blends its profile in place.
 export function toolFrame(shot, exchange) {
   if (!exchange) return shot
   const { from, progress } = exchange
-  const pen = progress < 0.5 ? from : shot
+  const pen = progress <= 0 ? from : exchange.to ?? shot
   return {
     ...shot, tool: pen.tool, color: pen.color, color2: pen.color2,
     headForm: pen.printingForm ?? pen.gelForm ?? 'round',
-    exchange: progress, returnSide: exchange.returnSide,
+    sourceTool: from, exchange: progress * progress * (3 - 2 * progress),
   }
 }
 
-// Retarget a second selection during withdrawal. If the new tool has
-// already started seating, back it out from its current position.
+function snapshot({ tool, color, color2, printingForm, gelForm }) {
+  return { tool, color, color2, printingForm, gelForm }
+}
+
+// Reverse the same blend when switching back. For a third selection,
+// finish the current profile quickly before taking the latest destination.
 export function liveExchange(previous, next, current, dt) {
   if (!previous || previous.machine !== next.machine) return
-  if (hardware(next.machine, previous) !== hardware(next.machine, next)) {
-    if (current && current.progress < 0.5) return current
-    return { from: previous, progress: current ? 1 - current.progress : 0, returnSide: !!current }
-  }
+  const id = pen => hardware(next.machine, pen)
+  let from = previous
   if (current) {
-    const progress = current.progress + dt / exchangeSeconds
-    if (progress < 1) return { ...current, progress }
+    if (id(next) === id(current.from))
+      return { from: current.to, to: snapshot(next), progress: 1 - current.progress }
+    const pending = id(next) !== id(current.to)
+    const progress = current.progress + dt / (pending ? 0.18 : 0.55)
+    if (progress < 1) return { from: current.from, to: pending ? current.to : snapshot(next), progress }
+    from = current.to
   }
+  if (id(from) !== id(next)) return { from: snapshot(from), to: snapshot(next), progress: 0 }
 }

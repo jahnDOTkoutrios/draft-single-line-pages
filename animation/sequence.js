@@ -1,4 +1,4 @@
-import { drawingTime, exchangeAt, exchangesFor, scheduleExchanges } from './tool-change.js'
+import { drawingTime, exchangeAt, exchangesFor, exchangeSeconds, scheduleExchanges } from './tool-change.js?v=2'
 import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { markSurface, prepareMarks, drawMark } from './process.js'
 import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=9'
@@ -317,10 +317,17 @@ export function position(clip, time) {
 
 export function focusPoint(clip, time) {
   // A short, symmetric tracking window dampens abrupt changes in pen direction.
+  // Narrow the window at either edge of a morph. Looking past the hold
+  // would start panning while the nib is still changing shape.
+  let step = 0.024
+  for (const change of clip.exchanges ?? []) {
+    const distance = Math.max(change.start - time, time - change.start - exchangeSeconds, 0)
+    step = Math.min(step, distance / 6)
+  }
   let x = 0,
     z = 0
   for (let i = -6; i <= 6; i++) {
-    const p = position(clip, time + i * 0.024)
+    const p = position(clip, time + i * step)
     x += p.x * (7 - Math.abs(i))
     z += p.z * (7 - Math.abs(i))
   }

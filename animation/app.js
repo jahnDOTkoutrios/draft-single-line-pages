@@ -1,11 +1,11 @@
-import { drawingTime, exchangeAt, timeAtStop, toolFrame } from './tool-change.js'
+import { drawingTime, exchangeAt, timeAtStop, toolFrame } from './tool-change.js?v=2'
 import { toolLabel } from './silicone.js?v=2'
 import { drafts, videoCache } from './storage.js'
 import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
 import { installMenus, openMenu, showPicker } from './menus.js?v=11'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=71'
+import { makeRig, cameras } from './rig.js?v=72'
 import { tracePreview } from './trace-preview.js'
 import {
   detailRenderer,
@@ -19,7 +19,7 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js?v=22'
+} from './sequence.js?v=23'
 import { toolArt as penIcons, machineArt } from './tool-art.js?v=8'
 import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=36'
 import { gelProfiles, defaultGelForm } from './gel-profiles.js?v=3'
@@ -410,7 +410,7 @@ function normalizeProject(value) {
     const result = shot(item.text)
     for (const input of fields) {
       const k = input.id,
-        v = item[k] ?? result[k]
+        v = k === 'toolTransition' && item[k] === 'assemble' ? 'morph' : item[k] ?? result[k]
       if (input.type === 'number') {
         const min = k === 'yaw' ? -180 : +input.min
         const max = k === 'tilt' ? 90 : k === 'yaw' ? 180 : +input.max

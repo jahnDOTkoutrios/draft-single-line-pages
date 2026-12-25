@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group } from '../animation/vendor.js'
-import { compile, position } from '../animation/sequence.js'
+import { compile, focusPoint, position } from '../animation/sequence.js'
 import {
   drawingTime, exchangeAt, exchangesFor, exchangeSeconds, liveExchange,
   scheduleExchanges, timeAtStop, toolFrame,
 } from '../animation/tool-change.js'
-import { separateTool } from '../animation/tool-pose.js'
+import { morphTool } from '../animation/tool-pose.js'
 
 const pen = (tool, at) => ({ tool, color: '#005fff', at })
 const shot = tool => ({ ...pen(tool), text: '', delay: 0.2, hold: 0.5, speed: 1, changes: [] })
@@ -19,7 +19,7 @@ test('older shots keep their timing and the incoming shot chooses the exchange',
   assert.equal(cut.finish, legacy.finish)
   assert.deepEqual(cut.points, legacy.points)
   assert.equal(legacy.extra, 0)
-  const anim = { ...b, toolTransition: 'assemble' }
+  const anim = { ...b, toolTransition: 'morph' }
   const c = pair(a, anim)
   assert.equal(c.extra, exchangeSeconds)
   assert.equal(c.finish, c.write + exchangeSeconds)
@@ -35,7 +35,7 @@ test('tool stops freeze motion in real seconds and preserve drawing coordinates 
   for (const speed of [0.1, 1, 10]) {
     const c = { base: 2, write: 3, points: [
       { time: 0, x: 0, z: 0, h: 0 }, { time: 2, x: 2, z: 0, h: 0, ink: true },
-    ], shot: { ...shot('Pencil'), speed, toolTransition: 'assemble', changes: [
+    ], shot: { ...shot('Pencil'), speed, toolTransition: 'morph', changes: [
       pen('Marker', 0.2), { ...pen('Marker', 0.3), color: '#ff0000' }, pen('Jumbo', 0.31),
     ] } }
     scheduleExchanges(c, exchangesFor(c.shot, shot('Fineliner')))
@@ -48,6 +48,7 @@ test('tool stops freeze motion in real seconds and preserve drawing coordinates 
     for (const delta of [0.95, 0.5, 0.01]) {
       const p = position(c, t + delta)
       assert.equal(p.x, 0.4)
+      assert.ok(Math.abs(focusPoint(c, t + delta).x - p.x) < 1e-9)
       assert.equal(p.ink, false)
     }
     assert.equal(position(c, t + exchangeSeconds + 0.001).ink, true)
@@ -55,41 +56,93 @@ test('tool stops freeze motion in real seconds and preserve drawing coordinates 
 })
 
 test('gel modes sharing the same die leave the head in place', () => {
-  const gel = gelForm => ({ machine: 'gel', gelForm, toolTransition: 'assemble' })
+  const gel = gelForm => ({ machine: 'gel', gelForm, toolTransition: 'morph' })
   assert.equal(exchangesFor(gel('twist'), gel('twistAll')).length, 0)
   assert.equal(exchangesFor(gel('round'), gel('strand')).length, 0)
   assert.equal(exchangesFor(gel('extrude'), gel('revolve')).length, 1)
 })
 
-test('retargeting the live exchange preserves the currently visible pen', () => {
-  const a = pen('Marker'), b = pen('Pencil'), c = pen('Jumbo')
-  const first = liveExchange(a, b, null, 4)
-  assert.equal(first.progress, 0)
-  const early = liveExchange(b, c, { ...first, progress: 0.25 }, 0.01)
-  assert.equal(toolFrame(c, early).tool, a.tool)
-  const late = liveExchange(b, c, { ...first, progress: 0.75 }, 0.01)
-  assert.equal(toolFrame(c, late).tool, b.tool)
-  assert.equal(late.progress, 0.25)
-  assert.equal(liveExchange(c, c, late, 1), undefined)
+test('gel drives span the socket and the die stays at the print point', () => {
+  const head = new Group(), outlet = new Group()
+  const forms = ['round', 'twist', 'extrude', 'revolve']
+  const nozzles = forms.map(() => {
+    const drive = new Group(), die = new Group()
+    head.add(drive)
+    outlet.add(die)
+    return { drive, die }
+  })
+  const gel = gelForm => ({ ...pen('Soft rubber'), gelForm })
+  for (const a of forms) for (const b of forms) if (a !== b) {
+    const reset = morphTool({ nozzles }, { ...gel(b), sourceTool: gel(a), exchange: 0.5 })
+    for (const parent of [head, outlet]) {
+      const [base, body] = parent.children.at(-1).children.map(({ geometry }) => {
+        geometry.computeBoundingBox()
+        const { min, max } = geometry.boundingBox
+        assert.ok(max.x > min.x && max.y > min.y && max.z > min.z)
+        return geometry.boundingBox
+      })
+      assert.equal(base.max.y, body.min.y)
+      if (parent === head) assert.ok(base.min.y < 0 && body.max.y > 0)
+      else assert.equal(base.min.y, 0)
+    }
+    reset()
+  }
 })
 
-test('withdrawal and the hidden midpoint restore every part on arbitrary seeks', () => {
-  const pen = new Group(), nib = new Group(), clamp = new Group(), rail = new Group()
-  clamp.name = 'Finger_grip'
-  pen.add(nib)
-  pen.position.set(0.12, 0.36, -0.4)
-  const parts = { pen, moving: [{ part: clamp, head: true }, { part: rail, head: false }] }
-  const before = pen.position.clone()
-  for (const f of [0.7, 0.5, 0.3, 0.7]) {
-    const reset = separateTool(parts, f)
-    assert.ok(clamp.position.x > 0 && pen.position.y > before.y && nib.position.y < 0)
-    assert.equal(pen.visible, f !== 0.5)
-    assert.equal(rail.position.length(), 0)
+test('new selections reverse the same morph or finish it before the next one', () => {
+  const a = pen('Marker'), b = pen('Pencil'), c = pen('Jumbo')
+  const initial = liveExchange(a, b, null, 4)
+  assert.equal(initial.progress, 0)
+  const moving = { ...initial, progress: 0.25 }
+  const reverse = liveExchange(b, a, moving, 0.01)
+  assert.equal(reverse.progress, 0.75)
+  assert.equal(reverse.to.tool, a.tool)
+  const queued = liveExchange(b, c, moving, 0.01)
+  assert.equal(queued.to.tool, b.tool)
+  const next = liveExchange(c, c, queued, 0.18)
+  assert.equal(next.from.tool, b.tool)
+  assert.equal(next.to.tool, c.tool)
+  assert.equal(liveExchange(c, c, next, 1), undefined)
+})
+
+test('old reassembly shots map to the same intervals as Morph', () => {
+  const a = shot('Pencil'), b = shot('Jumbo')
+  const times = toolTransition => pair(a, { ...b, toolTransition }).exchanges.map(e => e.start)
+  assert.deepEqual(times('assemble'), times('morph'))
+})
+
+test('all pen pairs keep a solid profile at the same contact point and fit inside the collets', () => {
+  const holder = new Group(), original = new Group()
+  holder.position.set(0.12, 0.36, -0.4)
+  holder.add(original)
+  const tools = ['Fineliner', 'Pencil', 'Broad nib', 'Jumbo', 'Marker', 'Double fineliner']
+  function sample(a, b, t) {
+    const reset = morphTool({ pen: holder }, { ...pen(b), sourceTool: pen(a), exchange: t })
+    const layer = holder.children[1], bounds = []
+    assert.ok(layer.visible && !original.visible)
+    for (const mesh of layer.children.filter(m => m.visible)) {
+      const g = mesh.geometry
+      g.computeBoundingBox()
+      const { min, max } = g.boundingBox
+      assert.ok(min.y >= 0 && max.y > min.y && max.x > min.x && max.z > min.z)
+      if (min.y < 0.426 && max.y > 0.138)
+        assert.ok(Math.max(-min.x, max.x, -min.z, max.z) < 0.103)
+      if (!min.y) assert.equal(bounds.length % 12, 0)
+      else assert.equal(bounds.at(-1).max.y, min.y)
+      bounds.push(g.boundingBox)
+    }
+    assert.equal(bounds[0].min.y, 0)
+    assert.ok(bounds.at(-1).max.y > 1 && bounds.at(-1).max.y < 1.26)
     reset()
-    assert.deepEqual(pen.position, before)
-    assert.equal(pen.visible, true)
-    assert.equal(pen.scale.x, 1)
-    assert.equal(nib.position.y, 0)
-    assert.equal(clamp.position.length(), 0)
+    assert.ok(original.visible && !layer.visible)
+    assert.deepEqual(holder.position.toArray(), [0.12, 0.36, -0.4])
+    return bounds
+  }
+  for (const a of tools) for (const b of tools) if (a !== b) {
+    const mid = sample(a, b, 0.5)
+    sample(a, b, 0.99)
+    sample(b, a, 0.8)
+    assert.deepEqual(sample(a, b, 0.5), mid)
+    assert.deepEqual(sample(b, a, 0.5), mid)
   }
 })

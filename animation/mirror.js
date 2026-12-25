@@ -1,4 +1,4 @@
-import { timeAtStop } from './tool-change.js'
+import { timeAtStop } from './tool-change.js?v=2'
 import { materialInk } from './ink-color.js'
 import * as T from './vendor.js?v=6'
 import { penAt } from './sequence.js?v=7'
@@ -651,8 +651,12 @@ export function mirror({ model, bed, group, detail, components }) {
     tint.color.set(materialInk(shot.color))
     beam.color.copy(tint.color).lerp(white, 0.29)
     const n = tools.indexOf(shot.tool)
-    drum.rotation.y = (n * TAU) / 5
-    cradle.rotation.x = Math.PI / 2 + 0.47 * Math.cos(shot.seconds * 2.7 + n)
+    const start = shot.sourceTool ? tools.indexOf(shot.sourceTool.tool) : n
+    const phase = shot.exchange ?? 1
+    const turn = (n - start + 7) % 5 - 2
+    drum.rotation.y = (start + turn * phase) * TAU / 5
+    const tilt = i => Math.cos(shot.seconds * 2.7 + i)
+    cradle.rotation.x = Math.PI / 2 + 0.47 * (tilt(start) * (1 - phase) + tilt(n) * phase)
     cradle.rotation.y = shot.seconds * 1.6
     const pose = armPose(arm, point)
     turret.rotation.y = pose.yaw
