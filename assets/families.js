@@ -25,7 +25,7 @@ export function registerFamily(id, name, prefix, data) {
 
 export function selectFamily(id) {
   if (id === 'proportional' && !families.has(id))
-    registerFamily(id, 'Proportional', 'prop:', proportional)
+    registerFamily(id, 'Text', 'prop:', proportional)
   if (!families.has(id)) throw new Error('Unknown font')
   active = families.get(id)
 }

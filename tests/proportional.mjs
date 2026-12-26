@@ -9,10 +9,34 @@ import { layout, styleKey } from '../assets/type.js'
 
 const original = Object.keys(font.strokes)
 const draw = (text,style,mode)=>layout(text,null,100,mode,undefined,{style,lines:1})
+test('Text uses round caps with their own advances and keeps the slashed zero', t => {
+  const caps = 'OCGDQÇÖÓÒÔØ€'
+  const mono = draw(caps, 'original').solidGlyphs()
+  selectFamily('proportional')
+  t.after(() => selectFamily('mono'))
+  for (const ch of 'OCGDQÇÖ€') {
+    assert.deepEqual(p.strokes[ch], p.strokes[ch + '.ss02'])
+    assert.deepEqual(p.bounds[ch], p.bounds[ch + '.ss02'])
+  }
+  for (const style of ['original', 'geometric', 'modular']) {
+    const row = draw(caps + '0', style)
+    const glyphs = row.solidGlyphs()
+    const steps = glyphs.slice(1).map((g, i) => Math.round((g.x - glyphs[i].x) / row.scale))
+    assert.deepEqual(steps, [862,792,806,688,862,820,862,862,862,862,862,890])
+    const o = styleKey('O', style)
+    assert.deepEqual(font.bounds[o], [102,21,760,679])
+    for (const ch of 'ÖÓÒÔ') assert.equal(font.strokes[styleKey(ch, style)][0], font.strokes[o][0])
+    assert.equal(font.strokes[styleKey('0', style)].length, 2)
+  }
+  assert.equal(p.strokes['G.ss12'].length, 2)
+  assert.equal(p.strokes['G.ss13'].length, 1)
+  selectFamily('mono')
+  assert.deepEqual(draw(caps, 'original').solidGlyphs(), mono)
+})
 test('Draft advances survive each style, including spaces and negative sidebearings',()=>{
   const old = draw('ij mW','modular')
   selectFamily('proportional')
-  assert.equal(familyName(),'Proportional')
+  assert.equal(familyName(),'Text')
   assert.deepEqual([...'i mW'].map(k=>p.advance[k]),[238,270,796,898])
   assert.ok(p.bounds.j[0]<0)
   for(const style of ['original','geometric','modular']){

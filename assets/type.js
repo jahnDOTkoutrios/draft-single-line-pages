@@ -31,7 +31,7 @@ export function styleKey(ch, style) {
   return suffix && Object.hasOwn(font.strokes, key + suffix) ? key + suffix : key
 }
 
-function measure(text, form, amount, style) {
+function measure(text, form, amount, style, tracking = 0) {
   let left = Infinity,
     top = Infinity,
     right = -Infinity,
@@ -51,7 +51,9 @@ function measure(text, form, amount, style) {
       top = Math.min(top, y0)
       bottom = Math.max(bottom, y1)
     }
-    x += advance(ch)
+    // Track between characters, including spaces. The ink bounds above
+    // deliberately exclude the unused advance after the last glyph.
+    x += advance(ch) + tracking
   }
   return { text, cells, top, center: (left + right) / 2, width: right - left, height: bottom - top, form, amount }
 }
@@ -122,15 +124,18 @@ function auto(text, measure) {
   return best
 }
 
-export function layout(text, anchor, size, form = gelForm, amount = gelAmount, { lines = 0, gap = defaultGap, style } = {}) {
+export function layout(text, anchor, size, form = gelForm, amount = gelAmount, { lines = 0, gap = defaultGap, tracking = 0, style } = {}) {
   const words = [...text.matchAll(/\S+/gu)]
   // Auto can split long unbroken words at 17 characters. Keep those breaks
   // reachable with the stepper, preferring whole words whenever possible.
   const chunks = [...text.matchAll(/\S{1,17}/gu)]
   const count = Math.min(lines, chunks.length)
   const row = line => measure(line, form, amount, style)
-  // Choose automatic breaks at normal spacing so moving the slider never rewraps text.
-  const rows = count ? balanced(text, count > words.length ? chunks : words, count, row) : auto(text, row).rows
+  // Choose breaks at normal spacing so neither slider can rewrap the text.
+  // Only remeasure the chosen rows, preserving nozzle clearance as they tighten.
+  const wrapped = count ? balanced(text, count > words.length ? chunks : words, count, row) : auto(text, row).rows
+  const rows = tracking ? wrapped.map(line => measure(line.text, form, amount, style, tracking)) : wrapped
+  const canTrack = rows.some(row => row.cells.length > 1)
   const box = fit(rows, gap)
   const scale = (box.scale * size) / 100
   const width = box.width * scale,
@@ -162,5 +167,5 @@ export function layout(text, anchor, size, form = gelForm, amount = gelAmount, {
     }
     return result
   }
-  return { origin, width, height, size, scale, paths, solidGlyphs, maxLines: chunks.length, lines: box.rows.map((row) => row.text) }
+  return { origin, width, height, size, scale, paths, solidGlyphs, canTrack, maxLines: chunks.length, lines: box.rows.map((row) => row.text) }
 }

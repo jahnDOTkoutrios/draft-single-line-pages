@@ -37,9 +37,9 @@
 #type[aria-pressed=true] { color: var(--ink); }
 .field #type:disabled { color: #bbb; cursor: default; }
 #lineTools {
-  --strip-height: 46px;
+  --strip-height: calc(var(--tool-size) + var(--extra-row, 0px));
   --origin: 50%;
-  --tool-size: var(--strip-height);
+  --tool-size: 46px;
   position: absolute;
   left: 50%;
   translate: -50% 0;
@@ -60,10 +60,11 @@ main.compact.wide #lineTools {
   display: flex;
   align-items: center;
   flex: none;
-  --style-width: calc(16ch + 47px);
+  --style-width: calc(15ch + 47px);
 }
 #lineTools.style-only > :not(#stylePicker) { display: none; }
-#lineTools:not(.style-only) #stylePicker::after {
+#lineTools.single-word > :is(button, output, label[for=lineGap]) { display: none; }
+#lineTools:not(.style-only, .single-word) #stylePicker::after {
   content: "";
   height: 20px;
   border-right: 1px solid #ddd;
@@ -71,7 +72,7 @@ main.compact.wide #lineTools {
 #typeStyle {
   position: relative;
   width: var(--style-width);
-  height: calc(var(--strip-height) - 6px);
+  height: calc(var(--tool-size) - 6px);
   padding: 0 32px 0 14px;
   margin-right: 3px;
 }
@@ -96,11 +97,12 @@ main.compact.wide #lineTools {
 #styleMenu {
   --origin: calc(var(--style-width) / 2 + 3px);
   position: absolute;
-  top: calc(100% + 12px);
+  top: calc(100% + 12px + var(--extra-row, 0px));
   left: -3px;
-  width: calc(16ch + 94px);
+  width: calc(13ch + 90px);
   max-height: min(var(--menu-room, 100dvh), 100dvh - 150px);
 }
+#styleMenu:has(#fontActions) { width: calc(16ch + 94px); }
 .style-only #styleMenu { left: 50%; translate: -50% 0; --origin: 50%; }
 main #stage #styleMenu::after { top: 0; bottom: auto; }
 #styleMenu :is(button, a) {
@@ -118,7 +120,7 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
 }
 #draftFamilies {
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: 1fr 1fr;
   gap: 3px;
   padding: 3px;
   background: #efefef;
@@ -155,7 +157,7 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
 #lineTools > button {
   flex: none;
   width: 40px;
-  height: calc(var(--strip-height) - 6px);
+  height: calc(var(--tool-size) - 6px);
   outline-offset: -2px;
 }
 #lineTools button:disabled { color: #bcbcbc; }
@@ -176,7 +178,7 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   border-left: 1px solid #ddd;
 }
 #lineTools label:has(:disabled) { color: #bbb; }
-#lineGap {
+#lineTools input[type=range] {
   width: 120px;
   min-width: 0;
   height: 40px;
@@ -184,47 +186,49 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   --track: linear-gradient(to right, currentColor var(--fill), #ddd var(--fill));
   touch-action: none;
 }
-@media (max-width: 480px) {
+@media (max-width: 760px) {
   #lineTools { font-size: 13px; }
   #lineTools > button { width: 36px; }
   #lineCount { min-width: 7ch; }
-  #stylePicker { --style-width: calc(16ch + 37px); }
+  #stylePicker { --style-width: calc(15ch + 37px); }
   #typeStyle { padding: 0 25px 0 11px; }
   #typeStyle .chevron { right: 8px; }
   #lineTools label { gap: 6px; margin-inline: 0 11px; }
 }
-@media (max-width: 420px) {
-  #lineTools label svg { display: none; }
-  #lineTools > button { width: 32px; }
-}
-/* Keep a usable spacing slider on the narrowest phones. */
-@media (max-width: 389px) {
-  #lineTools:not(.style-only) #stylePicker { --style-width: calc(9ch + 37px); }
-  #lineTools:not(.style-only) #typeLabel {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 2px;
+/* Keep the two ranges wide enough to drag, including between the
+   corner controls on a landscape phone. */
+@media (max-width: 559px), (max-width: 700px) and (max-height: 520px) {
+  #lineTools:not(.style-only, .single-word) {
+    --extra-row: 40px;
+    width: 326px;
+    flex-wrap: wrap;
+    border-radius: 23px;
   }
-  #lineTools:not(.style-only) #typeLabel [aria-hidden] { display: none; }
-  #lineTools:not(.style-only) #typeLabel:not(.custom) #familyName { color: #656565; font-size: 11px; }
-  #lineTools:not(.style-only) #typeLabel.custom #familyName {
-    white-space: normal;
-    font-size: 12px;
-    overflow-wrap: anywhere;
-    max-height: 2.3em;
+  #lineTools:not(.style-only, .single-word) #stylePicker { flex: 1; }
+  #lineTools:not(.style-only, .single-word) #typeStyle { width: 100%; }
+  #lineTools:not(.single-word) label {
+    flex: 1 0 50%;
+    margin: 0;
+    padding-inline: 0 14px;
+    gap: 8px;
   }
+  #lineTools label[for=lineGap] { padding-inline: 12px; }
+  #lineTools label[for=lineGap]::before { display: none; }
 }
-#lineGap::-webkit-slider-runnable-track {
+@media (max-width: 339px) {
+  #lineTools > button { width: 30px; }
+}
+#lineTools input[type=range]::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 100px;
   background: var(--track);
 }
-#lineGap::-moz-range-track {
+#lineTools input[type=range]::-moz-range-track {
   height: 3px;
   border-radius: 100px;
   background: var(--track);
 }
-#lineGap::-webkit-slider-thumb {
+#lineTools input[type=range]::-webkit-slider-thumb {
   appearance: none;
   margin-top: -6.5px;
   width: 16px;
@@ -232,15 +236,15 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   border-radius: 50%;
   background: currentColor;
 }
-#lineGap::-moz-range-thumb {
+#lineTools input[type=range]::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border: none;
   border-radius: 50%;
   background: currentColor;
 }
-#lineGap:disabled { cursor: default; color: #bbb; }
-#lineGap:focus-visible { outline: 2px solid #19799e; border-radius: 8px; }
+#lineTools input[type=range]:disabled { cursor: default; color: #bbb; }
+#lineTools input[type=range]:focus-visible { outline: 2px solid #19799e; border-radius: 8px; }
 #openExport {
   position: absolute;
   bottom: var(--bottom);
@@ -498,6 +502,7 @@ main :is(.picker, .compact #palette, #lineTools)[inert] {
   #lineTools #fewerLines { --offset: 20px; --delay: .2s; }
   #lineTools #lineCount { --offset: 12px; --delay: .18s; }
   #lineTools label { --offset: -14px; --delay: .2s; }
+  #lineTools label[for=letterGap] { --offset: -24px; --delay: .24s; }
   main :is(#dock .picker, .compact #palette, #lineTools) > * {
     transform-origin: var(--origin, 50%) bottom;
     transition: transform .32s var(--delay, .14s) var(--wake), opacity .16s var(--delay, .14s);

@@ -7,7 +7,7 @@ import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
 import { font } from '../animation/draft.js'
-import { layout, readText, defaultGap, setGelForm, styleKey } from './type.js?v=19'
+import { layout, readText, defaultGap, setGelForm, styleKey } from './type.js?v=20'
 import { selectFamily, familyName } from './families.js'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
@@ -44,9 +44,10 @@ let active,
   anchor = null
 const lineTools = el('lineTools')
 const lineGap = el('lineGap')
+const letterGap = el('letterGap')
 const typeStyle = el('typeStyle')
 const styleMenu = el('styleMenu')
-const formatting = { lines: 0, gap: defaultGap, style: typeStyle.value }
+const formatting = { lines: 0, gap: defaultGap, tracking: 0, style: typeStyle.value }
 const params = new URLSearchParams(location.search)
 const experimental = params.get('experimental') === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
@@ -230,6 +231,7 @@ function refresh() {
   if (!text) {
     formatting.lines = 0
     formatting.gap = defaultGap
+    formatting.tracking = 0
   }
   request()
 }
@@ -252,23 +254,30 @@ function beginPlacement() {
 }
 el('type').onclick = () => placing ? place(null) : beginPlacement()
 
-function syncLines({ lines, maxLines } = guide()) {
+function syncSpacing(slider, value, description) {
+  slider.value = value
+  slider.style.setProperty('--fill', (value - slider.min) / (slider.max - slider.min) * 100 + '%')
+  slider.setAttribute('aria-valuetext', description)
+}
+function syncLines({ lines, maxLines, canTrack } = guide()) {
   const count = lines.length
-  lineTools.classList.toggle('style-only', maxLines === 1)
+  lineTools.classList.toggle('style-only', maxLines === 1 && !canTrack)
+  lineTools.classList.toggle('single-word', maxLines === 1 && canTrack)
   lineTools.inert = false
   el('lineCount').value = count + (count === 1 ? ' line' : ' lines')
   el('fewerLines').disabled = count === 1
   el('moreLines').disabled = count >= maxLines
   lineGap.disabled = count === 1
-  lineGap.value = formatting.gap
-  lineGap.style.setProperty('--fill', formatting.gap / lineGap.max * 100 + '%')
-  lineGap.setAttribute('aria-valuetext', Math.round(formatting.gap / defaultGap * 100) + '%')
+  letterGap.disabled = !canTrack
+  syncSpacing(lineGap, formatting.gap, Math.round(formatting.gap / defaultGap * 100) + '%')
+  syncSpacing(letterGap, formatting.tracking, formatting.tracking ? formatting.tracking / 1000 + ' em' : 'Normal')
 }
-function reflow({ step, gap = formatting.gap, style = formatting.style }) {
+function reflow({ step, gap = formatting.gap, tracking = formatting.tracking, style = formatting.style }) {
   if (!placing) return
   const before = guide()
   if (step) formatting.lines = before.lines.length + step
   formatting.gap = gap
+  formatting.tracking = tracking
   formatting.style = style
   const after = guide()
   place({
@@ -280,6 +289,17 @@ function reflow({ step, gap = formatting.gap, style = formatting.style }) {
 el('fewerLines').onclick = () => reflow({ step: -1 })
 el('moreLines').onclick = () => reflow({ step: 1 })
 lineGap.oninput = () => reflow({ gap: lineGap.valueAsNumber })
+letterGap.oninput = () => reflow({ tracking: letterGap.valueAsNumber })
+for (const slider of [lineGap, letterGap]) {
+  const reset = () => {
+    slider.value = slider.defaultValue
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  slider.ondblclick = reset
+  slider.onkeydown = e => {
+    if (e.key === '0' && !e.metaKey && !e.ctrlKey && !e.altKey) reset()
+  }
+}
 document.addEventListener('keydown', e => {
   if (placing && e.key === 'Escape') placementKey(e)
 })
@@ -516,7 +536,7 @@ function changeFamily(id, install) {
   } else samples()
   for (const row of familyRows) row.setAttribute('aria-checked', String(id === row.value))
   el('typeLabel').classList.toggle('custom', custom)
-  el('familyName').textContent = id === 'proportional' ? 'Prop.' : name
+  el('familyName').textContent = name
   el('styleName').textContent = el('styleChoices').querySelector('[aria-checked=true]').textContent.trim()
   el('styleChoices').hidden = custom
   typeStyle.title = custom ? name : name + ' · ' + el('styleName').textContent
