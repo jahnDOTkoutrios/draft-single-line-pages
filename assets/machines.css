@@ -60,7 +60,7 @@ main.compact.wide #lineTools {
   display: flex;
   align-items: center;
   flex: none;
-  --style-width: calc(9ch + 46px);
+  --style-width: calc(16ch + 47px);
 }
 #lineTools.style-only > :not(#stylePicker) { display: none; }
 #lineTools:not(.style-only) #stylePicker::after {
@@ -79,20 +79,17 @@ main.compact.wide #lineTools {
   width: 100%;
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   text-align: left;
-  gap: 2px;
+  gap: .45ch;
 }
-#typeLabel span, #customFamily span {
+#typeLabel.custom span:not(#familyName) { display: none; }
+#typeLabel.custom #familyName, #customFamily span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-#familyName {
-  font-size: clamp(10px, .775em, 11px);
-  margin-right: -4px;
-  color: #656565;
-}
+#typeLabel [aria-hidden] { color: #858585; }
 #typeLabel span { line-height: 1.15; }
 .style-only #typeStyle { margin-right: 0; }
 #typeStyle .chevron { position: absolute; right: 12px; }
@@ -101,7 +98,7 @@ main.compact.wide #lineTools {
   position: absolute;
   top: calc(100% + 12px);
   left: -3px;
-  width: calc(17ch + 64px);
+  width: calc(16ch + 94px);
   max-height: min(var(--menu-room, 100dvh), 100dvh - 150px);
 }
 .style-only #styleMenu { left: 50%; translate: -50% 0; --origin: 50%; }
@@ -119,12 +116,30 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
-#styleOptions > div + div {
+#draftFamilies {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 3px;
+  padding: 3px;
+  background: #efefef;
+  border-radius: 50px;
+}
+#styleMenu #draftFamilies button {
+  height: 36px;
+  justify-content: center;
+  color: #535353;
+}
+#styleMenu #draftFamilies [aria-checked='true'] {
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 1px 4px #0001;
+}
+#styleOptions > #fontActions {
   padding-top: 9px;
   margin-top: 4px;
   position: relative;
 }
-#styleOptions > div + div::before {
+#styleOptions > #fontActions::before {
   content: '';
   position: absolute;
   inset: 0 12px auto;
@@ -135,6 +150,7 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
 #stylePicker button:focus-visible { outline: 1.5px solid currentColor; outline-offset: -3px; }
 @media (forced-colors: active) {
   #stylePicker button:focus-visible { outline-color: Highlight; }
+  #draftFamilies [aria-checked='true'] { border: 1px solid Highlight; }
 }
 #lineTools > button {
   flex: none;
@@ -168,18 +184,35 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   --track: linear-gradient(to right, currentColor var(--fill), #ddd var(--fill));
   touch-action: none;
 }
-@media (max-width: 430px) {
+@media (max-width: 480px) {
   #lineTools { font-size: 13px; }
   #lineTools > button { width: 36px; }
   #lineCount { min-width: 7ch; }
-  #stylePicker { --style-width: calc(9ch + 36px); }
+  #stylePicker { --style-width: calc(16ch + 37px); }
   #typeStyle { padding: 0 25px 0 11px; }
   #typeStyle .chevron { right: 8px; }
   #lineTools label { gap: 6px; margin-inline: 0 11px; }
 }
-@media (max-width: 360px) {
+@media (max-width: 420px) {
   #lineTools label svg { display: none; }
   #lineTools > button { width: 32px; }
+}
+/* Keep a usable spacing slider on the narrowest phones. */
+@media (max-width: 389px) {
+  #lineTools:not(.style-only) #stylePicker { --style-width: calc(9ch + 37px); }
+  #lineTools:not(.style-only) #typeLabel {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+  #lineTools:not(.style-only) #typeLabel [aria-hidden] { display: none; }
+  #lineTools:not(.style-only) #typeLabel:not(.custom) #familyName { color: #656565; font-size: 11px; }
+  #lineTools:not(.style-only) #typeLabel.custom #familyName {
+    white-space: normal;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    max-height: 2.3em;
+  }
 }
 #lineGap::-webkit-slider-runnable-track {
   height: 3px;
@@ -310,11 +343,12 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   gap: 12px;
   padding: 0 12px;
 }
-:is(#machineMenu, #styleMenu) [aria-checked='true'] {
+#machineMenu [aria-checked='true'] {
   color: white;
   background: var(--ink);
 }
-:is(#machineMenu, #styleMenu) [aria-checked='true']::after {
+#machineMenu [aria-checked='true']::after,
+#styleMenu :is(#styleChoices button, #customFamily)[aria-checked='true']::after {
   content: '';
   width: 6px;
   height: 11px;
@@ -324,14 +358,21 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   margin-left: auto;
   margin-right: 6px;
 }
+#styleMenu :is(#styleChoices button, #customFamily)[aria-checked='true']::after {
+  width: 5px;
+  height: 10px;
+  border-color: #008dd9;
+}
 @media (hover: hover) and (pointer: fine) {
   #openExport:enabled:hover, #exportCameras button:hover, #lineTools > button:enabled:hover svg,
   :is(#typeStyle, #machineOpen):enabled:hover .chevron { color: #008dd9; }
 }
 @media (hover: hover) {
-  :is(#machineMenu, #styleMenu) [aria-checked='false']:hover {
+  #machineMenu [aria-checked='false']:hover {
     background: #0001;
   }
+  #styleMenu :is(#styleChoices button, #customFamily):hover { background: #0000000a; }
+  #styleMenu #draftFamilies [aria-checked='false']:hover { color: var(--ink); }
 }
 #pens {
   --menu-fill: var(--ink);

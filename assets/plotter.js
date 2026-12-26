@@ -515,14 +515,15 @@ function changeFamily(id, install) {
     el('customFamily').title = name
   } else samples()
   for (const row of familyRows) row.setAttribute('aria-checked', String(id === row.value))
-  // The upper and lower lines can accommodate 12 and 9 characters.
-  // Keep a two-part face name legible when there are no style choices.
-  const parts = custom && name.length > 9 && name.match(/^(.{1,12}?) (.{1,9})$/u)
-  el('familyName').textContent = custom ? parts?.[1] || 'SVG font' : name
-  el('styleName').textContent = custom ? parts?.[2] || name : el('styleChoices').querySelector('[aria-checked=true]').textContent.trim()
+  el('typeLabel').classList.toggle('custom', custom)
+  el('familyName').textContent = id === 'proportional' ? 'Prop.' : name
+  el('styleName').textContent = el('styleChoices').querySelector('[aria-checked=true]').textContent.trim()
   el('styleChoices').hidden = custom
   typeStyle.title = custom ? name : name + ' · ' + el('styleName').textContent
-  styles.open(false)
+  typeStyle.setAttribute('aria-label', 'Typeface and style, ' + typeStyle.title)
+  // Leave the spacing switch open so the next click can choose a drawing.
+  const keepOpen = !custom && placing && !styleMenu.inert
+  if (!keepOpen) styles.open(false)
   edit()
   if (!active || draw.disabled) return
   if (before) {
@@ -533,15 +534,22 @@ function changeFamily(id, install) {
     })
     syncLines(after)
   } else beginPlacement()
-  if (placing) typeStyle.focus({ preventScroll: true })
+  if (placing && !keepOpen) typeStyle.focus({ preventScroll: true })
   status.textContent = name + ' selected.'
 }
 for (const row of familyRows) {
   row.onclick = () => {
-    if (row.getAttribute('aria-checked') === 'true') styles.close()
-    else changeFamily(row.value)
+    if (row.getAttribute('aria-checked') !== 'true') changeFamily(row.value)
+    else if (row.value === 'custom') styles.close()
   }
 }
+el('draftFamilies').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+  e.preventDefault()
+  const row = familyRows[e.key === 'ArrowLeft' ? 0 : 1]
+  row.focus({ preventScroll: true })
+  row.click()
+})
 for (const row of styleRows) {
   row.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true"><path/></svg>')
   row.onclick = () => {
@@ -549,6 +557,7 @@ for (const row of styleRows) {
       typeStyle.value = row.value
       el('styleName').textContent = row.textContent.trim()
       typeStyle.title = familyName() + ' · ' + el('styleName').textContent
+      typeStyle.setAttribute('aria-label', 'Typeface and style, ' + typeStyle.title)
       for (const option of styleRows) option.setAttribute('aria-checked', String(option === row))
       reflow({ style: row.value })
     }
