@@ -1,7 +1,7 @@
 import { penExchange } from './pen-exchange.js?v=6'
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=10'
-import { makeRig } from '../animation/rig.js?v=75'
+import { makeRig } from '../animation/rig.js?v=76'
 import { machineEntrance, machineExit } from './assembly.js?v=9'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
@@ -9,6 +9,7 @@ import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
 import { font } from '../animation/draft.js'
 import { layout, readText, defaultGap, setGelForm, styleKey } from './type.js?v=21'
 import { selectFamily, familyName } from './families.js'
+import { fontDrop } from './font-drop.js?v=1'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
@@ -16,7 +17,7 @@ import { controls } from './view.js?v=30'
 import { mobileDock } from './dock.js?v=14'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
-import { exportDrawing } from './still.js?v=14'
+import { exportDrawing } from './still.js?v=15'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
@@ -227,7 +228,7 @@ function refresh() {
     : machines[active?.machine ?? 'plotter'].action
   draw.querySelector('span').textContent = action
   draw.setAttribute('aria-label', action)
-  el('type').disabled = draw.disabled && !(experimental && active)
+  el('type').disabled = !active
   if (!text) {
     formatting.lines = 0
     formatting.gap = defaultGap
@@ -238,9 +239,8 @@ function refresh() {
 function beginPlacement() {
   if (!active || viewerVisible === false || el('stage').inert) return
   if (draw.disabled) {
-    // A test font may lack the current letters. Keep the font picker reachable
+    // The current font may lack these letters. Keep the picker reachable
     // without constructing a guide for missing glyphs.
-    if (!experimental) return
     words.blur()
     lineTools.classList.add('style-only')
     lineTools.inert = false
@@ -513,6 +513,8 @@ const tools = picker(el('pen'), el('pens'))
 const styles = picker(typeStyle, styleMenu, styleMenu, () => {
   if (!placing) lineTools.inert = true
 })
+// Scroll the font list on short displays without zooming the machine.
+styleMenu.addEventListener('wheel', e => e.stopPropagation(), { passive: true })
 function fitMenu() {
   const top = styleMenu.getBoundingClientRect().top
   const bottom = Math.min(...[el('entry'), el('dock')].map(node => node.getBoundingClientRect().top)
@@ -528,7 +530,7 @@ new MutationObserver(() => {
 window.addEventListener('resize', () => {
   if (!styleMenu.inert) requestAnimationFrame(fitMenu)
 })
-let prepareFontSample
+const { loadFont, prepareFontSample } = fontDrop({ changeFamily, picker: styles, words, readText })
 const styleRows = el('styleChoices').querySelectorAll('button')
 const familyRows = el('familyChoices').querySelectorAll('button')
 function samples() {
@@ -544,7 +546,7 @@ function changeFamily(id, install) {
   const before = guide()
   if (install) install()
   else selectFamily(id)
-  prepareFontSample?.(id)
+  prepareFontSample(id)
   const name = familyName()
   const custom = id === 'custom'
   if (custom) {
@@ -597,7 +599,8 @@ for (const row of styleRows) {
       typeStyle.title = familyName() + ' · ' + el('styleName').textContent
       typeStyle.setAttribute('aria-label', 'Typeface and style, ' + typeStyle.title)
       for (const option of styleRows) option.setAttribute('aria-checked', String(option === row))
-      reflow({ style: row.value })
+      if (placing) reflow({ style: row.value })
+      else formatting.style = row.value
     }
     styles.close()
   }
@@ -942,8 +945,8 @@ async function init() {
   refresh()
   if (experimental) {
     try {
-      const { experiment } = await import('../local-fonts/experiment.js')
-      await experiment({ changeFamily, picker: styles, words, readText, onChange: fn => { prepareFontSample = fn } })
+      const { experiment } = await import('../local-fonts/experiment.js?v=2')
+      await experiment({ loadFont })
       refresh()
     } catch (error) {
       console.warn('Local font tools failed to load.', error)

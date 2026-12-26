@@ -515,7 +515,7 @@ function registration(bg, width, depth) {
 
 // Advance from the last rendered dab. Only a backwards seek or a new sheet
 // requires clearing the texture. A pen lift never uploads fresh paper.
-export function paperRenderer(paper, longSide, colorSpace = 'srgb') {
+export function paperRenderer(paper, longSide, colorSpace = 'srgb', crop = null) {
   const ink = paper.getContext('2d', { colorSpace, alpha: false, willReadFrequently: true })
   let last,
     previous = -1,
@@ -544,7 +544,11 @@ export function paperRenderer(paper, longSide, colorSpace = 'srgb') {
         paper.width = w
         paper.height = h
       }
-      ink.setTransform(w / width, 0, 0, h / depth, w / 2, h / 2)
+      // Render a Surface crop directly from the ink at output resolution.
+      // Match the overhead lens, whose positive Y points up the page.
+      const scale = crop ? crop.zoom / 100 : 1
+      ink.setTransform(w / width * scale, 0, 0, h / depth * scale,
+        w * (.5 - (crop?.panX ?? 0)), h * (.5 + (crop?.panY ?? 0)))
       ink.fillStyle = '#fffef9'
       ink.fillRect(-width, -depth, width * 2, depth * 2)
       if (timeline.clips[index].machine === 'plotter') registration(ink, width, depth)

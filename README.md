@@ -12,6 +12,10 @@ Choose the three-dot button to export the current frame. It sits at the bottom r
 
 Drag the slider below the preview to scrub through the last drawing. **0%** shows only earlier passes. **100%** returns to the moment you opened the panel. With the slider focused, use the arrow keys for fine adjustments, then choose **Render PNG**. Closing the panel returns you to the original drawing.
 
+Scroll or pinch over the still preview to zoom. Drag to rotate **3D**, **Follow** or **Mounted**, or hold **Shift** and drag to pan. In **Flat** and **Surface**, drag to pan directly. Zoom in first to crop **Surface**. Each view keeps its framing while you scrub. Click the selected view again to reset it. With the preview focused, **+** and **−** zoom and **0** resets the view.
+
+Drop an SVG font onto the plotter, or choose **Aa** → the typeface menu → **Open SVG font…**. The browser reads the font locally for this session. Use an SVG font with Unicode glyphs or a Draft SVG with named glyph groups, up to 8 MB and 4,096 glyphs. If the font lacks any of the current letters, the plotter shows a sample it can draw.
+
 Choose **+** beside the six colour swatches to mix a colour or enter a three- or six-digit hex code. Press **✓** or **Enter** to apply it, or **Escape** to cancel. Each machine remembers its last custom colour until you reload. With the **Double fineliner**, choose **Left** or **Right** to set each nib separately.
 
 The plotter starts with blue in the classic palette. Try the [Display P3 palette](https://jahndotkoutrios.github.io/draft-single-line-pages/?palette=vivid) for one session. Set `defaultPalette` in `assets/inks.js` to `'vivid'` to make it the default. The hex field shows clipped sRGB values. Confirming without editing keeps the original P3 ink.

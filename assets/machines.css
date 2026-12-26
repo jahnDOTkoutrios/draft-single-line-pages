@@ -756,7 +756,8 @@ main.compact + dialog #exportCameras button {
   background: #e9e9e9;
 }
 #exportFrame .tracePreview { position: absolute; inset: 0; pointer-events: none; }
-#exportFrame[role=button] { cursor: pointer; touch-action: manipulation; }
+#exportFrame[role=button] { cursor: grab; touch-action: none; user-select: none; }
+#exportFrame[role=button]:active { cursor: grabbing; }
 #exportPreview #exportFrame :is(canvas, img) {
   display: block;
   width: 100%;

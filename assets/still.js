@@ -1,6 +1,7 @@
 import { tracePreview } from '../animation/trace-preview.js'
 import { paperRenderer, penAt, position } from '../animation/sequence.js?v=21'
 import { inkSpace } from '../animation/ink-color.js'
+import { stillCamera } from './still-camera.js?v=1'
 
 const el = id => document.getElementById(id)
 const filenames = { angled: '3d', top: 'overhead', follow: 'follow', attached: 'mounted', surface: 'surface' }
@@ -52,7 +53,8 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
   const previewCanvas = screen.querySelector('canvas')
   // Create the 2D context with the same settings whichever view opens first.
   // A surface preview can then advance incrementally while dragging forward.
-  let paintSurface = paperRenderer(previewCanvas, 1280, inkSpace())
+  previewCanvas.getContext('2d', { colorSpace: inkSpace(), alpha: false, willReadFrequently: true })
+  let paintSurface
   const image = screen.querySelector('img')
   const trace = el('rayTrace')
   const scrub = el('exportTime')
@@ -61,6 +63,12 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
   const link = el('downloadPNG')
   const hint = el('exportSaveHint')
   const views = Array.from(picker.children, button => button.dataset.view)
+  const initialPoses = {
+    ...cameras.poses,
+    surface: { camera: 'Overhead', surfaceOnly: true, yaw: 0, tilt: 90, zoom: 100 },
+  }
+  // Replace poses on edit. The live camera and the other tabs stay untouched.
+  const poses = { ...initialPoses }
   const flatSheet = () => mode === 'surface' && ['plotter', 'sewing'].includes(shot.machine)
   const embedded = window.parent !== window && document.querySelector('meta[name="plotter-viewport"]')
   function notifyHost(open) {
@@ -120,15 +128,31 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
   }
   const sizes = new ResizeObserver(alignPill)
   function choose(id) {
-    if (closing || job || (id === mode && frame)) return
+    if (closing || job) return
+    if (id === mode) return resetCamera()
     mode = id
-    for (const button of picker.children)
-      button.setAttribute('aria-pressed', String(button.dataset.view === mode))
+    const action = mode === 'surface' ? 'Zoom in, then drag to pan' :
+      mode === 'top' ? 'Drag to pan' : 'Drag to rotate · Shift-drag to pan'
+    screen.title = action + ' · Scroll or pinch to zoom · Click to change view'
+    for (const button of picker.children) {
+      const selected = button.dataset.view === mode
+      button.setAttribute('aria-pressed', String(selected))
+      if (selected) button.title = 'Reset framing'
+      else button.removeAttribute('title')
+    }
     if (dialog.open) {
       picker.classList.add('sliding')
       alignPill()
     }
     showPreview()
+  }
+  function setCamera(pose) {
+    if (closing || job || pose === poses[mode]) return
+    poses[mode] = pose
+    queuePreview()
+  }
+  function resetCamera() {
+    setCamera(initialPoses[mode])
   }
   function resetOutput() {
     release()
@@ -144,8 +168,10 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
   function seek() {
     if (closing || job || !sample) return
     updateProgress()
-    // A rendered PNG belongs to one instant. Remove its download target
-    // immediately, even if the next preview is still waiting for a frame.
+    queuePreview()
+  }
+  function queuePreview() {
+    // Invalidate a rendered download as soon as framing or time changes.
     if (url) resetOutput()
     pending ??= requestAnimationFrame(showPreview)
   }
@@ -154,7 +180,7 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
     pending = null
     if (closing || job) return
     resetOutput()
-    const angle = mode === 'surface' ? null : cameras.poses[mode]
+    const angle = poses[mode]
     if (sample && selected !== scrub.valueAsNumber) {
       selected = scrub.valueAsNumber
       const next = sample(selected / 100)
@@ -163,9 +189,10 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
       sheetImage = null
     }
     if (flatSheet() && !trace.checked) {
-      // This view needs no 3D scene updates. Keep the frozen export ratio.
-      if (!paintSurface || !frame) frame = rig.stillFrame(shot, angle)
-      paintSurface ??= paperRenderer(previewCanvas, 1280, inkSpace())
+      if (frame?.pose !== angle || !paintSurface) {
+        frame = rig.stillFrame(shot, angle)
+        paintSurface = paperRenderer(previewCanvas, 1280, inkSpace(), angle)
+      }
       paintSurface(shot.timeline, shot.index, point)
       return
     }
@@ -216,12 +243,20 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
     try {
       await rig.readyLighting()
       signal.throwIfAborted()
-      if (!sheetImage && !['drill', 'mirror', 'gel'].includes(shot.machine)) {
+      const direct = flatSheet() && !rayTrace
+      let paper = sheetImage
+      if (direct && frame.pose.zoom !== 100) {
+        // Keep a cropped print separate from the whole-sheet texture used
+        // by the physical machine and the ray tracer.
+        paper = document.createElement('canvas')
+        paperRenderer(paper, 4096, inkSpace(), frame.pose)(shot.timeline, shot.index, point)
+      } else if (!sheetImage && !['drill', 'mirror', 'gel'].includes(shot.machine)) {
         sheetImage = document.createElement('canvas')
         paperRenderer(sheetImage, 4096, inkSpace())(shot.timeline, shot.index, point)
+        paper = sheetImage
       }
-      const blob = flatSheet() && !rayTrace
-        ? await new Promise(resolve => sheetImage.toBlob(resolve, 'image/png'))
+      const blob = direct
+        ? await new Promise(resolve => paper.toBlob(resolve, 'image/png'))
         : await rig.renderStill(frame, { rayTrace, sheetImage, signal, progress })
       signal.throwIfAborted()
       if (!blob) throw new DOMException('Empty image', 'EncodingError')
@@ -278,7 +313,10 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
     screen.setAttribute('aria-label', 'Next export view')
     screen.tabIndex = 0
     for (const button of picker.children) listen(button, 'click', () => choose(button.dataset.view))
-    listen(screen, 'click', () => cycleView())
+    stillCamera(screen, session.signal, {
+      current: () => poses[mode], frame: () => frame,
+      change: setCamera, reset: resetCamera, cycle: cycleView,
+    })
     listen(dialog, 'keydown', event => {
       if (job || event.target === trace || event.target === scrub) return
       const cycle = event.target === screen && ['Enter', ' '].includes(event.key)

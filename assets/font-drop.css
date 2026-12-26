@@ -1,0 +1,25 @@
+/* Let long names truncate while keeping both spacing controls in row two. */
+@media (max-width: 559px), (max-width: 700px) and (max-height: 520px) {
+  #lineTools:not(.style-only, .single-word) #stylePicker:has(#typeLabel.custom) { min-width: 40%; }
+  #typeStyle:has(#typeLabel.custom) { min-width: 0; }
+}
+#styleMenu #loadFont svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.65;
+}
+#fontDrop {
+  position: absolute;
+  inset: 10px;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #005aff;
+  border-radius: 26px;
+  color: #005aff;
+  background: #ffffffdd;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  #fontActions > :hover { background: #0000000a; }
+}

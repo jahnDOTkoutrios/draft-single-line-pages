@@ -1249,7 +1249,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   }
   function stillFrame(shot, angle, point, paint) {
     if (point) prepareFrame(shot, point, point, paint)
-    const surfaceOnly = !angle
+    const surfaceOnly = !angle || !!angle.surfaceOnly
     const pose = angle ?? { yaw: 0, tilt: 90, zoom: 100 }
     const tip = renderedPoint
     const center = new THREE.Vector3()
