@@ -8,8 +8,8 @@ import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
 import { font } from '../animation/draft.js'
 import { layout, readText, defaultGap, setGelForm, styleKey } from './type.js?v=21'
-import { selectFamily, familyName } from './families.js'
-import { fontDrop } from './font-drop.js?v=1'
+import { selectFamily, familyName, keepPrintedGlyphs } from './families.js'
+import { fontDrop } from './font-drop.js?v=2'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
@@ -336,11 +336,13 @@ function start() {
   clearTimeout(gelTimer)
   place(null)
   const { text } = readText()
-  if (active.start(compose(text)) === false) {
+  const box = compose(text)
+  if (active.start(box) === false) {
     refresh()
     el('hint').textContent = 'Not enough gel above this print. Move or shrink the text, or clear the bath.'
     return
   }
+  keepPrintedGlyphs(box)
   last = null
   status.textContent = machines[active.machine].action + ' ' + text
   refresh()
@@ -530,7 +532,7 @@ new MutationObserver(() => {
 window.addEventListener('resize', () => {
   if (!styleMenu.inert) requestAnimationFrame(fitMenu)
 })
-const { loadFont, prepareFontSample } = fontDrop({ changeFamily, picker: styles, words, readText })
+const { loadFont, prepareFontSample } = fontDrop({ changeFamily, picker: styles, words, readText, guide })
 const styleRows = el('styleChoices').querySelectorAll('button')
 const familyRows = el('familyChoices').querySelectorAll('button')
 function samples() {
@@ -945,7 +947,7 @@ async function init() {
   refresh()
   if (experimental) {
     try {
-      const { experiment } = await import('../local-fonts/experiment.js?v=2')
+      const { experiment } = await import('../local-fonts/experiment.js?v=3')
       await experiment({ loadFont })
       refresh()
     } catch (error) {

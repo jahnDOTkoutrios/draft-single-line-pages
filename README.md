@@ -20,6 +20,8 @@ In Blender, use **File → Import → glTF 2.0** to bring the GLB into your own 
 
 Drop an SVG font onto the plotter, or choose **Aa** → the typeface menu → **Open SVG font…**. The browser reads the font locally for this session. Use an SVG font with Unicode glyphs or a Draft SVG with named glyph groups, up to 8 MB and 4,096 glyphs. If the font lacks any of the current letters, the plotter shows a sample it can draw.
 
+For a variable SVG exported by Centreline, open **Aa**, choose an axis and drag the slider. Click its value to reset that axis. Each pass keeps its own drawing, so you can print another variation on top. For Segmentor 01, choose **Drawing A** through **J** or mix the nine axes. Values that add up to more than 1000 can push strokes beyond the preset drawings. The extra axis data is experimental and specific to Centreline. Other SVG fonts open as static drawings.
+
 Choose **+** beside the six colour swatches to mix a colour or enter a three- or six-digit hex code. Press **✓** or **Enter** to apply it, or **Escape** to cancel. Each machine remembers its last custom colour until you reload. With the **Double fineliner**, choose **Left** or **Right** to set each nib separately.
 
 The plotter starts with blue in the classic palette. Try the [Display P3 palette](https://jahndotkoutrios.github.io/draft-single-line-pages/?palette=vivid) for one session. Set `defaultPalette` in `assets/inks.js` to `'vivid'` to make it the default. The hex field shows clipped sRGB values. Confirming without editing keeps the original P3 ink.

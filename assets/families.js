@@ -6,6 +6,7 @@ import { proportional } from './proportional.js'
 
 const mono = { prefix: '', name: 'Mono', advance: font.advance }
 const families = new Map([['mono', mono]])
+const unused = new Set()
 let active = mono
 export const familyName = () => active.name
 export const familyKey = key => active.prefix + key
@@ -16,14 +17,32 @@ export function advance(ch, key = familyKey(ch)) {
   return active.advance[key.slice(active.prefix.length)] ?? active.advance[ch] ?? 630
 }
 
+// Each committed axis position gets fresh keys. Only actual ink needs to
+// survive the next import. A drag or a keyboard repeat must not pin the
+// full set of paths for every previous position.
+export function keepPrintedGlyphs(box) {
+  if (active !== families.get('custom')) return
+  for (const { key } of box.solidGlyphs()) unused.delete(key)
+}
+
 export function registerFamily(id, name, prefix, data) {
+  if (id === 'custom') {
+    for (const key of unused) {
+      delete font.strokes[key]
+      delete font.bounds[key]
+      delete outlines[key]
+    }
+    unused.clear()
+  }
   for (const [ch, paths] of Object.entries(data.strokes)) {
     if (!paths.length) continue
     const key = prefix + ch
     font.strokes[key] = paths
     font.bounds[key] = data.bounds[ch]
     // Defer any costly solid construction until this glyph is used in gel.
-    Object.defineProperty(outlines, key, { get: () => data.outlines[ch] })
+    const getter = Object.getOwnPropertyDescriptor(data.outlines, ch)?.get
+    Object.defineProperty(outlines, key, { get: getter ?? (() => data.outlines[ch]), configurable: true })
+    if (id === 'custom') unused.add(key)
   }
   families.set(id, { prefix, name, advance: data.advance })
 }

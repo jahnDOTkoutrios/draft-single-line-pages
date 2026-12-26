@@ -1,8 +1,42 @@
 import { familyName } from './families.js'
+import { axisControls } from './font-axes.js?v=1'
+import { readVariableSVG } from './variable-svg.js?v=1'
+
+// Some Segmentor positions have 47,011 units of strokes in a single
+// glyph. Keep the plotter's 30,000-unit limit and use one scale for all
+// positions, including the live drag preview. Preserve the file's own em.
+function fitSegmentor(source, values) {
+  const face = /(<font-face font-family="[^"]*Segmentor[- ]01 Regular Single Line" units-per-em=")1000"/i
+  if (!face.test(source)) return source
+  let em = 1600
+  if (values) {
+    // Beyond the A–J simplex each additional full axis can add at most
+    // 39,355 units of line length. Allow for just the excess. The same
+    // factor is used for a subset preview and a full font installation.
+    const total = Object.values(values).reduce((sum, v) => sum + v, 0)
+    em += Math.ceil(Math.max(0, total - 1000) * 1.33)
+  } else {
+    // A static export has no axis values. Use the control polygon as
+    // an upper bound on the length of each glyph's pen path.
+    for (const glyph of source.matchAll(/ d="([MLC0-9. -]+)"/g)) {
+      let length = 0, x, y
+      for (const [, cmd, points] of glyph[1].matchAll(/([MLC])([0-9. -]+)/g)) {
+        const xy = points.trim().split(/ +/).map(Number)
+        for (let i = 0; i < xy.length; i += 2) {
+          if (cmd !== 'M') length += Math.hypot(xy[i] - x, xy[i+1] - y)
+          x = xy[i]
+          y = xy[i+1]
+        }
+      }
+      em = Math.max(em, Math.ceil(length / 29.9))
+    }
+  }
+  return source.replace(face, (_, leading) => leading + em + '"')
+}
 
 const el = id => document.getElementById(id)
 
-export function fontDrop({ changeFamily, picker, words, readText }) {
+export function fontDrop({ changeFamily, picker, words, readText, guide }) {
   el('styleOptions').insertAdjacentHTML('beforeend', `
     <div id="fontActions" role="group" aria-label="SVG fonts">
       <button type="button" role="menuitem" id="loadFont" tabindex="-1" title="Open or drop an SVG font on the plotter">
@@ -33,11 +67,42 @@ export function fontDrop({ changeFamily, picker, words, readText }) {
     }
   }
 
+  // A font handed over by Centreline can arrive before the machine exists.
+  // Hold its proof until placement is available so the initial automatic
+  // pass doesn't draw it underneath the adjustable preview.
+  const type = el('type')
+  const stage = el('stage')
+  let pendingProof
+  const ready = new MutationObserver(() => {
+    if (type.disabled || stage.inert) return
+    ready.disconnect()
+    if (pendingProof && !words.value) {
+      words.value = pendingProof
+      words.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    pendingProof = null
+    if (stage.classList.contains('placing') || el('draw').disabled || !el('typeLabel').classList.contains('custom')) return
+    type.click()
+  })
+
+  // Moving an axis installs a new instance without reinitializing the menu.
+  const axes = axisControls(getText => loadFont(getText, undefined, true), guide)
   let current = 0
-  async function loadFont(getText, text) {
+  async function loadFont(getText, text, adjusting = false) {
     const ticket = ++current
     try {
-      const source = await getText()
+      let source = await getText()
+      if (ticket !== current) throw new Error('Another font was selected.')
+      let variable
+      if (!adjusting) {
+        variable = readVariableSVG(source)
+        if (variable) {
+          const { instance, values } = variable
+          variable = { ...variable, instance: (position, chars) =>
+            fitSegmentor(instance(position, chars), { ...values, ...position }) }
+          source = variable.instance(values)
+        } else source = fitSegmentor(source)
+      }
       // The parser and polygon library are only needed for custom fonts.
       const { installSVG } = await import('./svg-font.js?v=1')
       if (ticket !== current) throw new Error('Another font was selected.')
@@ -46,6 +111,18 @@ export function fontDrop({ changeFamily, picker, words, readText }) {
         sample = installSVG(source)
         if (typeof text === 'string' && text.trim()) words.value = text.slice(0, 80)
       })
+      if (!adjusting) {
+        axes.setFont(variable)
+        ready.disconnect()
+        if (variable && (type.disabled || stage.inert)) {
+          if (type.disabled) {
+            pendingProof = words.value
+            words.value = ''
+          }
+          ready.observe(type, { attributes: true, attributeFilter: ['disabled'] })
+          ready.observe(stage, { attributes: true, attributeFilter: ['inert'] })
+        }
+      }
       return { ok: true, name: familyName() }
     } catch (error) {
       const message = error.message || 'Could not open that SVG font.'
