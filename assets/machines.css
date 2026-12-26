@@ -560,6 +560,12 @@ main :is(.picker, .compact #palette, #lineTools)[inert] {
   }
 }
 #entry { --type-inset: 3px; }
+#words.fade-left { --fade-left: min(1.9em, 20%); }
+#words.fade-right { --fade-right: min(1.9em, 20%); }
+#words:is(.fade-left, .fade-right) {
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-left, 0px),
+    #000 calc(100% - var(--fade-right, 0px)), transparent);
+}
 .field #type {
   box-sizing: content-box;
   padding-left: var(--type-inset);

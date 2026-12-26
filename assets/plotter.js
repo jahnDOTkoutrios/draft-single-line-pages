@@ -364,8 +364,26 @@ function clear() {
 function edit() {
   if (active?.running) active.stop()
   refresh()
+  scheduleTextFade()
   if (active?.machine === 'gel') prepareLetters(active, 75)
 }
+
+// Let the browser finish scrolling the caret into view before measuring.
+function updateTextFade() {
+  const left = words.scrollLeft
+  const right = words.scrollWidth - words.clientWidth - left
+  words.classList.toggle('fade-left', left > 1)
+  words.classList.toggle('fade-right', right > 1)
+}
+function scheduleTextFade() {
+  requestAnimationFrame(updateTextFade)
+}
+words.addEventListener('scroll', updateTextFade)
+words.addEventListener('focus', scheduleTextFade)
+words.addEventListener('blur', scheduleTextFade)
+new ResizeObserver(updateTextFade).observe(words)
+document.fonts.ready.then(updateTextFade)
+
 draw.onclick = () => {
   words.blur()
   play()
