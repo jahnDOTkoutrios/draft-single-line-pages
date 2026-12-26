@@ -8,8 +8,13 @@ const mono = { prefix: '', name: 'Mono', advance: font.advance }
 const families = new Map([['mono', mono]])
 let active = mono
 export const familyName = () => active.name
-export const advance = ch => active.advance[ch] ?? 630
 export const familyKey = key => active.prefix + key
+
+// Family tables use local glyph names. Only alternates whose widths differ
+// from the base character have their own entry.
+export function advance(ch, key = familyKey(ch)) {
+  return active.advance[key.slice(active.prefix.length)] ?? active.advance[ch] ?? 630
+}
 
 export function registerFamily(id, name, prefix, data) {
   for (const [ch, paths] of Object.entries(data.strokes)) {

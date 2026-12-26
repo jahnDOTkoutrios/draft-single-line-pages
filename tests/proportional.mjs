@@ -22,7 +22,8 @@ test('Text uses round caps with their own advances and keeps the slashed zero', 
     const row = draw(caps + '0', style)
     const glyphs = row.solidGlyphs()
     const steps = glyphs.slice(1).map((g, i) => Math.round((g.x - glyphs[i].x) / row.scale))
-    assert.deepEqual(steps, [862,792,806,688,862,820,862,862,862,862,862,890])
+    const trim = style === 'modular' ? 72 : 0
+    assert.deepEqual(steps, [862,792-trim,806-trim,688,862,820-trim,862,862,862,862,862,890])
     const o = styleKey('O', style)
     assert.deepEqual(font.bounds[o], [102,21,760,679])
     for (const ch of 'ÖÓÒÔ') assert.equal(font.strokes[styleKey(ch, style)][0], font.strokes[o][0])
@@ -32,6 +33,19 @@ test('Text uses round caps with their own advances and keeps the slashed zero', 
   assert.equal(p.strokes['G.ss13'].length, 1)
   selectFamily('mono')
   assert.deepEqual(draw(caps, 'original').solidGlyphs(), mono)
+})
+test('Text Modular shortens the C and G flats without changing the semicircle or right spacing', t => {
+  selectFamily('proportional')
+  t.after(() => selectFamily('mono'))
+  for (const [ch, end, bearing] of [['C',632,88], ['Ç',632,116], ['G',648,86]]) {
+    const key = styleKey(ch, 'modular')
+    const [path] = font.strokes[key]
+    assert.ok(path.startsWith('M' + end + ' 21H431C249.2983 21 102 168.2983 102 350'))
+    assert.ok(path.endsWith('431 679H' + end + (ch === 'G' ? 'V364H414' : '')))
+    const row = layout(ch + 'H', null, 100, null, undefined, {style:'modular', tracking:35})
+    const [first, next] = row.solidGlyphs()
+    assert.equal(Math.round((next.x - first.x) / row.scale) - font.bounds[key][2], bearing + 35)
+  }
 })
 test('Draft advances survive each style, including spaces and negative sidebearings',()=>{
   const old = draw('ij mW','modular')

@@ -39,10 +39,9 @@ function measure(text, form, amount, style, tracking = 0) {
     x = 0
   const cells = []
   for (const ch of text) {
+    // Use the selected drawing for both ink bounds and advance width.
+    const key = styleKey(ch, style)
     if (ch !== ' ') {
-      // Select once, so the placement preview, pen and solid passes share
-      // the same paths. Non-alphabetic symbols keep their original drawing.
-      const key = styleKey(ch, style)
       const [x0, y0, x1, y1] = form ? gelBounds(key, form, amount) : font.bounds[key]
       x = gelSpacing(form, x0, x, right)
       cells.push({ key, x })
@@ -53,7 +52,7 @@ function measure(text, form, amount, style, tracking = 0) {
     }
     // Track between characters, including spaces. The ink bounds above
     // deliberately exclude the unused advance after the last glyph.
-    x += advance(ch) + tracking
+    x += advance(ch, key) + tracking
   }
   return { text, cells, top, center: (left + right) / 2, width: right - left, height: bottom - top, form, amount }
 }
