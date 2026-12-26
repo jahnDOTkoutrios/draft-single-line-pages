@@ -1,0 +1,4 @@
+# Local font builds, experiments and source fonts belong outside Pages.
+/tools/proportional/
+/local-fonts/
+/centerline/

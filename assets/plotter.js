@@ -7,7 +7,8 @@ import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
 import { font } from '../animation/draft.js'
-import { layout, readText, defaultGap, setGelForm, styleKey } from './type.js?v=18'
+import { layout, readText, defaultGap, setGelForm, styleKey } from './type.js?v=19'
+import { selectFamily, familyName } from './families.js'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
@@ -46,6 +47,8 @@ const lineGap = el('lineGap')
 const typeStyle = el('typeStyle')
 const styleMenu = el('styleMenu')
 const formatting = { lines: 0, gap: defaultGap, style: typeStyle.value }
+const params = new URLSearchParams(location.search)
+const experimental = params.get('experimental') === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
 function request() {
   queued ??= requestAnimationFrame(frame)
@@ -223,7 +226,7 @@ function refresh() {
     : machines[active?.machine ?? 'plotter'].action
   draw.querySelector('span').textContent = action
   draw.setAttribute('aria-label', action)
-  el('type').disabled = draw.disabled
+  el('type').disabled = draw.disabled && !(experimental && active)
   if (!text) {
     formatting.lines = 0
     formatting.gap = defaultGap
@@ -231,7 +234,18 @@ function refresh() {
   request()
 }
 function beginPlacement() {
-  if (draw.disabled || viewerVisible === false || el('stage').inert) return
+  if (!active || viewerVisible === false || el('stage').inert) return
+  if (draw.disabled) {
+    // A test font may lack the current letters. Keep the font picker reachable
+    // without constructing a guide for missing glyphs.
+    if (!experimental) return
+    words.blur()
+    lineTools.classList.add('style-only')
+    lineTools.inert = false
+    styles.open(true)
+    styleMenu.querySelector('[aria-checked=true]').focus({ preventScroll: true })
+    return
+  }
   words.blur()
   if (active.running && !active.paused) play()
   place(compose(readText().text).origin)
@@ -445,7 +459,7 @@ function picker(button, menu, region = menu, onClose) {
     if (button.hidden || e.target.matches('input') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()
     open(true)
-    const items = [...menu.querySelectorAll('button, input')].filter(item => !item.closest('[hidden]'))
+    const items = [...menu.querySelectorAll('button, input, a')].filter(item => !item.closest('[hidden]'))
     const i = items.indexOf(document.activeElement)
     const selected = items.find(item => item.matches('[aria-checked=true],[aria-pressed=true]')) ?? items[0]
     const next = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]
@@ -458,23 +472,90 @@ function picker(button, menu, region = menu, onClose) {
 }
 const models = picker(el('machineOpen'), el('machineMenu'))
 const tools = picker(el('pen'), el('pens'))
-const styles = picker(typeStyle, styleMenu)
-const styleRows = styleMenu.querySelectorAll('button')
+const styles = picker(typeStyle, styleMenu, styleMenu, () => {
+  if (!placing) lineTools.inert = true
+})
+function fitMenu() {
+  const top = styleMenu.getBoundingClientRect().top
+  const bottom = Math.min(...[el('entry'), el('dock')].map(node => node.getBoundingClientRect().top)
+    .filter(y => y > top + 80), innerHeight)
+  styleMenu.style.setProperty('--menu-room', Math.max(88, bottom - top - 10) + 'px')
+}
+new MutationObserver(() => {
+  if (!styleMenu.inert) {
+    fitMenu()
+    if (!styleMenu.contains(document.activeElement)) el('styleOptions').scrollTop = 0
+  }
+}).observe(styleMenu, { attributes: true, attributeFilter: ['inert'] })
+window.addEventListener('resize', () => {
+  if (!styleMenu.inert) requestAnimationFrame(fitMenu)
+})
+let prepareFontSample
+const styleRows = el('styleChoices').querySelectorAll('button')
+const familyRows = el('familyChoices').querySelectorAll('button')
+function samples() {
+  for (const row of styleRows) {
+    const key = styleKey('g', row.value)
+    const [x0, , x1] = font.bounds[key]
+    const svg = row.querySelector('svg')
+    svg.setAttribute('viewBox', [(x0 + x1 - 630) / 2, -370, 630, 1500].join(' '))
+    svg.firstElementChild.setAttribute('d', font.strokes[key].join(' '))
+  }
+}
+function changeFamily(id, install) {
+  const before = guide()
+  if (install) install()
+  else selectFamily(id)
+  prepareFontSample?.(id)
+  const name = familyName()
+  const custom = id === 'custom'
+  if (custom) {
+    el('customFamily').hidden = false
+    el('customFamily').firstElementChild.textContent = name
+    el('customFamily').title = name
+  } else samples()
+  for (const row of familyRows) row.setAttribute('aria-checked', String(id === row.value))
+  // The upper and lower lines can accommodate 12 and 9 characters.
+  // Keep a two-part face name legible when there are no style choices.
+  const parts = custom && name.length > 9 && name.match(/^(.{1,12}?) (.{1,9})$/u)
+  el('familyName').textContent = custom ? parts?.[1] || 'SVG font' : name
+  el('styleName').textContent = custom ? parts?.[2] || name : el('styleChoices').querySelector('[aria-checked=true]').textContent.trim()
+  el('styleChoices').hidden = custom
+  typeStyle.title = custom ? name : name + ' · ' + el('styleName').textContent
+  styles.open(false)
+  edit()
+  if (!active || draw.disabled) return
+  if (before) {
+    const after = guide()
+    place({
+      x: before.origin.x + (before.width - after.width) / 2,
+      z: before.origin.z + (before.height - after.height) / 2,
+    })
+    syncLines(after)
+  } else beginPlacement()
+  if (placing) typeStyle.focus({ preventScroll: true })
+  status.textContent = name + ' selected.'
+}
+for (const row of familyRows) {
+  row.onclick = () => {
+    if (row.getAttribute('aria-checked') === 'true') styles.close()
+    else changeFamily(row.value)
+  }
+}
 for (const row of styleRows) {
-  const sample = font.strokes[styleKey('g', row.value)].join(' ')
-  row.insertAdjacentHTML('afterbegin', `<svg aria-hidden="true" viewBox="0 -370 630 1500">
-    <path d="${sample}"/>
-  </svg>`)
+  row.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true"><path/></svg>')
   row.onclick = () => {
     if (row.value !== formatting.style) {
       typeStyle.value = row.value
       el('styleName').textContent = row.textContent.trim()
+      typeStyle.title = familyName() + ' · ' + el('styleName').textContent
       for (const option of styleRows) option.setAttribute('aria-checked', String(option === row))
       reflow({ style: row.value })
     }
     styles.close()
   }
 }
+samples()
 typeStyle.addEventListener('click', e => {
   if (!e.detail && !styleMenu.inert) styleMenu.querySelector('[aria-checked=true]').focus({ preventScroll: true })
 })
@@ -812,6 +893,15 @@ async function init() {
   el('machineOpen').disabled = el('pen').disabled = el('colourOpen').disabled = true
   el('palette').inert = true
   refresh()
+  if (experimental) {
+    try {
+      const { experiment } = await import('../local-fonts/experiment.js')
+      await experiment({ changeFamily, picker: styles, words, readText, onChange: fn => { prepareFontSample = fn } })
+      refresh()
+    } catch (error) {
+      console.warn('Local font tools failed to load.', error)
+    }
+  }
   try {
     rig = await makeRig(el('machine'), paper, request, !useClassic)
     paint = paperRenderer(paper, coarse ? 1400 : 2100, inkSpace())

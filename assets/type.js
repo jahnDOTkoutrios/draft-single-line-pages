@@ -1,3 +1,4 @@
+import { advance, familyKey } from './families.js'
 import { font } from '../animation/draft.js'
 import { clamp, trace } from '../animation/sequence.js?v=20'
 import { gelBounds, gelSpacing } from '../animation/gel-print.js?v=9'
@@ -17,16 +18,17 @@ const aliases = { '‘': "'", '⌀': 'Ø', '−': '-' }
 export function readText() {
   const words = document.querySelector('#words')
   const text = [...words.value.normalize('NFC').trim().replace(/\s/g, ' ')]
-    .map((ch) => aliases[ch] ?? ch)
+    .map(ch => Object.hasOwn(font.strokes, familyKey(ch)) ? ch : aliases[ch] ?? ch)
     .join('')
-  const missing = [...new Set([...text].filter((ch) => ch !== ' ' && !Object.hasOwn(font.strokes, ch)))]
+  const missing = [...new Set([...text].filter((ch) => ch !== ' ' && !Object.hasOwn(font.strokes, familyKey(ch))))]
   return { text, missing }
 }
 
 // Both the style menu samples and the machines use these same drawings.
 export function styleKey(ch, style) {
   const suffix = style === 'modular' ? '.ss13' : style === 'geometric' ? '.ss12' : ''
-  return suffix && Object.hasOwn(font.strokes, ch + suffix) ? ch + suffix : ch
+  const key = familyKey(ch)
+  return suffix && Object.hasOwn(font.strokes, key + suffix) ? key + suffix : key
 }
 
 function measure(text, form, amount, style) {
@@ -49,7 +51,7 @@ function measure(text, form, amount, style) {
       top = Math.min(top, y0)
       bottom = Math.max(bottom, y1)
     }
-    x += font.advance[ch] ?? 630
+    x += advance(ch)
   }
   return { text, cells, top, center: (left + right) / 2, width: right - left, height: bottom - top, form, amount }
 }

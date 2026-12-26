@@ -75,6 +75,25 @@ main.compact.wide #lineTools {
   padding: 0 32px 0 14px;
   margin-right: 3px;
 }
+#typeLabel {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  gap: 2px;
+}
+#typeLabel span, #customFamily span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#familyName {
+  font-size: clamp(10px, .775em, 11px);
+  margin-right: -4px;
+  color: #656565;
+}
+#typeLabel span { line-height: 1.15; }
 .style-only #typeStyle { margin-right: 0; }
 #typeStyle .chevron { position: absolute; right: 12px; }
 #styleMenu {
@@ -82,18 +101,36 @@ main.compact.wide #lineTools {
   position: absolute;
   top: calc(100% + 12px);
   left: -3px;
-  width: calc(10ch + 81px);
-  max-height: calc(100dvh - 160px);
+  width: calc(17ch + 64px);
+  max-height: min(var(--menu-room, 100dvh), 100dvh - 150px);
 }
 .style-only #styleMenu { left: 50%; translate: -50% 0; --origin: 50%; }
 main #stage #styleMenu::after { top: 0; bottom: auto; }
-#styleMenu button {
+#styleMenu :is(button, a) {
   height: 44px;
   justify-content: flex-start;
   gap: 10px;
   padding: 0 12px;
   width: 100%;
 }
+#styleOptions { touch-action: pan-y; }
+#styleOptions > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+#styleOptions > div + div {
+  padding-top: 9px;
+  margin-top: 4px;
+  position: relative;
+}
+#styleOptions > div + div::before {
+  content: '';
+  position: absolute;
+  inset: 0 12px auto;
+  border-top: 1px solid #ddd;
+}
+#styleMenu #customFamily::after { flex: none; }
 #styleMenu button svg { width: 1ch; height: 1.5em; stroke-width: 68; }
 #stylePicker button:focus-visible { outline: 1.5px solid currentColor; outline-offset: -3px; }
 @media (forced-colors: active) {
