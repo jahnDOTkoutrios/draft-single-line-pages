@@ -14,6 +14,10 @@ Drag the slider below the preview to scrub through the last drawing. **0%** show
 
 Scroll or pinch over the still preview to zoom. Drag to rotate **3D**, **Follow** or **Mounted**, or hold **Shift** and drag to pan. In **Flat** and **Surface**, drag to pan directly. Zoom in first to crop **Surface**. Each view keeps its framing while you scrub. Click the selected view again to reset it. With the preview focused, **+** and **−** zoom and **0** resets the view.
 
+Choose **GLB** beside **Render PNG** to download an editable 3D still at the selected instant. **Surface** exports the workpiece and marks alone. The other views include the machine and tool. To catch a pen mid-stroke, choose **Mounted** and scrub back until the nib touches the paper.
+
+In Blender, use **File → Import → glTF 2.0** to bring the GLB into your own lighting setup. For a ready-to-render scene with the preview's aspect ratio, camera and studio lights, run [draft_blender.py](animation/draft_blender.py) in Blender 5's Scripting workspace, select the GLB and press **F12**.
+
 Drop an SVG font onto the plotter, or choose **Aa** → the typeface menu → **Open SVG font…**. The browser reads the font locally for this session. Use an SVG font with Unicode glyphs or a Draft SVG with named glyph groups, up to 8 MB and 4,096 glyphs. If the font lacks any of the current letters, the plotter shows a sample it can draw.
 
 Choose **+** beside the six colour swatches to mix a colour or enter a three- or six-digit hex code. Press **✓** or **Enter** to apply it, or **Escape** to cancel. Each machine remembers its last custom colour until you reload. With the **Double fineliner**, choose **Left** or **Right** to set each nib separately.

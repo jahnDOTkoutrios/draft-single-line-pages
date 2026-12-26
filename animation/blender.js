@@ -1,5 +1,5 @@
-import { glbFile } from './glb.js?v=4'
-import { inkMeshes, inkSheet } from './ink-mesh.js?v=3'
+import { glbFile } from './glb.js?v=5'
+import { inkMeshes, inkSheet } from './ink-mesh.js?v=4'
 import { paperRenderer } from './sequence.js?v=19'
 import { machines } from './machines.js?v=35'
 
@@ -275,10 +275,22 @@ function mechanism(file, model, timeline, machine) {
   }
 }
 
-export async function renderGLB({ width, height, fps, duration, offset, upper, timeline, sample, signal, progress }) {
-  const frames = Math.ceil(fps * duration)
+export function renderStillGLB({ width, height, shot, lens }, model, signal) {
+  const { timeline, seconds, index, machine, tool } = shot
+  // An interrupted drawing can reuse its clip after the dialog closes.
+  // Scope the stroke cache to this snapshot, including all earlier passes.
+  return renderGLB({
+    width, height, signal, still: { seconds, machine, tool },
+    timeline: { ...timeline, clips: timeline.clips.map(clip => ({ ...clip })) },
+    sample: () => ({ model, camera: lens, index, scene: 0 }),
+    progress() {},
+  })
+}
+
+export async function renderGLB({ width, height, fps = 24, duration, offset, upper, timeline, sample, signal, progress, still }) {
+  const frames = still ? 1 : Math.ceil(fps * duration)
   if (!Number.isSafeInteger(frames) || frames < 1) throw new Error('Choose a valid timeline length.')
-  const file = glbFile({ width, height, fps, frames, cameras: [] })
+  const file = glbFile({ width, height, fps, frames, cameras: [], still })
   let model, machine, camera, cut, perspective, previous, sheet, ink, material
   const marks = []
   function finishSheet(end) {
@@ -289,7 +301,7 @@ export async function renderGLB({ width, height, fps, duration, offset, upper, t
   for (let frame = 0; frame < frames; frame++) {
     signal.throwIfAborted()
     // Match video sampling, including its exact end pose and cut boundary.
-    const seconds = Math.min(upper, offset + (frame === frames - 1 ? duration : frame / fps))
+    const seconds = still?.seconds ?? Math.min(upper, offset + (frame === frames - 1 ? duration : frame / fps))
     const { model: next, camera: lens, index, scene } = sample(seconds, width / height)
     const clip = timeline.clips[index]
     if (next !== model) {

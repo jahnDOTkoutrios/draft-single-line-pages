@@ -6,6 +6,22 @@ import { stillCamera } from './still-camera.js?v=1'
 const el = id => document.getElementById(id)
 const filenames = { angled: '3d', top: 'overhead', follow: 'follow', attached: 'mounted', surface: 'surface' }
 
+function downloadScene(blob, name) {
+  const download = document.createElement('a')
+  const url = URL.createObjectURL(blob)
+  download.href = url
+  download.download = name
+  download.hidden = true
+  document.body.append(download)
+  try {
+    download.click()
+  } finally {
+    download.remove()
+    // Safari may start reading the blob after the click handler returns.
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+  }
+}
+
 // Sample only what had been drawn when the dialog opened. An interrupted
 // pass retains its original duration, and gel can split one print into clips.
 export function lastDrawing(frozen) {
@@ -59,6 +75,7 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
   const trace = el('rayTrace')
   const scrub = el('exportTime')
   const readout = el('exportPosition')
+  const glb = el('exportGLB')
   const render = el('renderPNG')
   const link = el('downloadPNG')
   const hint = el('exportSaveHint')
@@ -175,6 +192,13 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
     if (url) resetOutput()
     pending ??= requestAnimationFrame(showPreview)
   }
+  function stageFrame() {
+    const angle = poses[mode]
+    if (staged !== shot) {
+      frame = rig.stillFrame(shot, angle, point, paint(shot.timeline, shot.index, point))
+      staged = shot
+    } else frame = rig.stillFrame(shot, angle)
+  }
   function showPreview() {
     cancelAnimationFrame(pending)
     pending = null
@@ -197,10 +221,7 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
       return
     }
     paintSurface = null
-    if (staged !== shot) {
-      frame = rig.stillFrame(shot, angle, point, paint(shot.timeline, shot.index, point))
-      staged = shot
-    } else frame = rig.stillFrame(shot, angle)
+    stageFrame()
     rig.renderStill(frame, { previewCanvas }).catch(error => {
       console.error(error)
       errorText.hidden = false
@@ -212,12 +233,11 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
     el('exportHeader').inert = screen.inert = el('exportSettings').inert = active
     if (active) message.focus({ preventScroll: true })
   }
-  async function finish() {
-    if (closing || job) return
+  async function finish(scene) {
     if (pending != null) showPreview()
     job = new AbortController()
     const { signal } = job
-    const rayTrace = trace.checked && rig.supportsStudio
+    const rayTrace = !scene && trace.checked && rig.supportsStudio
     let preview
     function progress(value, retry, tile) {
       if (signal.aborted) return
@@ -234,13 +254,22 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
       if (percent.textContent !== text) percent.textContent = text
     }
     errorText.hidden = true
-    message.textContent = rayTrace ? 'Ray tracing' : 'Rendering PNG'
+    message.textContent = scene ? 'Preparing GLB' : rayTrace ? 'Ray tracing' : 'Rendering PNG'
     cancel.disabled = false
     percent.hidden = !rayTrace
     if (rayTrace) progress(0)
     else bar.removeAttribute('value')
     setBusy(true)
     try {
+      if (scene) {
+        // A flat Surface preview scrubs just the paper. Bring the actual
+        // machine, camera and geometry to that instant before serializing.
+        stageFrame()
+        const blob = await rig.exportStillGLB({ ...frame, point }, signal)
+        signal.throwIfAborted()
+        downloadScene(blob, shot.machine + '-' + filenames[mode] + '.glb')
+        return
+      }
       await rig.readyLighting()
       signal.throwIfAborted()
       const direct = flatSheet() && !rayTrace
@@ -270,11 +299,12 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
       link.hidden = restricted
       hint.hidden = !restricted
     } catch (error) {
-      release()
+      if (!scene) release()
       if (!signal.aborted) {
         console.error(error)
         errorText.hidden = false
-        if (error.name === 'GraphicsRetryError')
+        if (scene) errorText.textContent = 'Could not export the GLB. Please try again.'
+        else if (error.name === 'GraphicsRetryError')
           errorText.textContent = 'The graphics device failed twice. Turn off ray tracing for a standard PNG.'
         else if (error.name === 'EncodingError')
           errorText.textContent = 'The browser could not create the PNG. Free some memory and try again.'
@@ -286,7 +316,7 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
       preview?.dispose()
       job = null
       setBusy(false)
-      const target = !url ? render : restricted ? el('closeExport') : link
+      const target = scene ? glb : !url ? render : restricted ? el('closeExport') : link
       if (!closing) target.focus({ preventScroll: true })
     }
   }
@@ -307,7 +337,10 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
       startedOutside = false
     })
     listen(cancel, 'click', stop)
-    listen(render, 'click', () => { renderTask = finish() })
+    glb.hidden = restricted
+    for (const button of [render, glb]) listen(button, 'click', () => {
+      if (!closing && !job) renderTask = finish(button === glb)
+    })
     listen(trace, 'change', showPreview)
     screen.setAttribute('role', 'button')
     screen.setAttribute('aria-label', 'Next export view')

@@ -131,7 +131,7 @@ export function glbFile(draft) {
     const type = lens.isPerspectiveCamera ? 'perspective' : 'orthographic'
     const props = { znear: lens.near * unit, zfar: lens.far * unit }
     if (lens.isPerspectiveCamera) Object.assign(props, { aspectRatio: aspect, yfov: lens.fov * Math.PI / 180 })
-    else Object.assign(props, { xmag: lens.right * unit, ymag: lens.top * unit })
+    else Object.assign(props, { xmag: lens.right * unit / lens.zoom, ymag: lens.top * unit / lens.zoom })
     const camera = add(doc.cameras, { name, type, [type]: props })
     const id = node(name, null, { camera, extras: { draftCamera: name } })
     const path = moving(id)
@@ -144,7 +144,7 @@ export function glbFile(draft) {
         props.znear = Math.min(props.znear, view.near * unit)
         props.zfar = Math.max(props.zfar, view.far * unit)
         path.pose(view, frame)
-        values.push(view.isPerspectiveCamera ? view.fov * Math.PI / 180 : 2 * view.top * unit)
+        values.push(view.isPerspectiveCamera ? view.fov * Math.PI / 180 : 2 * view.top * unit / view.zoom)
       },
       finish: path.finish,
     }

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { renderGLB } from '../animation/blender.js'
+import { renderGLB, renderStillGLB } from '../animation/blender.js'
+import { p3Ink } from '../animation/ink-color.js'
 import { Group, Mesh, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute,
   OrthographicCamera, PerspectiveCamera } from '../animation/vendor.js'
 
@@ -38,6 +39,56 @@ function scene() {
   }
   return {model, part, camera, settings}
 }
+
+test('still GLB freezes the zoomed preview camera in metres without an animation track', async () => {
+  const {model, camera, settings} = scene()
+  camera.zoom = 2
+  camera.position.set(10, 20, 30)
+  const shot = { timeline: settings.timeline, index: 0, seconds: 2.1, machine: 'gel', tool: 'Nozzle' }
+  const {doc} = await inspect(await renderStillGLB({ width: 540, height: 1080, shot, lens: camera }, model, settings.signal))
+  const draft = doc.asset.extras.draft
+  assert.equal(doc.animations, undefined)
+  assert.equal(draft.frames, 1)
+  assert.deepEqual(draft.still, { seconds: 2.1, machine: 'gel', tool: 'Nozzle' })
+  assert.equal(doc.cameras.length, 1)
+  const {xmag, ymag} = doc.cameras[0].orthographic
+  assert.deepEqual([xmag, ymag], [.05, .1])
+  assert.deepEqual(draft.cameras[0].values, [.2])
+  assert.deepEqual(doc.nodes.find(n => n.camera === 0).translation, [1,2,3])
+})
+
+test('still GLB keeps earlier ink and ends a P3 broad-nib stroke at the scrubbed tip', async () => {
+  const {model, camera, settings} = scene()
+  const machine = 'plotter', tool = 'Broad nib'
+  const pass = (write, z, color) => ({
+    machine, layerStart: 0, write, base: 2, scale: .001,
+    shot: { tool, color, speed: 2 },
+    points: [{ x: -1, z, time: 0, ink: false }, { x: 1, z, time: 2, ink: true }],
+  })
+  const clips = [pass(0, -.5, '#ff0000'), pass(2, 0, p3Ink(0, .85, .5))]
+  const shot = { timeline: { clips }, index: 1, seconds: 2.625, machine, tool }
+  const {doc, get} = await inspect(await renderStillGLB({ ...settings, shot, lens: camera }, model, settings.signal))
+  assert.equal(doc.animations, undefined)
+  const {attributes} = doc.meshes.find(m => m.name === 'Stroke').primitives[0]
+  const positions = get(attributes.POSITION), colors = get(attributes.COLOR_0)
+  assert.equal(colors.length, positions.length)
+  assert.ok(colors.every(Number.isFinite))
+  const earlier = [], xs = [], zs = []
+  for (let i = 0; i < positions.length; i += 3) {
+    if (positions[i + 2] < -.04) {
+      earlier.push(positions[i])
+      continue
+    }
+    xs.push(positions[i])
+    zs.push(positions[i + 2])
+    assert.ok(colors[i + 1] > colors[i + 2] && colors[i + 2] > colors[i])
+  }
+  assert.ok(Math.max(...earlier) >= .1, 'earlier pass reaches its endpoint')
+  // At 2x speed the second pass has covered 1.25 of 2 decimetres.
+  assert.ok(Math.abs(Math.max(...xs) - .025) < 1e-7)
+  const widthMM = (Math.max(...zs) - Math.min(...zs)) * 1000
+  assert.ok(Math.abs(widthMM - 2.44) < .01, 'projected width of the angled 3.1 mm tip')
+})
 
 test('GLB follows video timestamps, shot end, projection changes and camera moves in metres', async () => {
   const {model, camera, settings} = scene()

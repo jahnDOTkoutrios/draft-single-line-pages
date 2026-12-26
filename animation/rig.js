@@ -433,12 +433,15 @@ function addPens(group, tools, tinted, detail) {
       curveSegments: 6,
     })
     geometry.translate(0, -0.135 + bevel, -0.0045 + bevel)
-    return mount(
+    const part = mount(
       name,
       geometry,
       new THREE.MeshStandardMaterial({ color, metalness: 0.76, roughness: 0.235 }),
       0.135,
     )
+    part.name = name + ' blade'
+    part.material.name = 'Nib steel'
+    return part
   }
   const shape = new THREE.Shape()
   ;(shape.moveTo(-0.018, 0).lineTo(0.018, 0).lineTo(0.042, 0.075),
@@ -924,10 +927,10 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     fitShadow(shadow, width, depth, machine, scene.userData.baked)
     setLighting?.(width, depth, qualityLevels[currentQuality], preview)
   }
-  function buildBed(bed, quality, machine) {
+  function buildBed(bed, quality, machine, offline = false) {
     let model
-    const detail = { ...qualityLevels[quality], full: !!context, refract: supportsStudio, contacts }
-    if (!context) {
+    const detail = { ...qualityLevels[quality], full: offline || !!context, refract: offline || supportsStudio, contacts }
+    if (!detail.full) {
       // Spend the software renderer's triangle budget on the nib, where it
       // matters at macro distances. Leave the chassis at its original density.
       detail.sides = Math.min(detail.sides, quality === 'ultra' ? 64 : 48)
@@ -956,7 +959,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     const components = {}
     const rig =
       machine === 'plotter'
-        ? parts(model, paper, scene.environment, bed, detail, components)
+        ? parts(model, paper, offline || scene.environment, bed, detail, components)
         : machineParts(model, paper, bed, detail, machine, components)
     return { model, rig, components }
   }
@@ -1080,7 +1083,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     return (shot, point, focus, ratio) => {
       if (!assembly || machine !== shot.machine) {
         machine = shot.machine
-        assembly = buildBed(bed, 'ultra', machine)
+        assembly = buildBed(bed, 'ultra', machine, true)
       }
       const lens = shot.camera === 'Pen mount' ? attached : fixed
       poseFrame(assembly.rig, { ...shot, blender: true }, point, focus, lens, ratio, false)
@@ -1293,6 +1296,21 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     return { lens, width: w, height: h, shot, tip, pose, surfaceOnly, lit: scene.userData.baked }
   }
 
+  const surfaceParts = new Set(['A4_2', 'Filament', 'MachinedPlate', 'Mirrors', 'GelPrint', 'BathTray'])
+
+  async function exportStillGLB(frame, signal) {
+    const { renderStillGLB } = await import('./blender.js?v=6')
+    signal.throwIfAborted()
+    const { shot, point, pose, width, height, surfaceOnly } = frame
+    // Pose a separate high-detail machine. Reuse the preview lens verbatim
+    // so a pan, zoom or orbit survives even in a tightly cropped still.
+    const { model } = captureFrames()({ ...shot, ...pose }, point, point, width / height)
+    if (surfaceOnly) model.traverseVisible(part => {
+      if (part.isMesh && !surfaceParts.has(part.name)) part.visible = false
+    })
+    return renderStillGLB(frame, model, signal)
+  }
+
   // A small raster preview and the full PNG share a frozen scene and lens.
   // Never run the path tracer just to switch between camera choices.
   async function renderStill(frame, { previewCanvas, sheetImage, signal, progress, rayTrace = false }) {
@@ -1314,7 +1332,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
       if (surfaceOnly) {
         contacts.value = false
         scene.traverseVisible(part => {
-          if (part.isMesh && !['A4_2', 'Filament', 'MachinedPlate', 'Mirrors', 'GelPrint', 'BathTray'].includes(part.name))
+          if (part.isMesh && !surfaceParts.has(part.name))
             hidden.push(part)
         })
         for (const part of hidden) part.visible = false
@@ -1360,7 +1378,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     }
   }
   return {
-    canvas, resize, setBed, prepareGel, render, captureFrames, traceMovie, tracePNG, stillFrame, renderStill, hardware: !!context,
+    canvas, resize, setBed, prepareGel, render, captureFrames, traceMovie, tracePNG, stillFrame, renderStill, exportStillGLB, hardware: !!context,
     supportsStudio, readyLighting, enableLighting: baked && (value => baked.enable(value)),
   }
 }

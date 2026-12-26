@@ -791,7 +791,7 @@ main.compact + dialog #exportCameras button {
 }
 #exportScrub #exportTime { flex: 1; width: 0; height: 44px; }
 #exportPosition { min-width: 5ch; text-align: right; }
-@container export (min-width: 521px) {
+@container export (min-width: 621px) {
   /* Keep the track still when a drag switches Download back to Render. */
   #exportSettings:has(#exportScrub:not([hidden])) :is(#renderPNG, #downloadPNG) {
     min-width: calc(12ch + 63px);
@@ -800,7 +800,7 @@ main.compact + dialog #exportCameras button {
 @media (hover: hover) {
   #exportTime:hover, #exportTime:active { color: #0074da; }
 }
-@container export (max-width: 520px) {
+@container export (max-width: 620px) {
   #exportFrame:has(+ #exportFooter #exportScrub:not([hidden])) {
     --footer-height: 90px;
     margin-bottom: 0;
@@ -825,7 +825,8 @@ main.compact + dialog #exportCameras button {
   cursor: pointer;
   user-select: none;
 }
-#renderPNG, #downloadPNG, #cancelPNG {
+#exportFiles { display: flex; align-items: center; gap: 8px; }
+#exportGLB, #renderPNG, #downloadPNG, #cancelPNG {
   display: inline-flex;
   gap: 9px;
   align-items: center;
@@ -840,7 +841,8 @@ main.compact + dialog #exportCameras button {
   font-size: clamp(14px, 3.2vw, 16px);
 }
 #renderPNG svg, #downloadPNG svg { color: var(--sky); width: 18px; height: 18px; stroke-width: 2; }
-#cancelPNG { background: var(--export-control); color: var(--ink); }
+#exportGLB, #cancelPNG { background: var(--export-control); color: var(--ink); }
+#exportGLB svg { width: 18px; height: 18px; stroke-width: 1.65; }
 #exportProgress { gap: clamp(14px, 2.4vw, 26px); padding-left: 5px; }
 #exportProgress > div { flex: 1; }
 #renderStatus { font-size: 14px; outline: none; }
@@ -867,22 +869,29 @@ main.compact + dialog #exportCameras button {
 #exportError { color: #a33021; }
 @media (hover: hover) {
   #renderPNG:hover, #downloadPNG:hover { color: var(--sky); }
-  #cancelPNG:hover, #closeExport:hover, #exportStudio:hover { background: #e9e9e9; }
+  #exportGLB:hover, #cancelPNG:hover, #closeExport:hover, #exportStudio:hover { background: #e9e9e9; }
+  #exportGLB:hover svg { color: #0074da; }
 }
 @container (max-width: 500px) {
   #exportSettings { gap: 8px; }
-  #renderPNG, #downloadPNG { font-size: 14px; padding-inline: 14px; }
+  #exportGLB, #renderPNG, #downloadPNG { font-size: 14px; padding-inline: 14px; }
   .traceChoice { font-size: 14px; gap: 7px; }
 }
-@container export (max-width: 310px) {
+@container export (max-width: 410px) {
+  #exportGLB, #renderPNG, #downloadPNG { padding-inline: 12px; }
+  #exportGLB svg { display: none; }
+}
+@container export (max-width: 370px) {
+  #renderPNG svg, #downloadPNG svg { display: none; }
+}
+@container export (max-width: 330px) {
   #exportFrame { --footer-height: 94px; }
   #exportFrame:has(+ #exportFooter #exportScrub:not([hidden])) { --footer-height: 138px; }
   #exportSettings { gap: 6px; }
-  #renderPNG, #downloadPNG { grid-column: 1 / -1; }
+  #exportFiles { grid-column: 1 / -1; }
+  #renderPNG, #downloadPNG { flex: 1; }
+  #exportGLB svg, #renderPNG svg, #downloadPNG svg { display: block; }
   #exportFrame { margin-bottom: 4px; }
-}
-@media (max-width: 374px) {
-  #renderPNG, #downloadPNG { padding: 0 12px; }
 }
 
 #stylus #pens { width: max-content; min-width: 100%; }

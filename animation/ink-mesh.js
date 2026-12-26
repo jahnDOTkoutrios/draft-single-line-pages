@@ -3,12 +3,13 @@
 import { penAt, pens, position } from './sequence.js?v=19'
 import { doublePen, nibOffset, secondInk } from './machines.js?v=35'
 import { prepareMarks } from './process.js'
+import { inkHex } from './ink-color.js'
 import { BufferGeometry, Float32BufferAttribute } from './vendor.js?v=6'
 
 const paths = new WeakMap()
 const up = 0.3261 // 10 µm above the paper
 const linear = v => v < 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-const rgb = hex => hex.slice(1).match(/../g).map(c => parseInt(c, 16) / 255)
+const rgb = color => inkHex(color).slice(1).match(/../g).map(c => parseInt(c, 16) / 255)
 const mix = (a, b, t) => a + (b - a) * t
 
 // Keep the timing of the source samples as well as the curve. Long straight
