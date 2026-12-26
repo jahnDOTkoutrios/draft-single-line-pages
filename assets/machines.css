@@ -178,7 +178,7 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   border-left: 1px solid #ddd;
 }
 #lineTools label:has(:disabled) { color: #bbb; }
-#lineTools input[type=range] {
+:is(#lineTools, #exportScrub) input[type=range] {
   width: 120px;
   min-width: 0;
   height: 40px;
@@ -218,17 +218,17 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
 @media (max-width: 339px) {
   #lineTools > button { width: 30px; }
 }
-#lineTools input[type=range]::-webkit-slider-runnable-track {
+:is(#lineTools, #exportScrub) input[type=range]::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 100px;
   background: var(--track);
 }
-#lineTools input[type=range]::-moz-range-track {
+:is(#lineTools, #exportScrub) input[type=range]::-moz-range-track {
   height: 3px;
   border-radius: 100px;
   background: var(--track);
 }
-#lineTools input[type=range]::-webkit-slider-thumb {
+:is(#lineTools, #exportScrub) input[type=range]::-webkit-slider-thumb {
   appearance: none;
   margin-top: -6.5px;
   width: 16px;
@@ -236,7 +236,7 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   border-radius: 50%;
   background: currentColor;
 }
-#lineTools input[type=range]::-moz-range-thumb {
+:is(#lineTools, #exportScrub) input[type=range]::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border: none;
@@ -244,7 +244,7 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   background: currentColor;
 }
 #lineTools input[type=range]:disabled { cursor: default; color: #bbb; }
-#lineTools input[type=range]:focus-visible { outline: 2px solid #19799e; border-radius: 8px; }
+:is(#lineTools, #exportScrub) input[type=range]:focus-visible { outline: 2px solid #19799e; border-radius: 8px; }
 #openExport {
   position: absolute;
   bottom: var(--bottom);
@@ -768,6 +768,42 @@ main.compact + dialog #exportCameras button {
   gap: clamp(10px, 1.6vw, 18px);
 }
 #exportSettings[inert] { visibility: hidden; }
+#exportSettings:has(#exportScrub:not([hidden])) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+#exportScrub:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: center;
+  width: min(100%, 440px);
+  min-width: 0;
+  padding-inline: 6px;
+  font-size: 14px;
+  user-select: none;
+}
+#exportScrub #exportTime { flex: 1; width: 0; height: 44px; }
+#exportPosition { min-width: 5ch; text-align: right; }
+@container export (min-width: 521px) {
+  /* Keep the track still when a drag switches Download back to Render. */
+  #exportSettings:has(#exportScrub:not([hidden])) :is(#renderPNG, #downloadPNG) {
+    min-width: calc(12ch + 63px);
+  }
+}
+@media (hover: hover) {
+  #exportTime:hover, #exportTime:active { color: #0074da; }
+}
+@container export (max-width: 520px) {
+  #exportFrame:has(+ #exportFooter #exportScrub:not([hidden])) {
+    --footer-height: 90px;
+    margin-bottom: 0;
+  }
+  #exportSettings:has(#exportScrub:not([hidden])) {
+    grid-template-columns: 1fr auto;
+    row-gap: 0;
+  }
+  #exportScrub:not([hidden]) { grid-area: 1 / 1 / 2 / -1; width: 100%; }
+}
 #renderPercent { font-size: 13px; white-space: nowrap; color: #616161; }
 .traceChoice {
   --sub: #919191;
@@ -833,6 +869,7 @@ main.compact + dialog #exportCameras button {
 }
 @container export (max-width: 310px) {
   #exportFrame { --footer-height: 94px; }
+  #exportFrame:has(+ #exportFooter #exportScrub:not([hidden])) { --footer-height: 138px; }
   #exportSettings { gap: 6px; }
   #renderPNG, #downloadPNG { grid-column: 1 / -1; }
   #exportFrame { margin-bottom: 4px; }

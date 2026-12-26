@@ -1,13 +1,45 @@
 import { tracePreview } from '../animation/trace-preview.js'
-import { paperRenderer } from '../animation/sequence.js?v=21'
+import { paperRenderer, penAt, position } from '../animation/sequence.js?v=21'
 import { inkSpace } from '../animation/ink-color.js'
 
 const el = id => document.getElementById(id)
 const filenames = { angled: '3d', top: 'overhead', follow: 'follow', attached: 'mounted', surface: 'surface' }
 
-// All export views start with a lightweight preview of one frozen frame.
+// Sample only what had been drawn when the dialog opened. An interrupted
+// pass retains its original duration, and gel can split one print into clips.
+export function lastDrawing(frozen) {
+  const { shot } = frozen
+  const { clips } = shot.timeline
+  let first = shot.index
+  while (first > 0 && clips[first].continuation) first--
+  const start = clips[first].write
+  const duration = shot.seconds - start
+  if (!(duration > 0)) return null
+  return fraction => {
+    if (fraction >= 1) return frozen
+    const seconds = start + Math.max(0, fraction) * duration
+    let index = shot.index
+    while (index > first && clips[index].write > seconds) index--
+    const clip = clips[index]
+    const point = position(clip, seconds)
+    const { tool, color, color2 = clip.shot.color2 } = penAt(clip, point.time)
+    return {
+      point,
+      shot: {
+        ...shot, index, seconds, tool, color, color2,
+        printingForm: clip.shot.gelForm,
+        cutDepth: clip.shot.cutDepth,
+      },
+    }
+  }
+}
+
+// All export views start with a lightweight preview of the selected frame.
 // Only Render PNG can start a high-resolution render or load the ray tracer.
-export async function exportDrawing(rig, { shot, point }, cameras, initial) {
+export async function exportDrawing(rig, frozen, cameras, initial, paint) {
+  const sample = lastDrawing(frozen)
+  let { shot, point } = frozen
+  let pending, selected = 100
   const dialog = el('exportPreview')
   const busy = el('exportProgress')
   const bar = busy.querySelector('progress')
@@ -18,8 +50,13 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
   const picker = el('exportCameras')
   const screen = el('exportFrame')
   const previewCanvas = screen.querySelector('canvas')
+  // Create the 2D context with the same settings whichever view opens first.
+  // A surface preview can then advance incrementally while dragging forward.
+  let paintSurface = paperRenderer(previewCanvas, 1280, inkSpace())
   const image = screen.querySelector('img')
   const trace = el('rayTrace')
+  const scrub = el('exportTime')
+  const readout = el('exportPosition')
   const render = el('renderPNG')
   const link = el('downloadPNG')
   const hint = el('exportSaveHint')
@@ -37,6 +74,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
   const session = new AbortController()
   const listen = (element, type, fn) => element.addEventListener(type, fn, { signal: session.signal })
   let mode, frame, url, sheetImage, job
+  let staged = shot
   let closing = false, startedOutside = false, renderTask
   let endSession
   const closed = new Promise(resolve => { endSession = resolve })
@@ -57,6 +95,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     if (closing) return
     if (job && event.type === 'cancel') return stop()
     closing = true
+    cancelAnimationFrame(pending)
     if (job) stop()
     dialog.classList.add('closing')
     // Keep the modal and its preview intact until both the fade and any
@@ -89,17 +128,52 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
       picker.classList.add('sliding')
       alignPill()
     }
-    frame = rig.stillFrame(shot, mode === 'surface' ? null : cameras.poses[mode])
     showPreview()
   }
-  function showPreview() {
+  function resetOutput() {
     release()
     image.hidden = link.hidden = hint.hidden = errorText.hidden = true
     render.hidden = previewCanvas.hidden = false
+  }
+  function updateProgress() {
+    const text = scrub.value + '%'
+    readout.textContent = text
+    scrub.setAttribute('aria-valuetext', text + ' of the last drawing')
+    scrub.style.setProperty('--fill', text)
+  }
+  function seek() {
+    if (closing || job || !sample) return
+    updateProgress()
+    // A rendered PNG belongs to one instant. Remove its download target
+    // immediately, even if the next preview is still waiting for a frame.
+    if (url) resetOutput()
+    pending ??= requestAnimationFrame(showPreview)
+  }
+  function showPreview() {
+    cancelAnimationFrame(pending)
+    pending = null
+    if (closing || job) return
+    resetOutput()
+    const angle = mode === 'surface' ? null : cameras.poses[mode]
+    if (sample && selected !== scrub.valueAsNumber) {
+      selected = scrub.valueAsNumber
+      const next = sample(selected / 100)
+      shot = next.shot
+      point = next.point
+      sheetImage = null
+    }
     if (flatSheet() && !trace.checked) {
-      paperRenderer(previewCanvas, 1280, inkSpace())(shot.timeline, shot.index, point)
+      // This view needs no 3D scene updates. Keep the frozen export ratio.
+      if (!paintSurface || !frame) frame = rig.stillFrame(shot, angle)
+      paintSurface ??= paperRenderer(previewCanvas, 1280, inkSpace())
+      paintSurface(shot.timeline, shot.index, point)
       return
     }
+    paintSurface = null
+    if (staged !== shot) {
+      frame = rig.stillFrame(shot, angle, point, paint(shot.timeline, shot.index, point))
+      staged = shot
+    } else frame = rig.stillFrame(shot, angle)
     rig.renderStill(frame, { previewCanvas }).catch(error => {
       console.error(error)
       errorText.hidden = false
@@ -113,6 +187,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
   }
   async function finish() {
     if (closing || job) return
+    if (pending != null) showPreview()
     job = new AbortController()
     const { signal } = job
     const rayTrace = trace.checked && rig.supportsStudio
@@ -182,6 +257,10 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
   }
 
   try {
+    el('exportScrub').hidden = !sample
+    scrub.value = '100'
+    updateProgress()
+    listen(scrub, 'input', seek)
     trace.checked = false
     trace.disabled = !rig.supportsStudio
     listen(el('closeExport'), 'click', close)
@@ -201,7 +280,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     for (const button of picker.children) listen(button, 'click', () => choose(button.dataset.view))
     listen(screen, 'click', () => cycleView())
     listen(dialog, 'keydown', event => {
-      if (job || event.target === trace) return
+      if (job || event.target === trace || event.target === scrub) return
       const cycle = event.target === screen && ['Enter', ' '].includes(event.key)
       if (!cycle && !['ArrowLeft', 'ArrowRight'].includes(event.key)) return
       event.preventDefault()
@@ -228,6 +307,7 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     listen(dialog, 'close', () => { if (!dialog.open) endSession() })
     await closed
   } finally {
+    cancelAnimationFrame(pending)
     dialog.classList.remove('closing')
     notifyHost(false)
     sizes.disconnect()
@@ -238,5 +318,9 @@ export async function exportDrawing(rig, { shot, point }, cameras, initial) {
     screen.removeAttribute('aria-label')
     screen.removeAttribute('tabindex')
     previewCanvas.width = previewCanvas.height = 1
+    if (staged !== frozen.shot) {
+      const { shot: original, point: tip } = frozen
+      rig.render(original, tip, tip, paint(original.timeline, original.index, tip))
+    }
   }
 }

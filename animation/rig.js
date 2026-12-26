@@ -1087,7 +1087,9 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
       return { model: assembly.model, camera: lens }
     }
   }
-  function render(shot, point, focus, paint = true, detail = null, assembly = null) {
+  // A still seek needs the same tool pose, extrusion and ink as playback,
+  // but renderStill will draw the scene with the selected export lens.
+  function prepareFrame(shot, point, focus, paint = true, detail = null, assembly = null) {
     useMachine(shot.machine || 'plotter')
     camera = shot.camera === 'Pen mount' ? mount : ortho
     const pose = poseFrame(rig, shot, point, focus, camera, aspect, preview)
@@ -1096,6 +1098,9 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     baked?.position.set(renderedPoint.x, renderedPoint.h, renderedPoint.z)
     if (context && pose.moved) renderer.shadowMap.needsUpdate = true
     rig.ink(renderedPoint, detail, preview, paint)
+  }
+  function render(shot, point, focus, paint = true, detail = null, assembly = null) {
+    prepareFrame(shot, point, focus, paint, detail, assembly)
     if (assembly) {
       // These offsets only exist during the live draw. In particular, a
       // stationary tool must not leave a shadow behind on the next frame.
@@ -1242,7 +1247,8 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
       image.width = image.height = 1
     }
   }
-  function stillFrame(shot, angle) {
+  function stillFrame(shot, angle, point, paint) {
+    if (point) prepareFrame(shot, point, point, paint)
     const surfaceOnly = !angle
     const pose = angle ?? { yaw: 0, tilt: 90, zoom: 100 }
     const tip = renderedPoint

@@ -27,9 +27,9 @@
         "./animation/sequence.js?v=21": "./animation/sequence.js?v=24"
       }
     }</script>
-    <script type="module" crossorigin src="./assets/plotter.js?v=131"></script>
+    <script type="module" crossorigin src="./assets/plotter.js?v=132"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-D1-JXdlj.css?v=2">
-    <link rel="stylesheet" href="./assets/machines.css?v=73" />
+    <link rel="stylesheet" href="./assets/machines.css?v=74" />
     <link rel="stylesheet" href="./assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="./assets/focus.css?v=1" />
     <script type="module" src="./assets/focus.js?v=1"></script>
@@ -257,6 +257,11 @@
           <label class="traceChoice check">
             <input id="rayTrace" type="checkbox" />
             <span>Ray tracing</span>
+          </label>
+          <label id="exportScrub" hidden title="Scrub the last drawing">
+            <input id="exportTime" type="range" min="0" max="100" step="0.1" value="100"
+              aria-label="Last drawing progress" />
+            <span id="exportPosition" aria-hidden="true">100%</span>
           </label>
           <button id="renderPNG" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>

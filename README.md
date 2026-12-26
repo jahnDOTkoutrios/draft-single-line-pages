@@ -10,6 +10,8 @@ On the Pen Plotter, changing pens briefly pauses drawing. The old pen lifts and 
 
 Choose the three-dot button to export the current frame. It sits at the bottom right on desktop and top left on mobile. **E** opens the current camera and **S** opens **Surface**. Switch between all five views using the selector, the preview or the arrow keys. On desktop, the top-left button in the export panel opens Animation Studio.
 
+Drag the slider below the preview to scrub through the last drawing. **0%** shows only earlier passes. **100%** returns to the moment you opened the panel. With the slider focused, use the arrow keys for fine adjustments, then choose **Render PNG**. Closing the panel returns you to the original drawing.
+
 Choose **+** beside the six colour swatches to mix a colour or enter a three- or six-digit hex code. Press **✓** or **Enter** to apply it, or **Escape** to cancel. Each machine remembers its last custom colour until you reload. With the **Double fineliner**, choose **Left** or **Right** to set each nib separately.
 
 The plotter starts with blue in the classic palette. Try the [Display P3 palette](https://jahndotkoutrios.github.io/draft-single-line-pages/?palette=vivid) for one session. Set `defaultPalette` in `assets/inks.js` to `'vivid'` to make it the default. The hex field shows clipped sRGB values. Confirming without editing keeps the original P3 ink.

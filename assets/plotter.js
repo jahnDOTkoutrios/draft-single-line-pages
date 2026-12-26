@@ -1,7 +1,7 @@
 import { penExchange } from './pen-exchange.js?v=6'
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=10'
-import { makeRig } from '../animation/rig.js?v=74'
+import { makeRig } from '../animation/rig.js?v=75'
 import { machineEntrance, machineExit } from './assembly.js?v=9'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
@@ -16,7 +16,7 @@ import { controls } from './view.js?v=30'
 import { mobileDock } from './dock.js?v=14'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
-import { exportDrawing } from './still.js?v=13'
+import { exportDrawing } from './still.js?v=14'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
@@ -170,7 +170,7 @@ async function openExport(surfaceOnly = false) {
       rig.render(lastFrame.shot, lastFrame.point, lastFrame.point, false)
     }
     const cameras = view.exportViews(lastFrame.shot)
-    await exportDrawing(rig, lastFrame, cameras, surfaceOnly ? 'surface' : cameras.mode)
+    await exportDrawing(rig, lastFrame, cameras, surfaceOnly ? 'surface' : cameras.mode, paint)
   } finally {
     last = null
     exporting = false
