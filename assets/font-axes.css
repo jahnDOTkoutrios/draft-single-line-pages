@@ -48,7 +48,12 @@
   main #stage #lineTools:not([inert]) {
     transition: --axis-row .24s var(--fold), min-width .24s var(--fold);
   }
-  main #stage #lineTools:not([inert]) #axisSlot { transition: width .26s var(--fold); }
+  /* Keep the rail entrance when the axis is already selected. Width alone
+     changes when switching families with the rail open. */
+  #lineTools #axisSlot { --offset: -24px; --delay: .30s; }
+  main #stage #lineTools:not([inert]) #axisSlot {
+    transition: width .26s var(--fold), transform .32s var(--delay) var(--wake), opacity .16s var(--delay);
+  }
   #fontAxes { transition: opacity .15s .17s; }
   #fontAxes[inert] { transition: opacity .075s, visibility 0s .075s; }
 }
