@@ -1,5 +1,5 @@
-// Only the live plotter pauses for a pen change. The current model leaves
-// first, so a second click can redirect the change without a visible cut.
+// Animate idle changes only. During a pass the timeline records the new
+// pen at the current point, so the head can keep moving without a pause.
 const halfDuration = 0.25
 const emptyDuration = 0.15
 // Scale both distances together so the nib still clears at full size
@@ -12,7 +12,7 @@ function snapshot({ tool, color, color2 }) {
 }
 
 export function penExchange(previous, target, current, dt) {
-  if (previous?.machine !== 'plotter' || target.machine !== 'plotter') return
+  if (previous?.machine !== 'plotter' || target.machine !== 'plotter' || target.running) return
   if (!current) {
     if (previous.tool === target.tool) return
     return { pen: snapshot(previous), amount: 1, lift: 0, scale: 1 }

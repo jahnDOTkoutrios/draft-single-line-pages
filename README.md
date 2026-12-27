@@ -4,9 +4,9 @@
 
 Press **Space** to start, pause or resume a print. When the machine has focus, **Enter** cycles the camera. In the text field, **Space** inserts a space and **Enter** starts a new print.
 
-When you switch machines, the current one comes apart and the next one assembles in 3D. Returning from the homepage terminal reassembles the selected machine with your drawing and camera intact. Printing waits until the tool is in place. Reduced motion skips the transition. Browsers without WebGL use a short fade.
+When you switch machines, the current one comes apart and the next one assembles in 3D. Returning from the homepage terminal reassembles the selected machine with your drawing and camera intact. You can edit text, choose tools and change machines during assembly. Printing begins once the tool is in place. Reduced motion skips the transition. Browsers without WebGL use a short fade.
 
-On the Pen Plotter, changing pens briefly pauses drawing. The old pen lifts and shrinks away, then the new one grows into place along the same axis. Reduced motion skips the exchange. Animation Studio and the other machines use hard cuts for tool changes.
+On the Pen Plotter, switching pens during a print takes effect immediately at the current point. When the plotter is idle, the old pen lifts out and the new one settles into place. With ink on the page, **Clear** slides a fresh sheet over it. Reduced motion skips both animations. You can change pens and inks while placing text without leaving placement.
 
 Choose the three-dot button to export the current frame. It sits at the bottom right on desktop and top left on mobile. **E** opens the current camera and **S** opens **Surface**. Switch between all five views using the selector, the preview or the arrow keys. On desktop, the top-left button in the export panel opens Animation Studio.
 
@@ -18,13 +18,13 @@ Choose **GLB** beside **Render PNG** to download an editable 3D still at the sel
 
 In Blender, use **File → Import → glTF 2.0** to bring the GLB into your own lighting setup. For a ready-to-render scene with the preview's aspect ratio, camera and studio lights, run [draft_blender.py](animation/draft_blender.py) in Blender 5's Scripting workspace, select the GLB and press **F12**.
 
-Choose **Aa** or press **Alt + ↓** in the text field. The first dropdown selects a typeface. The second selects a style or width preset. Both menus stay open while you compare options. Click outside or press **Escape** to close the open menu. You can change ink colour while keeping the text selected.
+Choose **Aa** or press **Alt + ↓** in the text field. The first dropdown selects a typeface. The second selects a style or width preset. Each menu stays open while you compare options. Click outside or press **Escape** to close the open menu. You can change ink colour while keeping the text selected.
 
 - **Draft Mono** and **Draft Text** offer **Original**, **Geometric** and **Modular** with fixed and proportional spacing respectively.
 - **Chesa** offers **Regular** and **Serif**.
-- **Offgrid Variable** offers **Regular** (0), **Mid** (100) and **Wide** (200). Drag **Width** to choose any value in between. The preset reads **Custom** between steps. Click the value to reset.
+- **Offgrid** offers **Regular** (0), **Mid** (100) and **Wide** (200). Drag **Width** to choose any value in between. The preset reads **Custom** between steps. Click the value to reset.
 
-Choose **Play Specimen** in the typeface menu to see the eight [Jahn Single Line Fonts](https://github.com/jahnDOTkoutrios/jahn-single-line-fonts) tile animations, starting with the selected typeface. The player loads the 1080p movies one at a time on demand. Use **Space** to pause or resume, **←** and **→** to change boards, and **Escape** to return to the placement bar.
+Choose **Play Specimen** in the typeface menu to loop the selected [Jahn Single Line Fonts](https://github.com/jahnDOTkoutrios/jahn-single-line-fonts) specimen. Each six-second loop loads on demand at 1080p. Use **Space** to pause or resume, **←** and **→** to step through the eight boards, and **Escape** to return to the placement bar.
 
 To use your own SVG font, drop the file onto the plotter or choose **Open SVG font…** in the menu. The browser reads the font locally for this session. Use an SVG font with Unicode glyphs or a Draft SVG with named glyph groups, up to 8 MB and 4,096 glyphs. If the font lacks any of the current letters, the plotter shows a sample it can draw.
 

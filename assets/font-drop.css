@@ -30,7 +30,7 @@
   pointer-events: none;
 }
 @media (hover: hover) {
-  #fontActions > :hover { background: #0000000a; }
+  #styleMenu #fontActions button:hover { color: #008dd9; background: transparent; }
 }
 
 #specimen {
@@ -41,23 +41,51 @@
   margin: 0;
   border: 0;
   padding: 0;
-  background: #141414;
+  background: #cdd0d0;
   color: var(--ink);
 }
-#specimen::backdrop { background: #141414; }
-#specimen .cinema, #specimen .screen, #specimen video {
+#specimen::backdrop { background: #cdd0d0; }
+#specimen .cinema, #specimen .screen, #specimen canvas, #specimen video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
 }
-#specimen .cinema { background: #141414; touch-action: manipulation; }
+#specimen .cinema {
+  /* The portfolio extends its iframe behind Safari's bars. Keep the
+     backdrop edge to edge and fit the board to the visible rectangle. */
+  container: specimen / size;
+  padding: var(--plotter-bleed, 0px) var(--plotter-sides, 0px);
+  background: #cdd0d0;
+  touch-action: manipulation;
+}
+#specimen .cinema.dark { background: #303840; }
+#specimen .screen { opacity: 0; }
+#specimen .screen.visible { opacity: 1; }
+#specimen canvas:nth-child(2) { display: none; }
+#specimen video {
+  margin: auto;
+  width: 100cqw;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  /* Blend just the empty margin into the sampled surface. */
+  mask-image: linear-gradient(transparent, black 1.6% 98.4%, transparent);
+}
+@container specimen (min-aspect-ratio: 16/9) {
+  #specimen canvas:first-child { display: none; }
+  #specimen canvas:nth-child(2) { display: block; }
+  #specimen video {
+    width: auto;
+    height: 100cqh;
+    mask-image: linear-gradient(to right, transparent, black 2.5% 97.5%, transparent);
+  }
+}
 #specimen .transport, #specimen .notice {
   position: absolute;
   left: 50%;
   translate: -50% 0;
-  bottom: max(18px, env(safe-area-inset-bottom));
+  bottom: calc(var(--plotter-bleed, 0px) + max(18px, env(safe-area-inset-bottom)));
   display: flex;
   align-items: center;
   border-radius: 32px;
@@ -68,25 +96,91 @@
 }
 #specimen .notice { bottom: 50%; translate: -50% 50%; padding: 12px 18px; pointer-events: none; }
 #specimen .notice:empty { display: none; }
-#specimen .transport { max-width: calc(100% - 24px); width: max-content; }
-#specimen .transport span {
-  padding-inline: 10px;
-  border-inline: 1px solid #ddd;
-  text-align: center;
-  line-height: 1.25;
-  text-wrap: balance;
+#specimen .transport {
+  max-width: calc(100cqw - 24px);
+  width: max-content;
+  isolation: isolate;
+  background: transparent;
+  box-shadow: none;
 }
-#specimen button { width: 44px; height: 44px; flex: none; outline-offset: -3px; }
-#specimen button:nth-child(2) svg { fill: currentColor; stroke-width: 1px; }
+#specimen .transport::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  margin: auto;
+  width: 100%;
+  border-radius: inherit;
+  background: white;
+  box-shadow: var(--shadow);
+}
+#specimen .caption {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  width: calc(var(--letters, 11ch) + 22px);
+  min-width: 0;
+  overflow: clip;
+  border-inline: 1px solid #ddd;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+#specimen .caption > * {
+  grid-area: 1 / 1;
+  font-style: normal;
+}
+#specimen button { width: 44px; height: 44px; flex: none; }
+#specimen button:is(:active, :focus-visible) { color: #008dd9; outline: none; }
+@media (forced-colors: active) {
+  #specimen button:focus-visible { outline: 2px solid Highlight; outline-offset: -3px; }
+}
+#specimen .toggle path { transform-origin: center; fill: currentColor; stroke-width: 1px; }
+#specimen .toggle:not(.paused) path:last-child,
+#specimen .toggle.paused path:first-child { opacity: 0; transform: scale(.55); }
 #specimen .idle { cursor: none; }
 #specimen .idle .transport { opacity: 0; pointer-events: none; }
 @media (hover: hover) {
-  #specimen button:hover { color: #008dd9; background: #0000000a; }
+  #specimen button:hover { color: #008dd9; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #specimen .transport { transition: opacity .18s; }
+  #specimen .screen {
+    transform: scale(.98);
+    transition: opacity .19s ease-in, transform .23s ease-in;
+  }
+  #specimen .screen.visible {
+    transform: scale(1);
+    transition: opacity .22s ease-out, transform .38s var(--wake);
+  }
+  /* Unfold from the middle like the placement bar. Only the surface
+     changes width, so the controls are usable throughout the reveal. */
+  #specimen .transport { transition: opacity .09s ease-out, transform .33s var(--wake); }
+  #specimen .transport::before { transition: width .38s var(--wake); }
+  #specimen .transport > * {
+    transition: opacity .13s var(--show, .12s), transform .26s var(--show, .12s) var(--wake), color .1s;
+  }
+  #specimen .transport button:first-child { --shift: 16px; --show: .17s; }
+  #specimen .transport .toggle { --shift: 10px; --show: .12s; }
+  #specimen .transport button:nth-child(3) { --shift: 5px; --show: .08s; }
+  #specimen .transport button:last-child { --shift: -16px; --show: .17s; }
+  #specimen .transport .caption {
+    --shift: -6px;
+    transition: width .3s var(--wake), opacity .14s .1s, transform .24s .1s var(--wake);
+  }
+  #specimen .toggle path { transition: transform .19s var(--wake), opacity .12s; }
+  #specimen .idle .transport {
+    transform: translateY(5px);
+    transition: opacity .08s .17s ease-in, transform .22s ease-in;
+  }
+  #specimen .idle .transport::before { width: 50px; transition: width .2s .035s cubic-bezier(.45, 0, .45, 1); }
+  #specimen .idle .transport > * {
+    opacity: 0;
+    transform: translateX(var(--shift));
+    transition: opacity .09s ease-in, transform .145s ease-in;
+  }
 }
 @media (max-width: 430px) {
   #specimen .transport { font-size: 13px; }
   #specimen button { width: 40px; }
+  #specimen .caption { font-size: clamp(11px, (100cqw - 202px) / 10, 13px); }
 }

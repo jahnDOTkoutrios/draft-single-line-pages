@@ -51,7 +51,8 @@ test('flat viewer drags advance once on release, unless a second finger joins', 
     parentElement: { clientHeight: 600, classList: { contains: () => false } } }
   const canvas = { parentElement: stage, clientWidth: 800, clientHeight: 600,
     dataset: {}, setAttribute() {}, removeAttribute() {}, setPointerCapture() {} }
-  const elements = { '#entry': { offsetTop: 30, offsetHeight: 40 }, '#dock': { offsetTop: 530 },
+  const menu = { inert: true, getBoundingClientRect: () => ({ right: 320, bottom: 385 }) }
+  const elements = { '#styleMenu': menu, '#entry': { offsetTop: 30, offsetHeight: 40 }, '#dock': { offsetTop: 530 },
     '#guide': { toggleAttribute() {} }, '#words': {} }
   const globals = {
     document: { querySelectorAll: () => [], querySelector: id => elements[id], getElementById() {} },
@@ -84,6 +85,15 @@ test('flat viewer drags advance once on release, unless a second finger joins', 
   assert.equal(zoom, 150)
   assert.equal(viewport.center, 0.5)
   assert.equal(viewport.height, 460 / 600)
+  // Even a resize delivered while changing font panels must keep the bed fixed.
+  menu.inert = false
+  view.resize()
+  assert.deepEqual(view.pose(.5).viewport, viewport)
+  menu.getBoundingClientRect = () => ({ right: 720, bottom: 265 })
+  view.resize()
+  assert.deepEqual(view.pose(.5).viewport, viewport)
+  menu.inert = true
+  view.resize()
   canvas.onpointerdown(down)
   canvas.onpointermove(moved)
   assert.equal(view.pose(0).panX ?? 0, 0)

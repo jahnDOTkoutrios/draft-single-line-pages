@@ -11,7 +11,7 @@ const chesa = [
   { id: 'chesa-regular', label: 'Regular', file: 'Chesa-Regular' },
   { id: 'chesa-serif', label: 'Serif', file: 'Chesa-Serif' },
 ]
-const variable = { id: 'variable', file: 'Offgrid-Thin-Thin-Variable' }
+const variable = { id: 'variable', file: 'Offgrid-Variable' }
 const widths = ['Regular', 'Mid', 'Wide'].map((label, i) => ({
   id: String(100 * i), label, width: 100 * i, file: variable.file,
 }))

@@ -6,6 +6,21 @@ import { slideBatches } from '../assets/assembly-batches.js'
 
 const target = { yaw: 20, tilt: 45, zoom: 100, viewport: { height: .8, center: .5 } }
 
+test('an early machine selection or export finishes the current entrance on its original clock', async () => {
+  const arrival = machineEntrance()
+  let finish
+  const finished = new Promise(resolve => { finish = resolve })
+  const playing = arrival.play({
+    animate(_, { duration }) {
+      return { currentTime: 100, finished, finish() { this.currentTime = duration; finish() } }
+    },
+  })
+  assert.notEqual(arrival.view(target).zoom, target.zoom)
+  assert.equal(arrival.finish(), playing)
+  await playing
+  assert.equal(arrival.view(target).zoom, target.zoom)
+})
+
 function sequence(leaving = false) {
   const motion = leaving ? machineExit() : machineEntrance()
   const clock = { currentTime: 0, finished: Promise.resolve() }

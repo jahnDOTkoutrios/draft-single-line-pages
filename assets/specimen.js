@@ -1,40 +1,66 @@
-// Import this viewer on demand. Start with the selected face, then follow
-// the public gallery order. A local SVG is never sent to a server.
+// Import this viewer on demand. Only the arrows change the active specimen.
 const boards = [
   ['mono', 'draft-mono', 'Draft Mono'],
   ['proportional', 'draft-proportional', 'Draft Text'],
   ['chesa-regular', 'chesa-regular', 'Chesa Regular'],
   ['chesa-serif', 'chesa-serif', 'Chesa Serif'],
   [null, 'offgrid', 'Offgrid'],
-  [null, 'offgrid-thin-thin-regular', 'Offgrid Thin Thin Regular'],
-  [null, 'offgrid-thin-thin-wide', 'Offgrid Thin Thin Wide'],
-  ['variable', 'offgrid-thin-thin-variable', 'Offgrid Variable'],
+  [null, 'offgrid-regular', 'Offgrid Regular'],
+  [null, 'offgrid-wide', 'Offgrid Wide'],
+  ['variable', 'offgrid-variable', 'Offgrid Variable'],
 ]
+
+// The portfolio already yields its terminal switch to the export overlay.
+function notifyHost(open) {
+  if (window.parent !== window && document.querySelector('meta[name="plotter-viewport"]'))
+    window.parent.postMessage({ type: 'plotter-export', open }, '*')
+}
+
+// Extend the light and shade at the edges of the seated board. Capture once
+// per clip, without reading back pixels or decoding a second video. CSS
+// selects the correct pair of edges when the device rotates.
+function extendSurface(screen, video) {
+  const { videoWidth: w, videoHeight: h } = video
+  const [ends, sides] = screen.querySelectorAll('canvas')
+  const vertical = ends.getContext('2d')
+  const horizontal = sides.getContext('2d')
+  if (!vertical || !horizontal) return
+  for (const i of [0, 1]) {
+    vertical.drawImage(video, 0, i * (h - 4), w, 4, 0, i * 8, 24, 8)
+    horizontal.drawImage(video, i * (w - 4), 0, 4, h, i * 8, 0, 8, 24)
+  }
+}
 
 export function playSpecimen(id, onClose) {
   const dialog = document.createElement('dialog')
   dialog.id = 'specimen'
   dialog.setAttribute('aria-label', 'Font specimens')
   dialog.innerHTML = `
-    <div class="cinema">
-      <div class="screen"></div>
+    <div class="cinema idle">
+      <div class="screen">
+        <canvas width="24" height="16" aria-hidden="true"></canvas>
+        <canvas width="16" height="24" aria-hidden="true"></canvas>
+      </div>
       <span class="notice" role="status"></span>
       <div class="transport">
         <button type="button" aria-label="Previous specimen"><svg viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg></button>
-        <button type="button" aria-label="Pause" autofocus><svg viewBox="0 0 20 20" fill="currentColor"><path/></svg></button>
+        <button type="button" class="toggle" aria-label="Pause"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M6 4h2v12H6zM12 4h2v12h-2z"/><path d="M5 4 16 10 5 16Z"/></svg></button>
         <button type="button" aria-label="Next specimen"><svg viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>
-        <span aria-live="polite"></span>
+        <div class="caption"><span aria-live="polite"></span></div>
         <button type="button" aria-label="Close specimen"><svg viewBox="0 0 20 20"><path d="m5 5 10 10M5 15 15 5"/></svg></button>
       </div>
     </div>`
   const cinema = dialog.firstElementChild
   const screen = dialog.querySelector('.screen')
-  const label = dialog.querySelector('.transport span')
+  const transport = dialog.querySelector('.transport')
+  const label = transport.querySelector('span')
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const message = dialog.querySelector('.notice')
   const [prev, toggle, next, close] = dialog.querySelectorAll('button')
   const events = new AbortController()
-  let current, displayed, position, timer, loading, fullscreen = false
+  let current, displayed, position, timer, loading, fullscreen = false, closing = false
   function reveal() {
+    if (closing) return
     clearTimeout(timer)
     cinema.classList.remove('idle')
     if (current && !current.paused && !message.textContent)
@@ -42,21 +68,44 @@ export function playSpecimen(id, onClose) {
   }
   function state(playing) {
     toggle.setAttribute('aria-label', playing ? 'Pause' : 'Play')
-    toggle.querySelector('path').setAttribute('d', playing ? 'M6 4h2v12H6zM12 4h2v12h-2z' : 'M5 4 16 10 5 16Z')
+    toggle.classList.toggle('paused', !playing)
     reveal()
+  }
+  function caption(name, direction) {
+    const slot = label.parentElement
+    slot.querySelector('i')?.remove()
+    // Only the type travels. The dividers, touch targets and pill keep
+    // their shape, including when navigation reverses partway through.
+    if (label.textContent && label.textContent !== name && !reduced.matches) {
+      const old = document.createElement('i')
+      old.setAttribute('aria-hidden', 'true')
+      old.textContent = label.textContent
+      slot.append(old)
+      const away = y => ({ transform: 'translateY(' + y + '%)', opacity: 0 })
+      const rest = { transform: 'translateY(0)', opacity: 1 }
+      old.animate([rest, away(-direction * 74)], { duration: 120, easing: 'ease-in' }).onfinish = () => old.remove()
+      label.animate([away(direction * 80), rest], {
+        duration: 225, delay: 65, fill: 'backwards', easing: getComputedStyle(transport).getPropertyValue('--wake').trim(),
+      })
+    }
+    label.textContent = name
+    slot.style.setProperty('--letters', Math.max(11, name.length) + 'ch')
   }
   function release(video) {
     if (!video) return
-    video.onplaying = video.onended = video.onerror = video.onpause = null
+    video.onplaying = video.onerror = video.onpause = null
     video.pause()
     video.removeAttribute('src')
     video.load()
     video.remove()
   }
   function start(index) {
+    if (closing) return
+    const direction = index < position ? -1 : 1
     position = (index + boards.length) % boards.length
     const [, file, name] = boards[position]
-    label.textContent = name
+    caption(name, direction)
+    if (!displayed) cinema.classList.toggle('dark', file === 'draft-mono')
     clearTimeout(loading)
     message.textContent = ''
     // Hold the outgoing frame until its replacement can play. Never
@@ -65,25 +114,32 @@ export function playSpecimen(id, onClose) {
     displayed?.pause()
     const video = document.createElement('video')
     current = video
-    video.muted = video.playsInline = true
+    video.muted = video.playsInline = video.loop = true
+    video.hidden = true
     video.setAttribute('aria-label', name)
     video.onplaying = () => {
+      if (closing) return
       clearTimeout(loading)
-      if (displayed !== video) release(displayed)
-      displayed = video
+      if (displayed !== video) {
+        extendSurface(screen, video)
+        cinema.classList.toggle('dark', file === 'draft-mono')
+        video.hidden = false
+        release(displayed)
+        displayed = video
+        screen.classList.add('visible')
+      } else if (cinema.classList.contains('idle') && !message.textContent) return
       message.textContent = ''
       state(true)
     }
     video.onpause = () => { if (video === current) state(false) }
-    video.onended = () => start(position + 1)
     video.onerror = () => {
       clearTimeout(loading)
       message.textContent = 'Could not load this specimen.'
       state(false)
     }
     loading = setTimeout(() => { message.textContent = 'Loading…' }, 450)
-    screen.prepend(video)
-    video.src = new URL('./specimens/' + file + '.mp4', import.meta.url)
+    screen.append(video)
+    video.src = new URL('./specimens/' + file + '.mp4?v=3', import.meta.url)
     resume()
   }
   function resume() {
@@ -103,12 +159,29 @@ export function playSpecimen(id, onClose) {
     else if (current.paused) resume()
     else current.pause()
   }
-  close.onclick = () => dialog.close()
+  async function dismiss() {
+    if (closing) return
+    closing = true
+    clearTimeout(timer)
+    clearTimeout(loading)
+    cinema.classList.add('idle')
+    screen.classList.remove('visible')
+    // Keep the final frame until the surface and controls have folded away.
+    // Reduced motion creates no transitions, so it can close immediately.
+    const exit = [...transport.getAnimations(), ...screen.getAnimations()]
+    await Promise.allSettled(exit.map(a => a.finished))
+    dialog.close()
+  }
+  close.onclick = dismiss
+  dialog.oncancel = event => {
+    event.preventDefault()
+    dismiss()
+  }
   screen.onclick = () => cinema.classList.contains('idle') ? reveal() : toggle.click()
   cinema.onpointermove = e => { if (e.pointerType === 'mouse') reveal() }
   dialog.onkeydown = e => {
     e.stopPropagation()
-    reveal()
+    if (e.key !== 'Escape') reveal()
     const action = { ArrowLeft: prev, ArrowRight: next, ' ': toggle, Escape: close }[e.key]
     if (!action) return
     e.preventDefault()
@@ -116,10 +189,11 @@ export function playSpecimen(id, onClose) {
   }
   document.addEventListener('fullscreenchange', () => {
     if (document.fullscreenElement === cinema) fullscreen = true
-    else if (fullscreen) dialog.close()
+    else if (fullscreen) dismiss()
   }, { signal: events.signal })
   dialog.onclose = () => {
     events.abort()
+    notifyHost(false)
     clearTimeout(timer)
     clearTimeout(loading)
     if (document.fullscreenElement === cinema) document.exitFullscreen().catch(() => {})
@@ -132,6 +206,12 @@ export function playSpecimen(id, onClose) {
   }
   document.body.append(dialog)
   dialog.showModal()
+  // Resolve the folded dimensions before play reveals the controls.
+  transport.getBoundingClientRect()
+  toggle.focus({ preventScroll: true })
+  notifyHost(true)
+  window.addEventListener('pagehide', () => notifyHost(false), { signal: events.signal })
+  window.addEventListener('pageshow', () => notifyHost(true), { signal: events.signal })
   // The viewport-sized dialog also works inside a restricted embed or on
   // phones without the element fullscreen API.
   if (document.fullscreenEnabled && !document.fullscreenElement)

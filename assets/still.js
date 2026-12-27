@@ -150,12 +150,12 @@ export async function exportDrawing(rig, frozen, cameras, initial, paint) {
     mode = id
     const action = mode === 'surface' ? 'Zoom in, then drag to pan' :
       mode === 'top' ? 'Drag to pan' : 'Drag to rotate · Shift-drag to pan'
-    screen.title = action + ' · Scroll or pinch to zoom · Click to change view'
+    screen.setAttribute('aria-description', action + ' · Scroll or pinch to zoom · Click to change view')
     for (const button of picker.children) {
       const selected = button.dataset.view === mode
       button.setAttribute('aria-pressed', String(selected))
-      if (selected) button.title = 'Reset framing'
-      else button.removeAttribute('title')
+      if (selected) button.setAttribute('aria-description', 'Reset framing')
+      else button.removeAttribute('aria-description')
     }
     if (dialog.open) {
       picker.classList.add('sliding')

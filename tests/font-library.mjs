@@ -10,8 +10,8 @@ import { readVariableSVG } from '../assets/variable-svg.js'
 const read = name => readFileSync(new URL('../assets/fonts/' + name + '.svg', import.meta.url), 'utf8')
 const glyphs = svg => svg.match(/<glyph [^>]+\/>/g)
 
-test('Offgrid Thin Thin Width reproduces every path and advance in both static fonts', () => {
-  const variable = readVariableSVG(read('Offgrid-Thin-Thin-Variable'))
+test('Offgrid Width reproduces every path and advance in both static fonts', () => {
+  const variable = readVariableSVG(read('Offgrid-Variable'))
   assert.deepEqual(variable.axes, [{ tag: 'wdth', name: 'Width', min: 0, default: 0, max: 200 }])
   // Digests of the complete glyph rows in the released v2.5.0 static faces.
   // The plotter ships only the variable font.

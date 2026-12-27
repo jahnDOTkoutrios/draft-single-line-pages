@@ -69,6 +69,12 @@ function machineAssembly(leaving, duration) {
       clock = stage.animate([{ opacity: 1 }, { opacity: 1 }], { duration })
       return clock.finished
     },
+    // A new machine or export needs the seated rig. Allow the existing
+    // transition to clean up before the next action takes ownership.
+    finish() {
+      clock.finish()
+      return clock.finished
+    },
     // A quick return to the terminal can interrupt an entrance. Retrace
     // only the part already played rather than completing it offscreen.
     setVisible(visible) {

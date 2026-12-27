@@ -157,7 +157,7 @@ export function fontDrop({ changeFamily, words, readText, guide, request }) {
   el('loadFont').onclick = () => upload.click()
   el('playSpecimen').onclick = async () => {
     try {
-      const { playSpecimen } = await import('./specimen.js?v=1')
+      const { playSpecimen } = await import('./specimen.js?v=3')
       if (!blocked() && !el('styleMenu').inert) playSpecimen(activeId, request)
     } catch {
       el('hint').textContent = 'Could not open the specimen. Try again.'

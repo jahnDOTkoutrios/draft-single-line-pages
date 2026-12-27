@@ -1,23 +1,24 @@
-import { penExchange } from './pen-exchange.js?v=6'
+import { changingPaper } from './clear-paper.js?v=1'
+import { penExchange } from './pen-exchange.js?v=7'
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=10'
 import { makeRig } from '../animation/rig.js?v=78'
-import { machineEntrance, machineExit } from './assembly.js?v=9'
+import { machineEntrance, machineExit } from './assembly.js?v=10'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
 import { layout, readText, defaultGap, setGelForm } from './type.js?v=21'
 import { selectFamily, familyName, keepPrintedGlyphs } from './families.js'
-import { fontDrop } from './font-drop.js?v=5'
-import { fontPicker } from './font-picker.js?v=3'
+import { fontDrop } from './font-drop.js?v=7'
+import { fontPicker } from './font-picker.js?v=4'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=32'
+import { controls } from './view.js?v=33'
 import { mobileDock } from './dock.js?v=14'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
-import { exportDrawing } from './still.js?v=16'
+import { exportDrawing } from './still.js?v=17'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
@@ -65,13 +66,13 @@ function frame(now) {
   const { running, machine, color, tool, speed } = active
   exchange = reduced || assembly ? null : penExchange(lastFrame?.shot, active, exchange, dt)
   const moving = running && !active.paused && !assembly && !exchange
-  const pixelBudget = rig.hardware ? 4600000 : coarse || moving ? 1300000 : 2600000
+  const pixelBudget = rig.hardware ? 4600000 : coarse || moving || paint.moving ? 1300000 : 2600000
   const ratio = Math.min(
     2.25,
     devicePixelRatio,
     Math.sqrt(pixelBudget / (canvas.clientWidth * canvas.clientHeight)),
   )
-  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving || !!assembly || !!exchange)
+  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving || !!assembly || !!exchange || paint.moving)
   if (machine === 'gel') {
     const target = active.drained ? 0 : 1
     active.gelLevel ??= 1
@@ -86,7 +87,7 @@ function frame(now) {
   sound.motion(machine, point, moving && active.running && !el('stage').inert, dt)
   if (assembly) sound.assembly(machine, assembly)
   const index = timeline.clips.length - 1
-  const dirty = paint(timeline, index, point)
+  const dirty = paint(timeline, index, point, assembly ? undefined : now)
   const pose = view.pose(dt)
   const shot = {
     ...(assembly ? assembly.view(pose) : pose),
@@ -111,14 +112,16 @@ function frame(now) {
   const display = exchange ? { ...shot, ...exchange.pen, penScale: exchange.scale, penLift: exchange.lift } : shot
   const camera = rig.render(display, point, point, dirty, null, assembly)
   document.body.classList.add('ready')
+  if (!lastFrame) el('openExport').disabled = false
+  // Keep the placement guide and pointer camera live during assembly.
+  // Hardware hit targets belong to the seated machine only.
+  view.overlay(camera, guide(), machine === 'drill' ? '#ed591c' : color, !!assembly)
   if (assembly) {
     request()
     return
   }
-  if (!lastFrame) el('openExport').disabled = false
   lastFrame = { shot, point }
   if (exchange) request()
-  view.overlay(camera, guide(), machine === 'drill' ? '#ed591c' : color)
   if (moving) {
     if (!active.running) {
       status.textContent = machines[machine].label + ' finished.'
@@ -163,13 +166,19 @@ document.addEventListener('keydown', event => {
 })
 el('openExport').onclick = () => openExport()
 async function openExport(surfaceOnly = false) {
+  if (assembly && !el('stage').inert) {
+    await assembly.finish()
+    // The first frame after seating records the actual shot for export.
+    await new Promise(requestAnimationFrame)
+  }
   if (!lastFrame || contextLost || exporting || el('stage').inert || active.timeline !== lastFrame.shot.timeline) return
   exporting = true
   sound.motion(active.machine, lastFrame.point, false, 0)
   try {
-    if (exchange) {
+    if (exchange || paint.moving) {
       exchange = null
-      rig.render(lastFrame.shot, lastFrame.point, lastFrame.point, false)
+      const { shot, point } = lastFrame
+      rig.render(shot, point, point, paint(shot.timeline, shot.index, point))
     }
     const cameras = view.exportViews(lastFrame.shot)
     await exportDrawing(rig, lastFrame, cameras, surfaceOnly ? 'surface' : cameras.mode, paint)
@@ -243,7 +252,9 @@ function refresh() {
   request()
 }
 function beginPlacement() {
-  if (!active || viewerVisible === false || el('stage').inert) return
+  if (!active || el('stage').inert) return
+  // The portfolio can receive a click before its slide-end message.
+  if (!viewerVisible) showViewer(true)
   if (draw.disabled) {
     // The current font may lack these letters. Keep the picker reachable
     // without constructing a guide for missing glyphs.
@@ -251,7 +262,7 @@ function beginPlacement() {
     lineTools.classList.add('style-only')
     lineTools.inert = false
     styles.open(true)
-    styleMenu.querySelector('[aria-checked=true]').focus({ preventScroll: true })
+    styleMenu.querySelector('.picker:not([inert]) [aria-checked=true]').focus({ preventScroll: true })
     return
   }
   words.blur()
@@ -365,6 +376,7 @@ function play() {
 function clear() {
   if (!active) return
   active.clear()
+  paint.clear(active, reduced)
   place(null)
   status.textContent = 'Cleared ' + machines[active.machine].surface
   refresh()
@@ -463,9 +475,8 @@ function placementKey(e) {
 }
 for (const event of ['pointerdown', 'focusin'])
   document.addEventListener(event, e => {
-    // Changing ink is part of composing the pass, including the mixer
-    // and the two independent colours of the double fineliner.
-    if (placing && e.target !== canvas && !e.target.closest('#type, #lineTools, #inks, #specimen')) place(null)
+    // Pen and ink choices are part of composing the same pass.
+    if (placing && e.target !== canvas && !e.target.closest('#type, #lineTools, #stylus, #inks, #specimen')) place(null)
   })
 
 const pickers = []
@@ -473,11 +484,14 @@ function picker(button, menu, region = menu, onClose, secondary) {
   const triggers = secondary ? [button, secondary] : [button]
   let trigger = button
   function open(on, source = button) {
-    if (on && secondary) {
-      trigger = source
+    if (secondary) {
+      if (on) trigger = source
       const styles = trigger === secondary
-      menu.dataset.pane = styles ? 'styles' : 'families'
-      menu.setAttribute('aria-label', styles ? el('styleChoices').getAttribute('aria-label') : 'Typeface')
+      if (on) menu.dataset.pane = styles ? 'styles' : 'families'
+      // Each panel keeps its own anchor while the other folds away.
+      el('familyMenu').inert = !on || styles
+      el('faceMenu').inert = !on || !styles
+      if (styles) el('faceMenu').setAttribute('aria-label', el('styleChoices').getAttribute('aria-label'))
     }
     if (on) for (const other of pickers) if (other !== open) other(false)
     if (!on) onClose?.()
@@ -521,7 +535,7 @@ function picker(button, menu, region = menu, onClose, secondary) {
     e.preventDefault()
     const source = e.currentTarget === menu ? trigger : e.currentTarget
     if (!expanded() || trigger !== source) open(true, source)
-    const items = [...menu.querySelectorAll('button, input, a')].filter(item => !item.disabled && item.getClientRects().length)
+    const items = [...menu.querySelectorAll('button, input, a')].filter(item => !item.disabled && !item.closest('[inert]') && item.getClientRects().length)
     const i = items.indexOf(document.activeElement)
     const selected = items.find(item => item.matches('[aria-checked=true],[aria-pressed=true]')) ?? items[0]
     const next = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]
@@ -546,30 +560,31 @@ function fitMenu() {
   // A sample can add or remove the spacing controls. Keep the open list
   // in its original screen position as the strip changes width above it.
   const trigger = styleMenu.dataset.pane === 'styles' ? el('faceStyle') : typeStyle
+  const panel = el(trigger.getAttribute('aria-controls'))
   const left = lineTools.getBoundingClientRect().left + typeStyle.offsetParent.offsetLeft
   const center = left + trigger.offsetLeft + trigger.offsetWidth / 2
-  menuLeft ??= clamp(center - styleMenu.offsetWidth / 2, 15, innerWidth - styleMenu.offsetWidth - 15)
-  styleMenu.style.left = (menuLeft - left) + 'px'
+  menuLeft ??= clamp(center - panel.offsetWidth / 2, 15, innerWidth - panel.offsetWidth - 15)
+  panel.style.left = (menuLeft - left) + 'px'
   const origin = center - menuLeft
-  styleMenu.style.setProperty('--origin', clamp(origin, 24, styleMenu.offsetWidth - 24) + 'px')
-  const top = styleMenu.getBoundingClientRect().top
+  panel.style.setProperty('--origin', clamp(origin, 24, panel.offsetWidth - 24) + 'px')
+  const top = panel.getBoundingClientRect().top
   const bottom = Math.min(...[el('entry'), el('dock')].map(node => node.getBoundingClientRect().top)
     .filter(y => y > top + 80), innerHeight)
   const space = bottom - top
   // On narrow displays leave enough room below the list for a live proof.
   const reserve = innerWidth < 600 ? Math.min(180, space * .32) : 10
-  styleMenu.style.setProperty('--menu-room', Math.max(88, space - reserve) + 'px')
-  view?.resize()
+  panel.style.setProperty('--menu-room', Math.max(88, space - reserve) + 'px')
 }
 new MutationObserver(() => {
   menuLeft = null
   if (!styleMenu.inert) {
     fitMenu()
-    if (!styleMenu.contains(document.activeElement)) el('styleOptions').scrollTop = 0
-  } else view?.resize()
+    if (!styleMenu.contains(document.activeElement)) styleMenu.querySelector('.picker:not([inert]) > *').scrollTop = 0
+  }
 }).observe(styleMenu, { attributes: true, attributeFilter: ['inert', 'data-pane'] })
 const styleSize = new ResizeObserver(fitMenu)
-styleSize.observe(styleMenu)
+styleSize.observe(el('familyMenu'))
+styleSize.observe(el('faceMenu'))
 styleSize.observe(lineTools)
 window.addEventListener('resize', () => {
   menuLeft = null
@@ -588,7 +603,7 @@ function changeFamily(id, install) {
   if (install) install()
   else selectFamily(id)
   prepareFontSample(id)
-  const name = id === 'variable' ? 'Offgrid Variable' : familyName()
+  const name = id === 'variable' ? 'Offgrid' : familyName()
   fonts.update(id, name, formatting.style)
   // A dropped SVG can replace the current face while its style list is open.
   if (!styleMenu.inert && styleMenu.dataset.pane === 'styles' && el('faceStyle').hidden) styles.open(true)
@@ -608,7 +623,7 @@ function changeFamily(id, install) {
 for (const trigger of [typeStyle, el('faceStyle')]) {
   trigger.addEventListener('click', e => {
     if (e.detail || styleMenu.inert) return
-    const items = [...styleMenu.querySelectorAll('button')].filter(row => row.getClientRects().length)
+    const items = [...styleMenu.querySelectorAll('button')].filter(row => !row.closest('[inert]') && row.getClientRects().length)
     const selected = items.find(row => row.getAttribute('aria-checked') === 'true') ?? items[0]
     selected?.focus({ preventScroll: true })
   })
@@ -664,7 +679,7 @@ function updateToolIcon(machine, key) {
   slot.innerHTML = toolIcon(machine, key)
   // A fresh rack belongs to the horizontal machine switch. Within a rack,
   // slide vertically in list order, leaving the button and chevron alone.
-  if (before < 0 || reduced || !slot.animate) return
+  if (before < 0 || reduced || !slot.animate || (machine === 'plotter' && active?.running)) return
   const distance = after > before ? 32 : -32
   const timing = { duration: 340, easing: getComputedStyle(slot).getPropertyValue('--wake').trim() }
   const away = y => ({ translate: '0 ' + y + 'px', scale: .6, opacity: 0 })
@@ -706,8 +721,12 @@ function changeDock(next, direction) {
     slot.append(old)
   })
 }
-function switchMachine(id) {
+async function switchMachine(id) {
   if (!rig || active?.machine === id) return
+  if (assembly) {
+    if (el('stage').inert) return
+    await assembly.finish()
+  }
   const next = surfaces.get(id) ?? work(id, active?.color ?? palette.Cyan ?? palette.Blue, palette.Red)
   if (active && !reduced && el('stage').animate) return transitionMachine(next)
   showControls(next)
@@ -721,12 +740,11 @@ function showViewer(visible) {
   last = null
   if (!active) return
   request()
-  if (exporting || placing) return
-  if (el('stage').inert) {
-    assembly?.setVisible(visible)
+  if (assembly) {
+    assembly.setVisible(visible)
     return
   }
-  transitionMachine()
+  if (!exporting && !placing) transitionMachine()
 }
 
 // A machine selection runs both halves. The homepage invokes one half at
@@ -773,6 +791,8 @@ async function transitionMachine(next) {
     await new Promise(requestAnimationFrame)
     if (viewerVisible === false) return
     stage.style.visibility = ''
+    stage.inert = false
+    el('machineOpen').disabled = false
     await assembly.play(stage)
   } finally {
     assembly = null
@@ -958,7 +978,7 @@ async function init() {
   }
   try {
     rig = await makeRig(el('machine'), paper, request, !useClassic)
-    paint = paperRenderer(paper, coarse ? 1400 : 2100, inkSpace())
+    paint = changingPaper(paper, sheet => paperRenderer(sheet, coarse ? 1400 : 2100, inkSpace()), request)
     canvas = rig.canvas
     view = controls(
       canvas,

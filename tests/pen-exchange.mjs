@@ -6,7 +6,19 @@ import { compile } from '../animation/sequence.js'
 
 const pen = tool => ({ machine: 'plotter', tool, color: '#005fff', color2: '#ff0000' })
 
-test('only live pen changes start an exchange', () => {
+test('printing switches pens immediately, even if an idle exchange was in flight', () => {
+  const previous = pen('Marker')
+  const target = pen('Pencil')
+  const started = penExchange(previous, target, null, 0)
+  assert.ok(started)
+  for (const paused of [false, true]) {
+    const printing = { ...target, running: true, paused }
+    assert.equal(penExchange(previous, printing, null, 0), undefined)
+    assert.equal(penExchange(previous, printing, started, 1 / 60), undefined)
+  }
+})
+
+test('only idle plotter pen changes start an exchange', () => {
   const a = pen('Marker')
   assert.equal(penExchange(null, a, null, 0), undefined)
   assert.equal(penExchange(a, { ...a, color: '#000000' }, null, 0), undefined)

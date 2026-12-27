@@ -68,7 +68,6 @@ export function controls(canvas, request, actions, reduced) {
     placing = false
   const guide = document.querySelector('#guide')
   const lineTools = document.querySelector('#lineTools')
-  const styleMenu = document.querySelector('#styleMenu')
   // Drawing is purely presentational. Never let an in-flight dash hide a
   // freshly reflowed line or delay grabbing a handle.
   function finishGuide() {
@@ -91,7 +90,7 @@ export function controls(canvas, request, actions, reduced) {
     zoom = 100
   let transition, current
   const stage = canvas.parentElement
-  let drag, frame, lastTap, stations, targets, width, height, visibleHeight, viewport, framing
+  let drag, frame, lastTap, stations, targets, width, height, visibleHeight, viewport
 
   function resize() {
     width = canvas.clientWidth
@@ -113,22 +112,10 @@ export function controls(canvas, request, actions, reduced) {
     // under the text field, independent of camera angle and line breaks.
     const edge = (bottom + top - width) / 2
     if (lineTools) lineTools.style.top = 'max(' + toolsTop + 'px, ' + edge + 'px - var(--strip-height))'
-    let proofTop = top, leftInset = 0
-    if (styleMenu && !styleMenu.inert) {
-      // Keep the paper visible throughout a comparison. Choose the larger
-      // opening beside or below the picker without changing the user's zoom.
-      const menu = styleMenu.getBoundingClientRect(), rect = stage.getBoundingClientRect()
-      const right = menu.right - rect.left
-      const below = menu.bottom - rect.top + 6
-      if (width - right > Math.max(160, (bottom - below) * 1.5)) {
-        leftInset = right / width
-        proofTop = lineTools.offsetTop + lineTools.offsetHeight
-      } else proofTop = below
-    }
+    // Popovers temporarily cover the bed. They never move the camera.
     viewport = {
-      center: (bottom + proofTop) / (2 * height),
-      height: Math.max(80, bottom - proofTop) / height,
-      leftInset,
+      center: (bottom + top) / (2 * height),
+      height: Math.max(80, bottom - top) / height,
       visible: visibleHeight / height,
     }
     request()
@@ -162,7 +149,7 @@ export function controls(canvas, request, actions, reduced) {
     const p = v.project(camera)
     return [((1 + p.x) * width) / 2, ((1 - p.y) * height) / 2]
   }
-  function overlay(next, box, color) {
+  function overlay(next, box, color, assembling = false) {
     camera = next
     const unit = width / (camera.right - camera.left)
     for (const station of stations) {
@@ -170,7 +157,7 @@ export function controls(canvas, request, actions, reduced) {
       const [x, y] = project(handle.parent.localToWorld(anchor.clone()))
       station.x = x
       station.y = y
-      element.hidden = camera.isPerspectiveCamera || handle.userData.enabled === false ||
+      element.hidden = assembling || camera.isPerspectiveCamera || handle.userData.enabled === false ||
         x < 0 || x > width || y < 0 || y > height
     }
     for (const station of stations) {
@@ -505,16 +492,7 @@ export function controls(canvas, request, actions, reduced) {
     }
     current = transition ? interpolateView(transition.from, target, transition.elapsed / transition.duration)
       : { ...target, follow: Number(mode === 'follow'), mounted: Number(mode === 'attached') }
-    if (!framing || reduced || (!framing.leftInset && !viewport.leftInset && !placing)) framing = { ...viewport }
-    for (const key of ['center', 'height', 'leftInset', 'visible']) {
-      const delta = viewport[key] - framing[key]
-      if (Math.abs(delta) < .001) framing[key] = viewport[key]
-      else {
-        framing[key] += delta * (1 - Math.exp(-dt / .072))
-        request()
-      }
-    }
-    return { ...current, viewport: { ...framing } }
+    return { ...current, viewport }
   }
   function exportViews(shot) {
     const poses = Object.fromEntries(views.map(id => [id, cameraPose(id, width < visibleHeight, bathView, shot.zoom)]))
