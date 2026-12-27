@@ -614,42 +614,8 @@ function frameAt(seconds, preview = !playing && !running ? previewPose : null) {
   }
   return { section, index, scene, shot, point, focus }
 }
-const stills=new Map()
-let firstStill=1
-for (const item of catalogue){
-  stills.set(item.id,{first:firstStill,count:item.count})
-  firstStill+=item.count
-}
-const pressed=id=>el(id).getAttribute('aria-pressed')==='true'
-function useViewport(){
-  el('compareTake').setAttribute('aria-pressed','false')
-  el('still').hidden=true
-}
-function listen(at,reset=false){
-  const audio=el('soundtrack')
-  if(!audio.src||!playing||!pressed('playMix')||running||at>=848/24){
-    audio.pause()
-    return
-  }
-  if(reset||Math.abs(audio.currentTime-at)>.13) audio.currentTime=at
-  if(audio.paused) audio.play().catch(e=>{if(e.name!=='AbortError'){
-    el('playMix').textContent='Mix off'
-    el('playMix').setAttribute('aria-pressed','false')
-    toast('Could not play the reference sound.')
-  }})
-}
 function draw(seconds, preview) {
   const { section, index, shot, point, focus } = frameAt(seconds, preview)
-  const compare=!running && shot.rig && pressed('compareTake')
-  el('still').hidden=!compare
-  if(compare){
-    const {first,count}=stills.get(shot.rig)
-    const frame=first+clamp(Math.floor(point.time*24+1e-6),0,count-1)
-    const video=el('still').firstElementChild
-    const sourceTime=(frame-1)/24
-    if(Math.abs(video.currentTime-sourceTime)>.001)video.currentTime=sourceTime
-    return
-  }
   if (shot.rig) {
     rendered=null
     if(!ready(shot.rig)){
@@ -1125,15 +1091,13 @@ function inspect(preserve) {
   }
   const isRig=!!selected().rig
   document.body.classList.toggle('preset',isRig)
-  el('compareTake').disabled=!isRig
   if(isRig&&!el('library').open)el('library').open=true
-  el('referenceLabel').hidden=!isRig
   el('rigTiming').hidden=!isRig
   el('rigName').textContent=isRig?selected().text:''
   el('machineOpen').disabled=el('chooseMachine').disabled=isRig
   if(isRig) el('takePicker').value=selected().rig
   el('rigLabel').textContent=isRig?selected().rig+' / 30':'In Motion'
-  el('rigHelp').textContent=isRig?'Orbit, tilt and zoom offset the original camera. Reset returns to its path.':'Insert a rig after the selected shot. The original camera stays editable.'
+  el('rigHelp').hidden = isRig
   el('processName').textContent=isRig?'Action':machines[machineOf(selected())].action
   el('text').readOnly=isRig
   const c = clip()
@@ -1400,7 +1364,6 @@ function updateKeys(preserve) {
   draw(time)
 }
 function editCamera(values, preserve) {
-  useViewport()
   pause()
   record('pose-' + active + '-' + time)
   setPose(values)
@@ -2023,7 +1986,6 @@ function seek(seconds, scroll = false) {
   draw(time)
 }
 function pause() {
-  el('soundtrack').pause()
   const wasPlaying = playing
   playing = false
   if (wasPlaying) {
@@ -2085,7 +2047,6 @@ function tick(now) {
     }
   }
   seek(next, true)
-  listen(next)
   if (playing) queueFrame(now)
 }
 function togglePlay() {
@@ -2106,7 +2067,6 @@ function togglePlay() {
   missed = synced = 0
   measureStart = performance.now()
   frameCount = 0
-  listen(time,true)
   anchor = measureStart - time * 1000
   queueFrame(measureStart)
 }
@@ -2254,33 +2214,7 @@ function setup() {
 }
 function bind() {
   for(const take of catalogue) el('takePicker').add(new Option(take.name,take.id))
-  el('referenceFile').onchange=event=>{
-    const file=event.target.files[0]
-    if(!file)return
-    pause()
-    useViewport()
-    const video=el('still').firstElementChild
-    if(video.src)URL.revokeObjectURL(video.src)
-    video.src=el('soundtrack').src=URL.createObjectURL(file)
-    video.onloadedmetadata=()=>{el('compareRow').hidden=false}
-    video.onerror=()=>{
-      el('compareRow').hidden=true
-      useViewport()
-      toast('Choose a playable copy of In Motion 4K V2.')
-    }
-  }
-  el('compareTake').onclick=()=>{
-    el('compareTake').setAttribute('aria-pressed',String(!pressed('compareTake')))
-    draw(time)
-  }
-  el('playMix').onclick=()=>{
-    const enabled=!pressed('playMix')
-    el('playMix').textContent=enabled?'Mix on':'Mix off'
-    el('playMix').setAttribute('aria-pressed',String(enabled))
-    listen(time,true)
-  }
   el('insertTake').onclick = async () => {
-    useViewport()
     const id=el('takePicker').value
     if(project.shots.length>=100)return toast('This sequence has reached 100 shots.')
     pause()
@@ -2308,7 +2242,6 @@ function bind() {
     }
   }
   async function loadEdit(name) {
-    useViewport()
     try {
       const edit=await readPreset(name)
       if(edit.shots[0].rig) await preload(edit.shots[0].rig)
@@ -2513,7 +2446,6 @@ function gestures() {
   function updateCamera(values) {
     if (running) return
     if (playing) pause()
-    useViewport()
     const next = { ...preview(), ...values }
     previewPose = { ...pose(next), panX: next.panX, panY: next.panY }
     el('resetPreview').hidden = false

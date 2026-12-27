@@ -7,7 +7,7 @@
     <title>Draft Single Line · Animation Studio</title>
     <meta name="description" content="Animate six machines, from pen plotter to gel printer. Export a ray-traced PNG, video or animated GLB for Blender." />
     <link rel="icon" href="../mark.svg" />
-    <link rel="stylesheet" href="style.css?v=20" />
+    <link rel="stylesheet" href="style.css?v=21" />
     <link rel="stylesheet" href="../assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="../assets/focus.css?v=1" />
     <script type="importmap">{
@@ -22,7 +22,7 @@
       }
     }</script>
     <script type="module" src="../assets/focus.js?v=1"></script>
-    <script type="module" src="app.js?v=72"></script>
+    <script type="module" src="app.js?v=73"></script>
   </head>
   <body>
     <header>
@@ -279,7 +279,6 @@
             id="canvas"
             aria-label="3D machine preview. Drag to orbit, scroll to zoom. Play or double-click to return to the saved camera."
           ></canvas>
-          <div id="still" hidden><video muted playsinline preload="metadata"></video><span>Original V2</span></div>
           <span class="corner"></span><span class="corner"></span><span class="corner"></span
           ><span class="corner"></span>
         </div>
@@ -631,19 +630,11 @@ Machine</button>
             <details id="library">
               <summary>Rig presets <span id="rigLabel"></span></summary>
               <div class="section">
-              <div class="line">
-                <div class="select"><select id="takePicker" aria-label="Choose a rig preset"></select></div>
-                <button id="insertTake" class="primary" aria-label="Add rig after selected shot">+ Add</button>
-              </div>
-              <label id="referenceLabel">Attach V2 movie for comparison
-                <input id="referenceFile" type="file" accept="video/*" hidden />
-              </label>
-              <div class="line" id="compareRow" hidden>
-                <button id="compareTake" aria-pressed="false" title="Show the original V2 frame for this preset">Original V2</button>
-                <button id="playMix" aria-pressed="false" title="Play the original mix at its original time">Mix off</button>
-                <audio id="soundtrack" preload="none"></audio>
-              </div>
-              <p id="rigHelp">Add an animated rig after the current shot.</p>
+                <div class="line">
+                  <div class="select"><select id="takePicker" aria-label="Choose a rig preset"></select></div>
+                  <button id="insertTake" class="primary" aria-label="Add rig after selected shot">+ Add</button>
+                </div>
+                <p id="rigHelp">Insert a rig after the selected shot. The original camera stays editable.</p>
               </div>
             </details>
             <div class="section" id="sceneSettings">
