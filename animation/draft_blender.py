@@ -277,6 +277,19 @@ def import_draft(path):
     gel_materials(scene)
     visible_frames(scene)
     camera_cuts(scene, settings["cameras"])
+    # With vertical sensor fit Blender measures shifts in frame heights.
+    # The .rig source cameras use horizontal fit and measure in widths.
+    for take in settings.get("rigs", []):
+        for offset, pose in enumerate(take["samples"]):
+            frame = take["first"] + offset + 1
+            if offset == 0 or frame in {m.frame for m in scene.timeline_markers}:
+                cut = max((m for m in scene.timeline_markers if m.camera and m.frame <= frame),key=lambda m:m.frame)
+                cam = cut.camera.data
+            for field, prop in (("shiftX","shift_x"),("shiftY","shift_y")):
+                setattr(cam, prop, pose[field]*settings["width"]/settings["height"])
+                cam.keyframe_insert(data_path=prop,frame=frame)
+    if settings.get("rigs"):
+        scene.frame_set(1)
     studio(scene)
     scene.frame_set(1)
     bpy.ops.object.select_all(action="DESELECT")

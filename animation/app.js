@@ -1,10 +1,11 @@
+import { preload, warm, ready, catalogue, presetShot, neutral } from './rig-presets.js'
 import { toolLabel } from './silicone.js?v=2'
 import { drafts, videoCache } from './storage.js'
-import { attachFile, prepareFile, projectFiles, resetFile } from './files.js'
+import { attachFile, prepareFile, projectFiles, resetFile } from './files.js?v=2'
 import { installMenus, openMenu, showPicker } from './menus.js?v=11'
 import { specimen, overprintsReel } from './specimen.js?v=4'
 import { pose, poseAt, cleanKeys, cameraScenes, importKeys, changeView, shotTransition, dragView } from './keyframes.js?v=3'
-import { makeRig, cameras } from './rig.js?v=73'
+import { makeRig, cameras } from './rig.js?v=74'
 import { tracePreview } from './trace-preview.js'
 import {
   detailRenderer,
@@ -18,7 +19,7 @@ import {
   focusPoint,
   paperRenderer,
   clamp,
-} from './sequence.js?v=24'
+} from './sequence.js?v=25'
 import { toolArt as penIcons, machineArt } from './tool-art.js?v=8'
 import { machines, machineOf, doublePen, secondInk, toolsFor, convert, cameraName, readTool } from './machines.js?v=36'
 import { gelProfiles, defaultGelForm } from './gel-profiles.js?v=3'
@@ -406,6 +407,10 @@ function normalizeProject(value) {
     )
       throw Error('Invalid shot')
     const result = shot(item.text)
+    if (item.rig!=null) {
+      if (!catalogue.some(r=>r.id===item.rig && machine===r.machine)) throw Error('Unknown rig preset')
+      result.rig = item.rig
+    }
     for (const input of fields) {
       const k = input.id,
         v = item[k] ?? result[k]
@@ -505,7 +510,7 @@ function rememberView() {
 function store() {
   if (!initialized) return
   const current = JSON.stringify(project)
-  editingDraft = current !== openingPreview && current !== reelPreview && current !== emptySequence
+  editingDraft = current !== openingPreview && current !== motionPreview && current !== reelPreview && current !== emptySequence
   if (!editingDraft) {
     showSaveState()
     return
@@ -609,8 +614,52 @@ function frameAt(seconds, preview = !playing && !running ? previewPose : null) {
   }
   return { section, index, scene, shot, point, focus }
 }
+const stills=new Map()
+let firstStill=1
+for (const item of catalogue){
+  stills.set(item.id,{first:firstStill,count:item.count})
+  firstStill+=item.count
+}
+const pressed=id=>el(id).getAttribute('aria-pressed')==='true'
+function useViewport(){
+  el('compareTake').setAttribute('aria-pressed','false')
+  el('still').hidden=true
+}
+function listen(at,reset=false){
+  const audio=el('soundtrack')
+  if(!audio.src||!playing||!pressed('playMix')||running||at>=848/24){
+    audio.pause()
+    return
+  }
+  if(reset||Math.abs(audio.currentTime-at)>.13) audio.currentTime=at
+  if(audio.paused) audio.play().catch(e=>{if(e.name!=='AbortError'){
+    el('playMix').textContent='Mix off'
+    el('playMix').setAttribute('aria-pressed','false')
+    toast('Could not play the reference sound.')
+  }})
+}
 function draw(seconds, preview) {
   const { section, index, shot, point, focus } = frameAt(seconds, preview)
+  const compare=!running && shot.rig && pressed('compareTake')
+  el('still').hidden=!compare
+  if(compare){
+    const {first,count}=stills.get(shot.rig)
+    const frame=first+clamp(Math.floor(point.time*24+1e-6),0,count-1)
+    const video=el('still').firstElementChild
+    const sourceTime=(frame-1)/24
+    if(Math.abs(video.currentTime-sourceTime)>.001)video.currentTime=sourceTime
+    return
+  }
+  if (shot.rig) {
+    rendered=null
+    if(!ready(shot.rig)){
+      preload(shot.rig).then(()=>{ if(!playing && !running && selected().rig===shot.rig)draw(time) })
+        .catch(error=>toast(error.message))
+      return
+    }
+    rig.render(shot,point,focus)
+    return
+  }
   const updated = paint(timeline, index, point)
   if (
     !updated &&
@@ -1074,6 +1123,19 @@ function inspect(preserve) {
     if (input.type === 'checkbox') input.checked = selected()[input.id]
     else input.value = input.id === 'speed' ? decimal(selected().speed) : selected()[input.id]
   }
+  const isRig=!!selected().rig
+  document.body.classList.toggle('preset',isRig)
+  el('compareTake').disabled=!isRig
+  if(isRig&&!el('library').open)el('library').open=true
+  el('referenceLabel').hidden=!isRig
+  el('rigTiming').hidden=!isRig
+  el('rigName').textContent=isRig?selected().text:''
+  el('machineOpen').disabled=el('chooseMachine').disabled=isRig
+  if(isRig) el('takePicker').value=selected().rig
+  el('rigLabel').textContent=isRig?selected().rig+' / 30':'In Motion'
+  el('rigHelp').textContent=isRig?'Orbit, tilt and zoom offset the original camera. Reset returns to its path.':'Insert a rig after the selected shot. The original camera stays editable.'
+  el('processName').textContent=isRig?'Action':machines[machineOf(selected())].action
+  el('text').readOnly=isRig
   const c = clip()
   if (preserve !== el('start')) el('start').value = c.write.toFixed(2)
   el('start').min = Math.floor((timeline.clips[active - 1]?.end ?? 0) * 100) / 100
@@ -1338,6 +1400,7 @@ function updateKeys(preserve) {
   draw(time)
 }
 function editCamera(values, preserve) {
+  useViewport()
   pause()
   record('pose-' + active + '-' + time)
   setPose(values)
@@ -1394,7 +1457,7 @@ function bindCamera() {
     poster = true
   }
   el('splitScene').onclick = splitScene
-  el('resetView').onclick = () => editCamera(preset(currentScene().start.camera))
+  el('resetView').onclick = () => editCamera(selected().rig ? {...neutral} : preset(currentScene().start.camera))
   el('staticView').onclick = () => {
     pause()
     record()
@@ -1909,6 +1972,9 @@ function bindTimeline() {
   })
 }
 function rebuild(preserve) {
+  // Let the default film out point follow retiming. Preserve deliberate trims.
+  if(timeline && project.shots.some(s=>s.rig) && project.duration!=null && Math.abs(project.duration-timeline.contentEnd)<1e-6)
+    delete project.duration
   store()
   refreshProject(preserve)
 }
@@ -1957,6 +2023,7 @@ function seek(seconds, scroll = false) {
   draw(time)
 }
 function pause() {
+  el('soundtrack').pause()
   const wasPlaying = playing
   playing = false
   if (wasPlaying) {
@@ -2018,6 +2085,7 @@ function tick(now) {
     }
   }
   seek(next, true)
+  listen(next)
   if (playing) queueFrame(now)
 }
 function togglePlay() {
@@ -2038,6 +2106,7 @@ function togglePlay() {
   missed = synced = 0
   measureStart = performance.now()
   frameCount = 0
+  listen(time,true)
   anchor = measureStart - time * 1000
   queueFrame(measureStart)
 }
@@ -2184,6 +2253,72 @@ function setup() {
   el('palette').append(label)
 }
 function bind() {
+  for(const take of catalogue) el('takePicker').add(new Option(take.name,take.id))
+  el('referenceFile').onchange=event=>{
+    const file=event.target.files[0]
+    if(!file)return
+    pause()
+    useViewport()
+    const video=el('still').firstElementChild
+    if(video.src)URL.revokeObjectURL(video.src)
+    video.src=el('soundtrack').src=URL.createObjectURL(file)
+    video.onloadedmetadata=()=>{el('compareRow').hidden=false}
+    video.onerror=()=>{
+      el('compareRow').hidden=true
+      useViewport()
+      toast('Choose a playable copy of In Motion 4K V2.')
+    }
+  }
+  el('compareTake').onclick=()=>{
+    el('compareTake').setAttribute('aria-pressed',String(!pressed('compareTake')))
+    draw(time)
+  }
+  el('playMix').onclick=()=>{
+    const enabled=!pressed('playMix')
+    el('playMix').textContent=enabled?'Mix on':'Mix off'
+    el('playMix').setAttribute('aria-pressed',String(enabled))
+    listen(time,true)
+  }
+  el('insertTake').onclick = async () => {
+    useViewport()
+    const id=el('takePicker').value
+    if(project.shots.length>=100)return toast('This sequence has reached 100 shots.')
+    pause()
+    try {await preload(id)}catch(e){return toast(e.message)}
+    record()
+    project.shots.splice(active+1,0,presetShot(id))
+    // Extend a previous explicit out point when inserting a new performance.
+    if(project.duration!==undefined) project.duration=Math.max(project.duration,compile(project).contentEnd)
+    newSelection(active+1)
+    showPanel('camera')
+    seek(clip().start,true)
+  }
+  el('rigCamera').onclick=()=>showPanel('camera')
+  for(const link of document.querySelectorAll('.motionEdit a')){
+    link.onclick=async event=>{
+      if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return
+      event.preventDefault()
+      try{
+        await navigator.clipboard.writeText(link.href)
+        link.textContent='Copied'
+        setTimeout(()=>link.textContent='Copy link',1800)
+      }catch{
+        window.prompt('Copy this link to the original preset',link.href)
+      }
+    }
+  }
+  async function loadEdit(name) {
+    useViewport()
+    try {
+      const edit=await readPreset(name)
+      if(edit.shots[0].rig) await preload(edit.shots[0].rig)
+      motionPreview=JSON.stringify(edit)
+      replace(edit)
+      showPreset(name)
+    } catch(e){toast(e.message)}
+  }
+  el('openMotion').onclick=()=>loadEdit('motion')
+  el('openLetters').onclick=()=>loadEdit('letters')
   el('undo').onclick = () => restore(undo, redo)
   el('redo').onclick = () => restore(redo, undo)
   el('play').onclick = togglePlay
@@ -2378,6 +2513,7 @@ function gestures() {
   function updateCamera(values) {
     if (running) return
     if (playing) pause()
+    useViewport()
     const next = { ...preview(), ...values }
     previewPose = { ...pose(next), panX: next.panX, panY: next.panY }
     el('resetPreview').hidden = false
@@ -2499,6 +2635,7 @@ function exportsUI() {
     scenePanel.hidden = true
     resetFile('glb')
     resetFile('blenderSetup')
+    resetFile('blenderBundle')
     resultPanel.hidden = true
     el('lastVideo').hidden = blender || still || !last
     start.hidden = el('settings').hidden = false
@@ -2586,6 +2723,7 @@ function exportsUI() {
     preview.pause()
     resetFile('glb')
     resetFile('blenderSetup')
+    resetFile('blenderBundle')
   }
   async function details() {
     const id = ++check
@@ -2599,9 +2737,16 @@ function exportsUI() {
     const skipped = timeline.clips.findIndex(c => c.bathFull && c.end > offset && c.start < offset + duration)
     if (!still && skipped !== -1)
       message.textContent = 'Shot ' + two(skipped + 1) + ' has no room in the gel. Its print will be skipped.'
+    if (!blender && quality.value==='studio' && timeline.clips.some(c=>c.shot.rig)) {
+      message.textContent='Use High or Ultra for rig previews, or export GLB for Blender.'
+      start.textContent='Choose High or Ultra'
+      return
+    }
     if (blender) {
       info.textContent = 'GLB · ' + clock(bounds().duration) + ' · ' + project.ratio +
-        ' · Animated machine, artwork and cameras. Includes a separate Blender 5 setup script.'
+        ((range.value === 'shot' ? [selected()] : project.shots).some(shot => shot.rig)
+          ? ' · Includes the Blender setup and rig restore tool in a ZIP. Full detail requires your original In Motion V2 scenes.'
+          : ' · Animated machine, artwork and cameras. Includes a separate Blender 5 setup script.')
       start.disabled = false
       start.textContent = 'Export GLB'
       return
@@ -2697,16 +2842,21 @@ function exportsUI() {
       const { offset, duration } = bounds()
       const upper = range.value === 'shot' ? clipEnd(clip()) : timeline.duration
       const rate = +fps.value
+      const toLoad=range.value==='shot' || still ? [selected()] : project.shots
+      await warm(toLoad,running.signal)
+      running.signal.throwIfAborted()
       if (blender) {
         message.textContent = 'Preparing scene…'
         info.textContent = ''
-        const { renderGLB } = await import('./blender.js?v=5')
+        const { renderGLB } = await import('./blender.js?v=7')
         running.signal.throwIfAborted()
         const capture = rig.captureFrames()
+        let hasRig = false
         const blob = await renderGLB({
           width, height, fps: rate, timeline, duration, offset, upper, signal: running.signal,
           sample(seconds, aspect) {
             const { index, scene, shot, point, focus } = frameAt(seconds)
+            if (shot.rig) hasRig = true
             return { ...capture(shot, point, focus, aspect), index, scene }
           },
           progress(p) {
@@ -2715,20 +2865,42 @@ function exportsUI() {
           },
         })
         const stem = 'Draft-' + project.ratio.replace(':', 'x') + (range.value === 'shot' ? '-shot-' + two(active + 1) : '')
-        attachFile('glb', el('downloadGLB'), blob, stem + '.glb')
-        const setup = el('downloadSetup')
-        setup.href = './draft_blender.py?v=4'
+        const glb = el('downloadGLB'), setup = el('downloadSetup'), bundle = el('downloadBundle')
+        const { signal } = running
+        signal.throwIfAborted()
+        attachFile('glb', glb, blob, stem + '.glb')
+        setup.href = './draft_blender.py?v=5'
         setup.download = stem + '.py'
+        bundle.hidden = true
+        message.textContent = hasRig ? 'Packing Blender tools…' : ''
         try {
-          const response = await fetch(setup.href, { signal: running.signal })
-          if (response.ok) attachFile('blenderSetup', setup, await response.blob(), stem + '.py')
-        } catch {
-          // Leave a normal link if the setup file couldn't be preloaded.
-          running.signal.throwIfAborted()
+          const response = await fetch(setup.href, { signal })
+          if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
+            throw Error('Cannot download Blender setup.')
+          const script = await response.blob()
+          if (!script.size) throw Error('Missing Blender setup.')
+          attachFile('blenderSetup', setup, script, stem + '.py')
+          if (hasRig) {
+            const { restoreBundle } = await import('./restore-zip.js?v=1')
+            const zip = await restoreBundle(stem, blob, script, signal)
+            attachFile('blenderBundle', bundle, zip, stem + '.zip')
+            bundle.hidden = false
+          }
+        } catch (error) {
+          // Keep both standalone links available if a bundled helper is offline.
+          signal.throwIfAborted()
+          console.warn('Blender tools unavailable', error)
         }
+        signal.throwIfAborted()
+        glb.classList.toggle('primary', bundle.hidden)
+        glb.textContent = bundle.hidden ? 'Download GLB' : 'Download GLB only'
+        el('bundleHelp').hidden = bundle.hidden
+        el('setupHelp').hidden = !bundle.hidden
         el('blenderMeta').textContent = Math.ceil(rate * duration) + ' frames · ' + rate + ' fps · ' +
           (blob.size / 1e6).toFixed(1) + ' MB'
-        message.textContent = ''
+        message.textContent = hasRig && bundle.hidden
+          ? 'The restore ZIP was unavailable. Download the GLB now or export again to retry the ZIP.'
+          : ''
         scenePanel.hidden = false
         dialog.scrollTop = 0
         return
@@ -2842,13 +3014,30 @@ function exportsUI() {
   }
 }
 
+let motionPreview
+async function readPreset(name) {
+  const response=await fetch('./'+name+'.json')
+  if (!response.ok) throw Error('Could not open the In Motion preset.')
+  return normalizeProject(await response.json())
+}
+function showPreset(name) {
+  el('fps').value='24'
+  el('resolution').value='2160'
+  el('fpsLabel').textContent='24 fps'
+  showPanel(name==='motion'?'camera':'writing')
+  seek(0,true)
+  poster='full'
+  warm(project.shots).catch(e=>toast(e.message))
+}
 async function init() {
   setup()
   const restored = vault.load()
   const view = restored?.view
   el('videoSound').checked = view?.videoSound !== false
   if (!restored?.recovered && !vault.invalid()) showSaveState()
-  project = specimen(innerWidth <= 700 ? '9:16' : '16:9')
+  const requested=new URLSearchParams(location.search).get('preset')
+  const presetName=requested==='in-motion'?'motion':requested==='in-motion-type'?'letters':null
+  project = presetName ? await readPreset(presetName) : specimen(innerWidth <= 700 ? '9:16' : '16:9')
   openingPreview = JSON.stringify(project)
   for (const field of ['fps', 'resolution', 'exportQuality']) {
     if (view && Array.from(el(field).options).some((o) => o.value === view[field]))
@@ -2876,7 +3065,10 @@ async function init() {
   resize()
   bind()
   installMenus()
-  previewSpecimen()
+  if(presetName) {
+    if(project.shots[0].rig)await preload(project.shots[0].rig)
+    showPreset(presetName)
+  } else previewSpecimen()
   initialized = true
   el('loading').hidden = true
   new ResizeObserver(() => {

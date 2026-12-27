@@ -1,3 +1,4 @@
+import { rigPlayer } from './rig-presets.js'
 import { copyPixels } from './readback.js'
 import { enableP3, inkSpace, materialInk } from './ink-color.js'
 import { machinePlate } from './mill.js?v=5'
@@ -1067,6 +1068,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     if (machine) useMachine(machine)
     return baked?.ready() ?? Promise.resolve(0)
   }
+  const library = rigPlayer(renderer, () => scene.environment)
   function poseFrame(parts, shot, point, focus, lens, ratio, quick) {
     if (parts.extrude) point = { ...point, h: point.h + parts.extrude(shot, point) }
     const moved = parts.pose(shot, point)
@@ -1081,6 +1083,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     let assembly, machine
     const fixed = ortho.clone(), attached = mount.clone()
     return (shot, point, focus, ratio) => {
+      if (shot.rig) return library.sample(shot,point,ratio)
       if (!assembly || machine !== shot.machine) {
         machine = shot.machine
         assembly = buildBed(bed, 'ultra', machine, true)
@@ -1103,6 +1106,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     rig.ink(renderedPoint, detail, preview, paint)
   }
   function render(shot, point, focus, paint = true, detail = null, assembly = null) {
+    if (shot.rig) return library.render(shot,point,aspect)
     prepareFrame(shot, point, focus, paint, detail, assembly)
     if (assembly) {
       // These offsets only exist during the live draw. In particular, a
@@ -1299,7 +1303,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   const surfaceParts = new Set(['A4_2', 'Filament', 'MachinedPlate', 'Mirrors', 'GelPrint', 'BathTray'])
 
   async function exportStillGLB(frame, signal) {
-    const { renderStillGLB } = await import('./blender.js?v=6')
+    const { renderStillGLB } = await import('./blender.js?v=7')
     signal.throwIfAborted()
     const { shot, point, pose, width, height, surfaceOnly } = frame
     // Pose a separate high-detail machine. Reuse the preview lens verbatim

@@ -77,7 +77,7 @@ export function projectFiles({ vault, getProject, parse, replace, pause, offerRe
   function open() {
     pause()
     offerResume()
-    json = JSON.stringify({ ...getProject(), formatVersion: 4 }, null, 2)
+    json = JSON.stringify({ ...getProject(), formatVersion: getProject().shots.some(s=>s.rig) ? 5 : 4 }, null, 2)
     prepareFile('project', el('save'), new Blob([json], { type: 'application/json' }), 'Draft-sequence.json')
     transfer.hidden = true
     textBox.value = ''

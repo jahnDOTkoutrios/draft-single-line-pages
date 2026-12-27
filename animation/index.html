@@ -7,7 +7,7 @@
     <title>Draft Single Line · Animation Studio</title>
     <meta name="description" content="Animate six machines, from pen plotter to gel printer. Export a ray-traced PNG, video or animated GLB for Blender." />
     <link rel="icon" href="../mark.svg" />
-    <link rel="stylesheet" href="style.css?v=18" />
+    <link rel="stylesheet" href="style.css?v=20" />
     <link rel="stylesheet" href="../assets/checkbox.css?v=1" />
     <link rel="stylesheet" href="../assets/focus.css?v=1" />
     <script type="importmap">{
@@ -15,14 +15,14 @@
         "./draft.js": "./draft.js?v=6701074dddbc",
         "./gel-outlines.js": "./gel-outlines.js?v=01e5658a6f07",
         "./gel-style-outlines.js": "./gel-style-outlines.js?v=794893a36fb3",
-        "./sequence.js?v=6": "./sequence.js?v=24",
-        "./sequence.js?v=7": "./sequence.js?v=24",
-        "./sequence.js?v=19": "./sequence.js?v=24",
-        "./sequence.js?v=20": "./sequence.js?v=24"
+        "./sequence.js?v=6": "./sequence.js?v=25",
+        "./sequence.js?v=7": "./sequence.js?v=25",
+        "./sequence.js?v=19": "./sequence.js?v=25",
+        "./sequence.js?v=20": "./sequence.js?v=25"
       }
     }</script>
     <script type="module" src="../assets/focus.js?v=1"></script>
-    <script type="module" src="app.js?v=70"></script>
+    <script type="module" src="app.js?v=72"></script>
   </head>
   <body>
     <header>
@@ -279,6 +279,7 @@
             id="canvas"
             aria-label="3D machine preview. Drag to orbit, scroll to zoom. Play or double-click to return to the saved camera."
           ></canvas>
+          <div id="still" hidden><video muted playsinline preload="metadata"></video><span>Original V2</span></div>
           <span class="corner"></span><span class="corner"></span><span class="corner"></span
           ><span class="corner"></span>
         </div>
@@ -427,6 +428,10 @@ Machine</button>
             <button type="button" class="primary" id="insertShot">+ Add shot here</button>
           </section>
           <section id="writingPanel">
+              <div id="rigTiming" class="section" hidden>
+                <h3 id="rigName"></h3>
+                <button type="button" class="wide" id="rigCamera">Edit camera</button>
+              </div>
             <div class="section text">
               <p id="missing" hidden></p>
               <div class="row triplet">
@@ -616,13 +621,31 @@ Machine</button>
                     <option>ss03</option>
                     <option>ss04</option>
                     <option>ss06</option>
-                    <option>ss09</option>
+                    <option>ss09</option><option value="ss13">Modular · ss13</option>
                   </select>
                 </div>
               </div>
             </div>
           </section>
           <section id="cameraPanel" hidden>
+            <details id="library">
+              <summary>Rig presets <span id="rigLabel"></span></summary>
+              <div class="section">
+              <div class="line">
+                <div class="select"><select id="takePicker" aria-label="Choose a rig preset"></select></div>
+                <button id="insertTake" class="primary" aria-label="Add rig after selected shot">+ Add</button>
+              </div>
+              <label id="referenceLabel">Attach V2 movie for comparison
+                <input id="referenceFile" type="file" accept="video/*" hidden />
+              </label>
+              <div class="line" id="compareRow" hidden>
+                <button id="compareTake" aria-pressed="false" title="Show the original V2 frame for this preset">Original V2</button>
+                <button id="playMix" aria-pressed="false" title="Play the original mix at its original time">Mix off</button>
+                <audio id="soundtrack" preload="none"></audio>
+              </div>
+              <p id="rigHelp">Add an animated rig after the current shot.</p>
+              </div>
+            </details>
             <div class="section" id="sceneSettings">
               <div class="line">
                 <label for="camera" id="sceneLabel">Scene 01</label>
@@ -1464,6 +1487,14 @@ Paste JSON</button>
           </svg>
           Overprints · Reel 9:16
         </button>
+        <div class="motionEdit">
+          <button id="openMotion">In Motion · 30 rigs</button>
+          <a href="?preset=in-motion" aria-label="Copy link to In Motion · 30 rigs" title="Share this original preset">Copy link</a>
+        </div>
+        <div class="motionEdit">
+          <button id="openLetters">In Motion · Editable type</button>
+          <a href="?preset=in-motion-type" aria-label="Copy link to In Motion · Editable type" title="Share this original preset">Copy link</a>
+        </div>
         <button id="study"><!-- @license lucide-static v1.93.0 - ISC -->
 <svg aria-hidden="true" class="icon icon-cuboid"
   class="lucide lucide-cuboid"
@@ -1640,9 +1671,11 @@ Last export</button>
         <div id="blenderResult" hidden>
           <h3>Blender scene ready</h3>
           <p id="blenderMeta"></p>
+          <a id="downloadBundle" class="primary wide" hidden>Download GLB + restore tool (.zip)</a>
           <a id="downloadGLB" class="primary wide">Download GLB</a>
-          <a id="downloadSetup" class="wide" href="./draft_blender.py?v=4" download>Download Blender setup</a>
-          <p>Save both files together. In Blender 5, open the .py file in the Scripting workspace and choose Run Script. This sets up the camera cuts, zoom, timing and Cycles lighting.</p>
+          <a id="downloadSetup" class="wide" href="./draft_blender.py?v=5" download>Download Blender setup</a>
+          <p id="bundleHelp" hidden>Extract the ZIP and open Restore Blender Rigs.command on Mac. It applies your camera edits to copies of the original In Motion V2 scenes. For other platforms or a lightweight preview, see Read me.txt.</p>
+          <p id="setupHelp">Save both files together. In Blender 5, open the .py file in the Scripting workspace and choose Run Script. This sets up the camera cuts, zoom, timing and Cycles lighting.</p>
           <button id="newSceneExport" class="wide">Back to settings</button>
         </div>
         <div id="exportResult" hidden>

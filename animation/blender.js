@@ -290,7 +290,9 @@ export function renderStillGLB({ width, height, shot, lens }, model, signal) {
 export async function renderGLB({ width, height, fps = 24, duration, offset, upper, timeline, sample, signal, progress, still }) {
   const frames = still ? 1 : Math.ceil(fps * duration)
   if (!Number.isSafeInteger(frames) || frames < 1) throw new Error('Choose a valid timeline length.')
-  const file = glbFile({ width, height, fps, frames, cameras: [], still })
+  const rigs = []
+  const file = glbFile({ width, height, fps, frames, cameras: [], rigs, still })
+  let previousRig
   let model, machine, camera, cut, perspective, previous, sheet, ink, material
   const marks = []
   function finishSheet(end) {
@@ -302,8 +304,14 @@ export async function renderGLB({ width, height, fps = 24, duration, offset, upp
     signal.throwIfAborted()
     // Match video sampling, including its exact end pose and cut boundary.
     const seconds = still?.seconds ?? Math.min(upper, offset + (frame === frames - 1 ? duration : frame / fps))
-    const { model: next, camera: lens, index, scene } = sample(seconds, width / height)
+    const { model: next, camera: lens, index, scene, rigSample } = sample(seconds, width / height)
     const clip = timeline.clips[index]
+    if (rigSample) {
+      const {id,name,unit,native} = rigSample
+      if(previousRig!==clip) rigs.push({id,name,unit,first:frame,samples:[]})
+      rigs.at(-1).samples.push(native)
+    }
+    previousRig=rigSample?clip:null
     if (next !== model) {
       machine?.finish(frame - 1)
       model = next
@@ -323,7 +331,7 @@ export async function renderGLB({ width, height, fps = 24, duration, offset, upp
       sheet = inkSheet(timeline, index)
       ink = null
       previous = null
-      if (clip.machine === 'plotter' || clip.machine === 'sewing') {
+      if (!clip.shot?.rig && (clip.machine === 'plotter' || clip.machine === 'sewing')) {
         const name = clip.machine === 'plotter' ? 'Draft ink' : 'Thread'
         ink = file.node(name)
         material = file.material({ name, roughness: 0.79, side: 2 })

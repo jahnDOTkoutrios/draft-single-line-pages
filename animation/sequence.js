@@ -1,3 +1,4 @@
+import { presetMotion } from './rig-presets.js'
 import { machines, machineOf, gelParkHeight, readTool, millDepth, doublePen, nibOffset, secondInk } from './machines.js?v=36'
 import { markSurface, prepareMarks, drawMark } from './process.js'
 import { gelBounds, gelMovement, gelSpacing } from './gel-print.js?v=9'
@@ -251,7 +252,7 @@ export function compile(project) {
   const clips = []
   let bath, recorded
   for (const [i, shot] of project.shots.entries()) {
-    if (i === 0 || shot.fresh || machineOf(shot) !== machineOf(project.shots[i - 1])) {
+    if (i === 0 || shot.rig || project.shots[i-1]?.rig || shot.fresh || machineOf(shot) !== machineOf(project.shots[i - 1])) {
       from = { x: park.x, z: park.z, h: shot.machine === 'gel' ? gelParkHeight : lift }
       layerStart = i
       bath = null
@@ -268,11 +269,13 @@ export function compile(project) {
     const swap =
       !!previous &&
       (previous.tool !== shot.tool || (machineOf(shot) !== 'drill' && previous.color !== shot.color))
-    const motion = movement(shot, from, park, swap, undefined, bath)
+    const motion = shot.rig ? presetMotion(shot) : movement(shot, from, park, swap, undefined, bath)
     const start = Math.max(cursor, shot.startAt ?? 0),
       write = start + shot.delay
     const finish = write + motion.base / shot.speed
-    const end = Math.max(start + 0.1, finish + shot.hold)
+    const rawEnd = Math.max(start + 0.1, finish + shot.hold)
+    const aligned = Math.round(rawEnd*24)/24
+    const end = Math.abs(rawEnd-aligned)<1e-9 ? aligned : rawEnd
     from = motion.points.at(-1)
     cursor = end
     clips.push({ ...motion, start, write, finish, end, shot, previous, layerStart })
@@ -328,7 +331,7 @@ export function focusPoint(clip, time) {
 
 export function currentClip(timeline, time) {
   // Hold the previous sheet and camera across gaps, even before a fresh sheet.
-  return Math.max(0, timeline.clips.findLastIndex(clip => time >= clip.start))
+  return Math.max(0, timeline.clips.findLastIndex(clip => time + 1e-10 >= clip.start))
 }
 
 export function cleanChanges(changes, machine = 'plotter') {

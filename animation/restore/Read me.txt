@@ -1,0 +1,52 @@
+Draft Single Line • Animation Studio
+Restore Blender rigs
+
+Extract the whole ZIP. The GLB works on its own as a lightweight animated scene.
+For a preview with camera cuts and lighting, open the .py file beside the GLB
+in Blender 5's Scripting workspace and choose Run Script.
+
+For full detail, use the restore tool below. It transfers your camera edits to
+copies of the original In Motion 4K V2 shots. It runs locally in Blender 5.
+
+What you need
+  Your original 4K V2 project, or the Sources folder from Studio V2, containing
+  Scenes/*.blend and Edit/Camera map.json. These private files stay on your
+  computer. The download does not include them.
+
+On macOS
+  1. Double-click Restore Blender Rigs.command in the extracted folder.
+  2. With one GLB beside it, the launcher selects that file. Otherwise choose
+     your Studio GLB. Keep Helpers/relink.py inside the Helpers folder.
+  3. The launcher checks these folders first.
+       ~/Downloads/Draft - In Motion - Studio V2/Sources
+       ~/Downloads/Draft - In Motion - 4K V2
+     It also checks alongside the extracted files and asks you to choose
+     the source folder if needed.
+  4. Find the new Restored Blender Rigs folder beside your GLB, or just
+     outside the original project if the GLB was inside it. Existing folders
+     and original scenes are left intact.
+
+If your ZIP utility drops the executable permission, open Terminal in the
+extracted folder and run the following command.
+
+  /bin/zsh -f "./Restore Blender Rigs.command"
+
+For other systems, use a terminal in the extracted folder. Replace the example
+paths with your Blender executable, exported GLB and original source directory.
+Choose a new output folder outside the source directory. This is one command.
+
+  blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P Helpers/relink.py -- "Studio.glb" "/path/to/Sources" "Restored rigs"
+
+You can append a shot ID such as 01b to restore only that shot.
+
+Using your scenes
+  Each restored .blend has a new active camera with editable keyframes.
+  The original animation, cameras and frame rate remain in the file. Camera
+  map.json lists edit order and fractional source frames at the export fps.
+  For exact timing, use the source frames listed for each take.
+
+  Only In Motion rig shots restore. Regular lettering and machine shots stay
+  in the GLB. Use the direct Studio export because converting it through
+  another editor may remove the camera data. If a camera moves while the same
+  source frame is held, split that hold into separate takes before exporting.
+  This tool creates scene files. It does not render video or restore audio.
