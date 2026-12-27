@@ -52,9 +52,15 @@
   font-size: 14px;
   white-space: nowrap;
 }
+main:not(.compact) #lineTools { margin-top: var(--hint-space, 0px); }
 main.compact.wide #lineTools {
   max-width: calc(100% - 2 * (var(--side) + var(--control) + var(--space)));
 }
+/* Below the corner buttons, share their outer edges and give the
+   spacing controls the extra width. In landscape the buttons flank the bar. */
+main.compact:not(.wide) #lineTools { width: 100%; }
+main.compact:not(.wide) #lineTools.style-only #stylePicker,
+main.compact:not(.wide) #lineTools :is(label, input[type=range]) { flex: 1; }
 #stylePicker {
   position: relative;
   display: flex;

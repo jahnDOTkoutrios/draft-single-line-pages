@@ -1,5 +1,5 @@
 import { familyName } from './families.js'
-import { axisControls } from './font-axes.js?v=4'
+import { axisControls } from './font-axes.js?v=5'
 import { readVariableSVG } from './variable-svg.js?v=1'
 
 // Some Segmentor positions have 47,011 units of strokes in a single
@@ -157,7 +157,7 @@ export function fontDrop({ changeFamily, words, readText, guide, request }) {
   el('loadFont').onclick = () => upload.click()
   el('playSpecimen').onclick = async () => {
     try {
-      const { playSpecimen } = await import('./specimen.js?v=3')
+      const { playSpecimen } = await import('./specimen.js?v=4')
       if (!blocked() && !el('styleMenu').inert) playSpecimen(activeId, request)
     } catch {
       el('hint').textContent = 'Could not open the specimen. Try again.'

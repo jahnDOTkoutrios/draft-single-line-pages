@@ -75,10 +75,6 @@
   }
   #lineTools.single-word #fontAxes:has(#axisChoice:disabled)::before { height: 20px; }
   #lineTools.single-word #axisChoice:disabled { padding-inline: 8px; }
-  #lineTools.single-word #axisChoice:disabled ~ #axisValue {
-    min-width: calc(var(--digits) * 1ch + 16px);
-    padding-inline: 6px 10px;
-  }
   @media (prefers-reduced-motion: no-preference) {
     main #stage #lineTools.single-word:not([inert]) label {
       transition: padding-right .25s var(--fold), transform .32s var(--delay) var(--wake), opacity .16s var(--delay);
@@ -114,15 +110,7 @@
 #axisChoice .chevron { width: 16px; height: 16px; }
 #axisChoice:disabled .chevron { display: none; }
 #axisChoice[aria-expanded=true] .chevron { transform: scaleY(-1); }
-#fontAxes #fontAxis { flex: 1; }
-#axisValue {
-  flex: none;
-  justify-content: flex-end;
-  min-width: max(6ch, var(--digits) * 1ch + 24px);
-  padding: 0 14px 0 10px;
-  color: #656565;
-}
-#axisValue.changed { color: var(--ink); }
+#fontAxes #fontAxis { flex: 1; margin-right: 14px; }
 #axisMenu {
   left: 0;
   width: min(240px, 100%);
@@ -155,7 +143,7 @@
   margin-right: 6px;
 }
 @media (hover: hover) {
-  #axisChoice:enabled:hover .chevron, #fontAxes #axisValue.changed:hover { color: #008dd9; }
+  #axisChoice:enabled:hover .chevron { color: #008dd9; }
   #axisMenu button:hover { background: #0000000a; }
 }
 
@@ -227,7 +215,6 @@
 @media (max-width: 400px) {
   #drawingChoice { width: 107px; gap: 4px; }
   #drawingChoice:not([hidden]) ~ #axisChoice { gap: 3px; padding-right: 7px; }
-  #drawingChoice:not([hidden]) ~ #axisValue { padding-inline: 6px 10px; min-width: calc(var(--digits) * 1ch + 16px); }
 }
 @media (max-width: 359px) {
   #drawingChoice:not([hidden]) ~ #axisChoice span span { display: none; }

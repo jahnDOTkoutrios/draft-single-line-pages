@@ -10,6 +10,10 @@ import { readVariableSVG } from '../assets/variable-svg.js'
 const read = name => readFileSync(new URL('../assets/fonts/' + name + '.svg', import.meta.url), 'utf8')
 const glyphs = svg => svg.match(/<glyph [^>]+\/>/g)
 
+test('an already open plotter can request Offgrid using the previous URL', () => {
+  assert.equal(read('Offgrid-Thin-Thin-Variable'), read('Offgrid-Variable'))
+})
+
 test('Offgrid Width reproduces every path and advance in both static fonts', () => {
   const variable = readVariableSVG(read('Offgrid-Variable'))
   assert.deepEqual(variable.axes, [{ tag: 'wdth', name: 'Width', min: 0, default: 0, max: 200 }])

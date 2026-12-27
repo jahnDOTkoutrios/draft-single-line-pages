@@ -60,26 +60,23 @@
   touch-action: manipulation;
 }
 #specimen .cinema.dark { background: #303840; }
-#specimen .screen { opacity: 0; }
+#specimen .screen { opacity: 0; touch-action: pan-y pinch-zoom; }
 #specimen .screen.visible { opacity: 1; }
 #specimen canvas:nth-child(2) { display: none; }
 #specimen video {
   margin: auto;
   width: 100cqw;
   height: auto;
-  aspect-ratio: 16 / 9;
   object-fit: contain;
   /* Blend just the empty margin into the sampled surface. */
   mask-image: linear-gradient(transparent, black 1.6% 98.4%, transparent);
 }
-@container specimen (min-aspect-ratio: 16/9) {
-  #specimen canvas:first-child { display: none; }
-  #specimen canvas:nth-child(2) { display: block; }
-  #specimen video {
-    width: auto;
-    height: 100cqh;
-    mask-image: linear-gradient(to right, transparent, black 2.5% 97.5%, transparent);
-  }
+#specimen .sides canvas:first-child { display: none; }
+#specimen .sides canvas:nth-child(2) { display: block; }
+#specimen .sides video {
+  width: auto;
+  height: 100cqh;
+  mask-image: linear-gradient(to right, transparent, black 2.5% 97.5%, transparent);
 }
 #specimen .transport, #specimen .notice {
   position: absolute;

@@ -163,13 +163,12 @@ export function axisControls(loadFont, guide) {
         <span></span><svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"/></svg>
       </button>
       <input id="fontAxis" type="range" aria-keyshortcuts="0" />
-      <button id="axisValue" type="button"></button>
       <div id="axisMenu" role="menu" aria-label="Font axes" hidden></div>
       <span id="axisOverlap" role="status" hidden>Over 1000 · Strokes may overlap</span>
     </div></div>
   `)
   const panel = el('fontAxes'), trigger = el('axisChoice'), menu = el('axisMenu')
-  const slider = el('fontAxis'), output = el('axisValue')
+  const slider = el('fontAxis')
   let variable, axis, values, preview, frame
   const drawing = el('drawingChoice'), presets = el('drawingMenu')
   const toggle = picker(trigger, menu, () => drawing.hidden ? 1 : 3)
@@ -180,9 +179,6 @@ export function axisControls(loadFont, guide) {
   function refresh() {
     const n = slider.valueAsNumber
     slider.style.setProperty('--fill', (n - axis.min) / (axis.max - axis.min) * 100 + '%')
-    output.textContent = format.format(n)
-    output.setAttribute('aria-label', label(axis) + ' ' + output.textContent + ', reset to ' + axis.default)
-    output.classList.toggle('changed', n !== axis.default)
     slider.dispatchEvent(new Event('axisrefresh'))
     if (drawing.hidden) return
     const weights = tags.map(tag => tag === axis.tag ? n : values[tag])
@@ -208,17 +204,12 @@ export function axisControls(loadFont, guide) {
       name.replaceChildren(prefix, a.tag[0])
     }
     trigger.setAttribute('aria-label', label(a))
-    trigger.title = label(a) + ' (' + a.tag + ')'
     slider.setAttribute('aria-label', label(a))
     slider.min = a.min
     slider.max = a.max
     slider.step = [a.min, a.max, a.default, values[a.tag]].every(Number.isInteger) &&
       a.max - a.min >= 100 ? '1' : 'any'
     slider.value = values[a.tag]
-    // Keep the slider length constant as the number of digits changes.
-    const digits = Math.max(String(Math.floor(a.min)).length, String(Math.ceil(a.max)).length)
-    output.style.setProperty('--digits', digits + (slider.step === 'any' ? 4 : 0))
-    output.title = 'Reset to ' + format.format(a.default)
     for (const row of menu.children) row.setAttribute('aria-checked', String(row.value === a.tag))
     refresh()
   }
@@ -289,13 +280,14 @@ export function axisControls(loadFont, guide) {
   slider.addEventListener('touchend', () => {
     setTimeout(() => { if (changed && variable) commit() }, 0)
   }, { passive: true })
-  output.onclick = slider.ondblclick = () => {
+  function resetAxis() {
     slider.value = axis.default
     refresh()
     commit()
   }
+  slider.ondblclick = resetAxis
   slider.onkeydown = e => {
-    if (e.key === '0' && !e.ctrlKey && !e.metaKey && !e.altKey) output.click()
+    if (e.key === '0' && !e.ctrlKey && !e.metaKey && !e.altKey) resetAxis()
   }
 
   return {

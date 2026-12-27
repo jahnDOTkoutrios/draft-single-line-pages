@@ -22,13 +22,15 @@ Choose **Aa** or press **Alt + ↓** in the text field. The first dropdown selec
 
 - **Draft Mono** and **Draft Text** offer **Original**, **Geometric** and **Modular** with fixed and proportional spacing respectively.
 - **Chesa** offers **Regular** and **Serif**.
-- **Offgrid** offers **Regular** (0), **Mid** (100) and **Wide** (200). Drag **Width** to choose any value in between. The preset reads **Custom** between steps. Click the value to reset.
+- **Offgrid** offers **Regular** (0), **Mid** (100) and **Wide** (200). Drag **Width** to choose any value in between. The preset reads **Custom** between steps. Choose **Regular** to reset the width.
 
-Choose **Play Specimen** in the typeface menu to loop the selected [Jahn Single Line Fonts](https://github.com/jahnDOTkoutrios/jahn-single-line-fonts) specimen. Each six-second loop loads on demand at 1080p. Use **Space** to pause or resume, **←** and **→** to step through the eight boards, and **Escape** to return to the placement bar.
+Choose **Play Specimen** in the typeface menu to loop the selected [Jahn Single Line Fonts](https://github.com/jahnDOTkoutrios/jahn-single-line-fonts) specimen. Swipe left for the next board or right for the previous one. Tap to reveal the controls, then tap the video to pause or resume. On a keyboard, use **←** and **→** to change boards, **Space** to pause or resume, and **Escape** to return to the placement bar.
+
+Each of the eight six-second loops has a portrait (1080 × 1920) and a landscape (1920 × 1080) composition. Only the active board loads, in the layout that fits the viewer. Rotating the screen keeps your place, even while paused.
 
 To use your own SVG font, drop the file onto the plotter or choose **Open SVG font…** in the menu. The browser reads the font locally for this session. Use an SVG font with Unicode glyphs or a Draft SVG with named glyph groups, up to 8 MB and 4,096 glyphs. If the font lacks any of the current letters, the plotter shows a sample it can draw.
 
-For a variable SVG exported by Centreline, open **Aa**, choose an axis and drag the slider. Click its value to reset that axis. Each pass keeps its own drawing, so you can print another variation on top. For Segmentor 01, choose **Drawing A** through **J** or mix the nine axes. Values that add up to more than 1000 can push strokes beyond the preset drawings. The extra axis data is experimental and specific to Centreline. Other SVG fonts open as static drawings.
+For a variable SVG exported by Centreline, open **Aa**, choose an axis and drag the slider. Double-click the slider or press **0** while it has focus to reset that axis. Each pass keeps its own drawing, so you can print another variation on top. For Segmentor 01, choose **Drawing A** through **J** or mix the nine axes. Values that add up to more than 1000 can push strokes beyond the preset drawings. The extra axis data is experimental and specific to Centreline. Other SVG fonts open as static drawings.
 
 Choose **+** beside the six colour swatches to mix a colour or enter a three- or six-digit hex code. Press **✓** or **Enter** to apply it, or **Escape** to cancel. Each machine remembers its last custom colour until you reload. With the **Double fineliner**, choose **Left** or **Right** to set each nib separately.
 

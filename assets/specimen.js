@@ -1,4 +1,4 @@
-// Import this viewer on demand. Only the arrows change the active specimen.
+// Import this viewer on demand. Each board loops until the viewer navigates.
 const boards = [
   ['mono', 'draft-mono', 'Draft Mono'],
   ['proportional', 'draft-proportional', 'Draft Text'],
@@ -10,6 +10,14 @@ const boards = [
   ['variable', 'offgrid-variable', 'Offgrid Variable'],
 ]
 
+// Let small taps reach the click handler. Longer drags consume the click
+// even when they are too short or too vertical to change the board.
+export function swipeStep(dx, dy) {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 12) return null
+  if (Math.abs(dx) < 44 || Math.abs(dx) <= Math.abs(dy) * 1.5) return 0
+  return dx < 0 ? 1 : -1
+}
+
 // The portfolio already yields its terminal switch to the export overlay.
 function notifyHost(open) {
   if (window.parent !== window && document.querySelector('meta[name="plotter-viewport"]'))
@@ -17,8 +25,7 @@ function notifyHost(open) {
 }
 
 // Extend the light and shade at the edges of the seated board. Capture once
-// per clip, without reading back pixels or decoding a second video. CSS
-// selects the correct pair of edges when the device rotates.
+// per clip, without reading back pixels or decoding a second video.
 function extendSurface(screen, video) {
   const { videoWidth: w, videoHeight: h } = video
   const [ends, sides] = screen.querySelectorAll('canvas')
@@ -58,7 +65,10 @@ export function playSpecimen(id, onClose) {
   const message = dialog.querySelector('.notice')
   const [prev, toggle, next, close] = dialog.querySelectorAll('button')
   const events = new AbortController()
-  let current, displayed, position, timer, loading, fullscreen = false, closing = false
+  const missingPortraits = new Set()
+  let position = Math.max(0, boards.findIndex(([key]) => key === id))
+  let current, displayed, aspect, timer, loading, resizeTimer, fullscreen = false, closing = false
+  let phase = 0, requestedPortrait
   function reveal() {
     if (closing) return
     clearTimeout(timer)
@@ -93,7 +103,8 @@ export function playSpecimen(id, onClose) {
   }
   function release(video) {
     if (!video) return
-    video.onplaying = video.onerror = video.onpause = null
+    video.onplay = video.onplaying = video.onerror = video.onpause = null
+    video.onloadedmetadata = video.onloadeddata = video.onseeked = null
     video.pause()
     video.removeAttribute('src')
     video.load()
@@ -103,22 +114,54 @@ export function playSpecimen(id, onClose) {
     if (closing) return
     const direction = index < position ? -1 : 1
     position = (index + boards.length) % boards.length
+    if (!aspect) return
     const [, file, name] = boards[position]
     caption(name, direction)
     if (!displayed) cinema.classList.toggle('dark', file === 'draft-mono')
+    phase = 0
+    load(false)
+  }
+  function portrait() {
+    return aspect < 1 && !missingPortraits.has(position)
+  }
+  function fit() {
+    if (displayed) screen.classList.toggle('sides', aspect >= displayed.videoWidth / displayed.videoHeight)
+  }
+  function reframe(paused) {
+    if (current === displayed && current.duration)
+      phase = (current.currentTime / current.duration) % 1
+    load(paused)
+  }
+  function load(paused) {
+    const [, file, name] = boards[position]
+    const tall = portrait()
+    requestedPortrait = tall
+    const path = tall ? 'portrait/' + file + '.mp4?v=1' : file + '.mp4?v=3'
+    const src = new URL('./specimens/' + path, import.meta.url).href
     clearTimeout(loading)
     message.textContent = ''
     // Hold the outgoing frame until its replacement can play. Never
     // request other clips just because the menu or viewer is open.
     if (current !== displayed) release(current)
     displayed?.pause()
+    // A quick turn back (or a missing portrait) can reuse the held frame.
+    if (displayed?.src === src) {
+      current = displayed
+      if (paused) state(false)
+      else resume()
+      return
+    }
     const video = document.createElement('video')
     current = video
+    video.preload = 'auto'
     video.muted = video.playsInline = video.loop = true
     video.hidden = true
     video.setAttribute('aria-label', name)
-    video.onplaying = () => {
-      if (closing) return
+    video.onloadedmetadata = () => {
+      if (phase && Number.isFinite(video.duration)) video.currentTime = phase * video.duration
+    }
+    function present() {
+      if (closing || video !== current || video.seeking || video.readyState < 2) return
       clearTimeout(loading)
       if (displayed !== video) {
         extendSurface(screen, video)
@@ -126,22 +169,54 @@ export function playSpecimen(id, onClose) {
         video.hidden = false
         release(displayed)
         displayed = video
+        fit()
         screen.classList.add('visible')
       } else if (cinema.classList.contains('idle') && !message.textContent) return
       message.textContent = ''
-      state(true)
+      state(!video.paused)
     }
-    video.onpause = () => { if (video === current) state(false) }
+    video.onplaying = present
+    // A paused rotation still needs to paint the matching decoded frame.
+    // WebKit can also fire playing before it finishes the initial seek.
+    video.onloadeddata = video.onseeked = () => { if (video !== displayed) present() }
+    // A tap during loading should still apply if we need the fallback.
+    video.onplay = () => { paused = false }
+    video.onpause = () => {
+      if (video !== current) return
+      if (!video.error) paused = true
+      state(false)
+    }
     video.onerror = () => {
+      if (closing || video !== current) return
+      if (tall) {
+        missingPortraits.add(position)
+        reframe(paused)
+        return
+      }
       clearTimeout(loading)
       message.textContent = 'Could not load this specimen.'
       state(false)
     }
     loading = setTimeout(() => { message.textContent = 'Loading…' }, 450)
     screen.append(video)
-    video.src = new URL('./specimens/' + file + '.mp4?v=3', import.meta.url)
-    resume()
+    video.src = src
+    if (paused) state(false)
+    else resume()
   }
+  // Observe the cinema's content box, which excludes the portfolio's
+  // extra area behind iOS browser bars. Wait for its first measurement
+  // before requesting a movie, and let transient rotation sizes settle.
+  const sizing = new ResizeObserver(([{ contentRect: { width, height } }]) => {
+    if (closing || !width || !height) return
+    aspect = width / height
+    if (!current) return start(position)
+    fit()
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => {
+      if (closing || portrait() === requestedPortrait) return
+      reframe(current.paused)
+    }, 100)
+  })
   function resume() {
     const video = current
     state(true)
@@ -155,6 +230,7 @@ export function playSpecimen(id, onClose) {
   prev.onclick = () => start(position - 1)
   next.onclick = () => start(position + 1)
   toggle.onclick = () => {
+    if (!current || closing) return
     if (current.error) start(position)
     else if (current.paused) resume()
     else current.pause()
@@ -178,6 +254,23 @@ export function playSpecimen(id, onClose) {
     dismiss()
   }
   screen.onclick = () => cinema.classList.contains('idle') ? reveal() : toggle.click()
+  // Keep taps and the transport independent of single-finger swipes.
+  // A second contact anywhere in the viewer cancels the whole gesture.
+  let swipe
+  dialog.ontouchstart = e => {
+    const finger = e.touches[0]
+    swipe = e.touches.length === 1 && screen.contains(e.target) ? { x: finger.clientX, y: finger.clientY } : null
+  }
+  dialog.ontouchcancel = () => { swipe = null }
+  dialog.ontouchend = e => {
+    if (!swipe) return
+    const finger = e.changedTouches[0]
+    const step = swipeStep(finger.clientX - swipe.x, finger.clientY - swipe.y)
+    swipe = null
+    if (step === null) return
+    if (e.cancelable) e.preventDefault()
+    if (step) start(position + step)
+  }
   cinema.onpointermove = e => { if (e.pointerType === 'mouse') reveal() }
   dialog.onkeydown = e => {
     e.stopPropagation()
@@ -193,6 +286,8 @@ export function playSpecimen(id, onClose) {
   }, { signal: events.signal })
   dialog.onclose = () => {
     events.abort()
+    sizing.disconnect()
+    clearTimeout(resizeTimer)
     notifyHost(false)
     clearTimeout(timer)
     clearTimeout(loading)
@@ -216,5 +311,5 @@ export function playSpecimen(id, onClose) {
   // phones without the element fullscreen API.
   if (document.fullscreenEnabled && !document.fullscreenElement)
     cinema.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})
-  start(Math.max(0, boards.findIndex(([key]) => key === id)))
+  sizing.observe(cinema)
 }

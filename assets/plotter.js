@@ -9,7 +9,7 @@ import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
 import { layout, readText, defaultGap, setGelForm } from './type.js?v=21'
 import { selectFamily, familyName, keepPrintedGlyphs } from './families.js'
-import { fontDrop } from './font-drop.js?v=7'
+import { fontDrop } from './font-drop.js?v=8'
 import { fontPicker } from './font-picker.js?v=4'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
@@ -45,6 +45,11 @@ let active,
   size = 100,
   anchor = null
 const lineTools = el('lineTools')
+// Some messages wrap. Leave room below the text field without changing
+// the camera framing or the position of the field itself.
+new ResizeObserver(([{ contentRect }]) => {
+  lineTools.style.setProperty('--hint-space', contentRect.height ? contentRect.height + 10 + 'px' : '0px')
+}).observe(el('hint'))
 const lineGap = el('lineGap')
 const letterGap = el('letterGap')
 const typeStyle = el('typeStyle')
@@ -520,7 +525,7 @@ function picker(button, menu, region = menu, onClose, secondary) {
       if (!expanded() || triggers.some(item => item.contains(e.target)) || region.contains(e.target) || e.target.closest('#specimen')) return
       // Keep the font list available for comparison while dragging or
       // resetting an axis. A separate axis or drawing menu replaces it.
-      if (menu === styleMenu && e.target.closest('#fontAxis, #axisValue, #axisChoice:disabled')) return
+      if (menu === styleMenu && e.target.closest('#fontAxis, #axisChoice:disabled')) return
       open(false)
     })
   // Pointer activation doesn't always give the button keyboard focus.
