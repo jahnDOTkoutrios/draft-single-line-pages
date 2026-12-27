@@ -1,5 +1,5 @@
 import { familyName } from './families.js'
-import { axisControls } from './font-axes.js?v=1'
+import { axisControls } from './font-axes.js?v=2'
 import { readVariableSVG } from './variable-svg.js?v=1'
 
 // Some Segmentor positions have 47,011 units of strokes in a single
@@ -36,10 +36,10 @@ function fitSegmentor(source, values) {
 
 const el = id => document.getElementById(id)
 
-export function fontDrop({ changeFamily, picker, words, readText, guide }) {
+export function fontDrop({ changeFamily, words, readText, guide }) {
   el('styleOptions').insertAdjacentHTML('beforeend', `
     <div id="fontActions" role="group" aria-label="SVG fonts">
-      <button type="button" role="menuitem" id="loadFont" tabindex="-1" title="Open or drop an SVG font on the plotter">
+      <button type="button" role="menuitem" id="loadFont" tabindex="-1">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12V2M6 6l4-4 4 4M3 12v4h14v-4"/></svg>
         Open SVG font…
       </button>
@@ -55,15 +55,16 @@ export function fontDrop({ changeFamily, picker, words, readText, guide }) {
 
   // A small alphabet may have no letters in common with the current text.
   // Restore that text on switching back unless the user edited the sample.
-  let sample, proof, previous
+  const installed = new Map()
+  let proof, previous
   function prepareFontSample(id) {
     if (proof && words.value === proof) words.value = previous
     proof = null
-    if (id !== 'custom') return
+    if (!installed.has(id)) return
     const { text, missing } = readText()
     if (missing.length || !text) {
       previous = words.value
-      words.value = proof = sample
+      words.value = proof = installed.get(id).sample
     }
   }
 
@@ -86,9 +87,19 @@ export function fontDrop({ changeFamily, picker, words, readText, guide }) {
   })
 
   // Moving an axis installs a new instance without reinitializing the menu.
-  const axes = axisControls(getText => loadFont(getText, undefined, true), guide)
+  let activeId = 'mono'
+  const axes = axisControls(getText => loadFont(getText, undefined, activeId, true), guide)
   let current = 0
-  async function loadFont(getText, text, adjusting = false) {
+  function selectFont(id, getText) {
+    if (getText && !installed.has(id)) return loadFont(getText, undefined, id)
+    // A later choice always wins, even while an earlier file is in flight.
+    current++
+    if (id === activeId) return
+    changeFamily(id)
+    activeId = id
+    axes.setFont(installed.get(id)?.variable, familyName())
+  }
+  async function loadFont(getText, text, id = 'custom', adjusting = false) {
     const ticket = ++current
     try {
       let source = await getText()
@@ -104,15 +115,17 @@ export function fontDrop({ changeFamily, picker, words, readText, guide }) {
         } else source = fitSegmentor(source)
       }
       // The parser and polygon library are only needed for custom fonts.
-      const { installSVG } = await import('./svg-font.js?v=1')
+      const { installSVG } = await import('./svg-font.js?v=2')
       if (ticket !== current) throw new Error('Another font was selected.')
       if (blocked()) throw new Error('Close the export preview to open a font.')
-      changeFamily('custom', () => {
-        sample = installSVG(source)
+      changeFamily(id, () => {
+        const sample = installSVG(source, id)
+        if (!adjusting) installed.set(id, { sample, variable })
         if (typeof text === 'string' && text.trim()) words.value = text.slice(0, 80)
       })
+      activeId = id
       if (!adjusting) {
-        axes.setFont(variable)
+        axes.setFont(variable, familyName())
         ready.disconnect()
         if (variable && (type.disabled || stage.inert)) {
           if (type.disabled) {
@@ -127,7 +140,6 @@ export function fontDrop({ changeFamily, picker, words, readText, guide }) {
     } catch (error) {
       const message = error.message || 'Could not open that SVG font.'
       if (ticket === current) {
-        if (!el('styleMenu').inert) picker.close()
         el('hint').textContent = message
       }
       return { ok: false, error: message }
@@ -160,5 +172,5 @@ export function fontDrop({ changeFamily, picker, words, readText, guide }) {
     e.preventDefault()
     if (!blocked()) open(e.dataTransfer.files[0])
   })
-  return { loadFont, prepareFontSample }
+  return { loadFont, selectFont, prepareFontSample }
 }

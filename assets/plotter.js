@@ -1,19 +1,19 @@
 import { penExchange } from './pen-exchange.js?v=6'
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=10'
-import { makeRig } from '../animation/rig.js?v=77'
+import { makeRig } from '../animation/rig.js?v=78'
 import { machineEntrance, machineExit } from './assembly.js?v=9'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
-import { font } from '../animation/draft.js'
-import { layout, readText, defaultGap, setGelForm, styleKey } from './type.js?v=21'
+import { layout, readText, defaultGap, setGelForm } from './type.js?v=21'
 import { selectFamily, familyName, keepPrintedGlyphs } from './families.js'
-import { fontDrop } from './font-drop.js?v=2'
+import { fontDrop } from './font-drop.js?v=3'
+import { fontPicker } from './font-picker.js?v=1'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=30'
+import { controls } from './view.js?v=31'
 import { mobileDock } from './dock.js?v=14'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
@@ -184,7 +184,7 @@ function compose(text, form, amount) {
 function guide() {
   if (placing) return compose(readText().text)
 }
-function place(point) {
+function place(point, keepPicker = false) {
   if (point && draw.disabled) return
   // Inspecting a running pass only pauses it. As with typing, the first
   // actual change keeps the ink so far and prepares a new pass.
@@ -203,10 +203,13 @@ function place(point) {
       syncLines()
       canvas.setAttribute('aria-labelledby', 'type')
       canvas.setAttribute('aria-describedby', 'placementHelp')
-      canvas.focus({ preventScroll: true })
+      if (styleMenu.inert) canvas.focus({ preventScroll: true })
     } else {
-      styles.open(false)
-      lineTools.inert = true
+      if (keepPicker) lineTools.classList.add('style-only')
+      else {
+        styles.open(false)
+        lineTools.inert = true
+      }
       canvas.removeAttribute('aria-labelledby')
       canvas.removeAttribute('aria-describedby')
     }
@@ -217,7 +220,9 @@ function refresh() {
   const { text, missing } = readText()
   el('empty').disabled = !words.value
   draw.disabled = !text || !!missing.length || !active
-  if (placing && draw.disabled) place(null)
+  // Switching back from an automatic font sample can restore empty text
+  // or unsupported characters. Retire just the guide in that case.
+  if (placing && draw.disabled) place(null, !styleMenu.inert)
   words.setAttribute('aria-invalid', String(!!missing.length))
   el('hint').textContent = missing.length ? 'Missing glyphs  ' + missing.join(' ') : ''
   draw.classList.toggle('running', !!active?.running && !active.paused)
@@ -499,7 +504,7 @@ function picker(button, menu, region = menu, onClose) {
     if (button.hidden || e.target.matches('input') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()
     open(true)
-    const items = [...menu.querySelectorAll('button, input, a')].filter(item => !item.closest('[hidden]'))
+    const items = [...menu.querySelectorAll('button, input, a')].filter(item => !item.disabled && !item.closest('[hidden]'))
     const i = items.indexOf(document.activeElement)
     const selected = items.find(item => item.matches('[aria-checked=true],[aria-pressed=true]')) ?? items[0]
     const next = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]
@@ -517,55 +522,55 @@ const styles = picker(typeStyle, styleMenu, styleMenu, () => {
 })
 // Scroll the font list on short displays without zooming the machine.
 styleMenu.addEventListener('wheel', e => e.stopPropagation(), { passive: true })
+let menuLeft
 function fitMenu() {
+  if (styleMenu.inert) return
+  // A sample can add or remove the spacing controls. Keep the open list
+  // in its original screen position as the strip changes width above it.
+  const buttonLeft = lineTools.getBoundingClientRect().left + typeStyle.offsetParent.offsetLeft
+  menuLeft ??= innerWidth < 560 ? (innerWidth - styleMenu.offsetWidth) / 2
+    : Math.max(15, buttonLeft + typeStyle.offsetWidth + 3 - styleMenu.offsetWidth)
+  styleMenu.style.left = (menuLeft - buttonLeft) + 'px'
+  const origin = buttonLeft + typeStyle.offsetWidth / 2 - menuLeft
+  styleMenu.style.setProperty('--origin', clamp(origin, 24, styleMenu.offsetWidth - 24) + 'px')
   const top = styleMenu.getBoundingClientRect().top
   const bottom = Math.min(...[el('entry'), el('dock')].map(node => node.getBoundingClientRect().top)
     .filter(y => y > top + 80), innerHeight)
-  styleMenu.style.setProperty('--menu-room', Math.max(88, bottom - top - 10) + 'px')
+  const space = bottom - top
+  // On narrow displays leave enough room below the list for a live proof.
+  const reserve = innerWidth < 600 ? Math.min(180, space * .38) : 10
+  styleMenu.style.setProperty('--menu-room', Math.max(88, space - reserve) + 'px')
+  view?.resize()
 }
 new MutationObserver(() => {
+  menuLeft = null
   if (!styleMenu.inert) {
     fitMenu()
     if (!styleMenu.contains(document.activeElement)) el('styleOptions').scrollTop = 0
-  }
+  } else view?.resize()
 }).observe(styleMenu, { attributes: true, attributeFilter: ['inert'] })
+const styleSize = new ResizeObserver(fitMenu)
+styleSize.observe(styleMenu)
+styleSize.observe(lineTools)
 window.addEventListener('resize', () => {
+  menuLeft = null
   if (!styleMenu.inert) requestAnimationFrame(fitMenu)
 })
-const { loadFont, prepareFontSample } = fontDrop({ changeFamily, picker: styles, words, readText, guide })
-const styleRows = el('styleChoices').querySelectorAll('button')
-const familyRows = el('familyChoices').querySelectorAll('button')
-function samples() {
-  for (const row of styleRows) {
-    const key = styleKey('g', row.value)
-    const [x0, , x1] = font.bounds[key]
-    const svg = row.querySelector('svg')
-    svg.setAttribute('viewBox', [(x0 + x1 - 630) / 2, -370, 630, 1500].join(' '))
-    svg.firstElementChild.setAttribute('d', font.strokes[key].join(' '))
-  }
-}
+const { loadFont, selectFont, prepareFontSample } = fontDrop({ changeFamily, words, readText, guide })
+const fonts = fontPicker(selectFont, (id, style) => {
+  if (style === formatting.style) return
+  typeStyle.value = style
+  if (placing) reflow({ style })
+  else formatting.style = style
+  fonts.update(id, familyName(), style)
+})
 function changeFamily(id, install) {
   const before = guide()
   if (install) install()
   else selectFamily(id)
   prepareFontSample(id)
   const name = familyName()
-  const custom = id === 'custom'
-  if (custom) {
-    el('customFamily').hidden = false
-    el('customFamily').firstElementChild.textContent = name
-    el('customFamily').title = name
-  } else samples()
-  for (const row of familyRows) row.setAttribute('aria-checked', String(id === row.value))
-  el('typeLabel').classList.toggle('custom', custom)
-  el('familyName').textContent = name
-  el('styleName').textContent = el('styleChoices').querySelector('[aria-checked=true]').textContent.trim()
-  el('styleChoices').hidden = custom
-  typeStyle.title = custom ? name : name + ' · ' + el('styleName').textContent
-  typeStyle.setAttribute('aria-label', 'Typeface and style, ' + typeStyle.title)
-  // Leave the spacing switch open so the next click can choose a drawing.
-  const keepOpen = !custom && placing && !styleMenu.inert
-  if (!keepOpen) styles.open(false)
+  fonts.update(id, name, formatting.style)
   edit()
   if (!active || draw.disabled) return
   if (before) {
@@ -576,38 +581,9 @@ function changeFamily(id, install) {
     })
     syncLines(after)
   } else beginPlacement()
-  if (placing && !keepOpen) typeStyle.focus({ preventScroll: true })
+  if (placing && styleMenu.inert) typeStyle.focus({ preventScroll: true })
   status.textContent = name + ' selected.'
 }
-for (const row of familyRows) {
-  row.onclick = () => {
-    if (row.getAttribute('aria-checked') !== 'true') changeFamily(row.value)
-    else if (row.value === 'custom') styles.close()
-  }
-}
-el('draftFamilies').addEventListener('keydown', e => {
-  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-  e.preventDefault()
-  const row = familyRows[e.key === 'ArrowLeft' ? 0 : 1]
-  row.focus({ preventScroll: true })
-  row.click()
-})
-for (const row of styleRows) {
-  row.insertAdjacentHTML('afterbegin', '<svg aria-hidden="true"><path/></svg>')
-  row.onclick = () => {
-    if (row.value !== formatting.style) {
-      typeStyle.value = row.value
-      el('styleName').textContent = row.textContent.trim()
-      typeStyle.title = familyName() + ' · ' + el('styleName').textContent
-      typeStyle.setAttribute('aria-label', 'Typeface and style, ' + typeStyle.title)
-      for (const option of styleRows) option.setAttribute('aria-checked', String(option === row))
-      if (placing) reflow({ style: row.value })
-      else formatting.style = row.value
-    }
-    styles.close()
-  }
-}
-samples()
 typeStyle.addEventListener('click', e => {
   if (!e.detail && !styleMenu.inert) styleMenu.querySelector('[aria-checked=true]').focus({ preventScroll: true })
 })

@@ -52,7 +52,7 @@ function glyphPaths(d, scale, ch, pen) {
   return { paths, box: [x, y, x + width, y + height] }
 }
 
-export function installSVG(source) {
+export function installSVG(source, id = 'custom') {
   if (typeof source !== 'string' || source.length > 8 * 1024 * 1024)
     throw new Error('Choose an SVG font under 8 MB.')
   // Ignore a standard SVG doctype. Reject internal subsets, references
@@ -105,8 +105,8 @@ export function installSVG(source) {
   if (!(advance[' '] > 0 && advance[' '] <= 5000)) advance[' '] = 330
   // Commit only after all glyphs have passed validation. Existing ink can
   // still refer to the previous custom font by its original glyph keys.
-  registerFamily('custom', name, 'svg' + (++serial) + ':', { strokes, bounds, advance, outlines })
-  selectFamily('custom')
+  registerFamily(id, name, 'svg' + (++serial) + ':', { strokes, bounds, advance, outlines })
+  selectFamily(id)
   return ['Draft Single Line', 'Aa Bb Cc', 'ABC', 'abc', '0123']
     .find(s => [...s].every(ch => ch === ' ' || strokes[ch])) || chars.slice(0, 8).join('')
 }

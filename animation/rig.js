@@ -1178,9 +1178,10 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
       // The interactive page uses the full canvas, with controls above and below the bed.
       const viewport = shot.viewport
       const paperWeight = Number(shot.paper || 0)
-      const full = Math.max(frameWidth / aspect, (top - low) / (viewport?.height ?? 1)) * 0.565
+      const leftInset = viewport?.leftInset ?? 0
+      const full = Math.max(frameWidth / (aspect * (1 - leftInset)), (top - low) / (viewport?.height ?? 1)) * 0.565
       halfHeight = (full + ((bed.depth - 0.7) / 2 - full) * paperWeight) / scale
-      camera.translateX(shiftX)
+      camera.translateX(shiftX - leftInset * aspect * halfHeight)
       camera.translateY((top + low) / 2)
       if (viewport) camera.translateY((viewport.center * 2 - 1) * halfHeight)
       if (paperWeight) {

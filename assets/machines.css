@@ -62,7 +62,7 @@ main.compact.wide #lineTools {
   flex: none;
   --style-width: calc(15ch + 47px);
 }
-#lineTools.style-only > :not(#stylePicker) { display: none; }
+#lineTools.style-only > :not(#stylePicker, #fontAxes) { display: none; }
 #lineTools.single-word > :is(button, output, label[for=lineGap]) { display: none; }
 #lineTools:not(.style-only, .single-word) #stylePicker::after {
   content: "";
@@ -99,11 +99,9 @@ main.compact.wide #lineTools {
   position: absolute;
   top: calc(100% + 12px + var(--extra-row, 0px));
   left: -3px;
-  width: calc(13ch + 90px);
+  width: min(calc(28ch + 144px), 100vw - 30px);
   max-height: min(var(--menu-room, 100dvh), 100dvh - 150px);
 }
-#styleMenu:has(#fontActions) { width: calc(16ch + 94px); }
-.style-only #styleMenu { left: 50%; translate: -50% 0; --origin: 50%; }
 main #stage #styleMenu::after { top: 0; bottom: auto; }
 #styleMenu :is(button, a) {
   height: 44px;
@@ -112,29 +110,37 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   padding: 0 12px;
   width: 100%;
 }
-#styleOptions { touch-action: pan-y; }
-#styleOptions > div {
+#styleOptions {
+  touch-action: pan-y;
+  grid-template-columns: calc(10ch + 32px) minmax(0, 1fr);
+}
+#styleOptions > :not(#familyChoices, #styleChoices) { grid-column: 1 / -1; }
+#styleOptions > :is(#familyChoices, #styleChoices, #fontActions) {
   display: grid;
+  align-content: start;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
-#draftFamilies {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3px;
-  padding: 3px;
-  background: #efefef;
-  border-radius: 50px;
+#familyChoices {
+  padding-right: 7px;
+  border-right: 1px solid #ddd;
 }
-#styleMenu #draftFamilies button {
-  height: 36px;
-  justify-content: center;
-  color: #535353;
+#styleChoices { padding-left: 3px; }
+#styleMenu #familyChoices [aria-checked=true] { background: #efefef; }
+#styleChoices [value=variable] span span:last-child { display: none; }
+@media (max-width: 559px) {
+  #styleMenu { width: min(326px, 100vw - 30px); }
+  #styleOptions { grid-template-columns: calc(10ch + 25px) minmax(0, 1fr); }
+  #styleMenu :is(#familyChoices, #styleChoices) button { padding-inline: 9px; gap: 7px; }
+  #styleChoices [value=variable] span span:first-child { display: none; }
+  #styleChoices [value=variable] span span:last-child { display: inline; }
 }
-#styleMenu #draftFamilies [aria-checked='true'] {
-  color: var(--ink);
-  background: white;
-  box-shadow: 0 1px 4px #0001;
+@media (max-width: 355px) {
+  #styleOptions { grid-template-columns: calc(10ch + 18px) minmax(0, 1fr); }
+  #familyChoices { padding-right: 4px; }
+  #styleChoices { padding-left: 0; }
+  #styleMenu :is(#familyChoices, #styleChoices) button { padding-inline: 6px; gap: 4px; }
+  #styleMenu #styleChoices button::after { margin-right: 2px; }
 }
 #styleOptions > #fontActions {
   padding-top: 9px;
@@ -148,11 +154,40 @@ main #stage #styleMenu::after { top: 0; bottom: auto; }
   border-top: 1px solid #ddd;
 }
 #styleMenu #customFamily::after { flex: none; }
-#styleMenu button svg { width: 1ch; height: 1.5em; stroke-width: 68; }
+#styleMenu #styleChoices svg { width: 1.3em; height: 1.5em; stroke-width: 68; }
+/* Share the footer on phones so switching to Width leaves the paper and
+   the four family rows in place. Keep the upload icon as a separate button. */
+@media (max-width: 559px), (max-height: 540px) {
+  #styleOptions > #fontActions {
+    grid-row: 2;
+    margin: 0;
+    padding-top: 0;
+  }
+  #styleOptions:has(> #fontAxes) #fontActions {
+    justify-self: end;
+    width: 42px;
+  }
+  #styleOptions:has(> #fontAxes) #fontActions::before { display: none; }
+  #styleOptions:has(> #fontAxes) #loadFont {
+    font-size: 0;
+    gap: 0;
+    justify-content: center;
+  }
+  #styleMenu #styleOptions > #fontAxes {
+    grid-row: 2;
+    width: calc(100% - 44px);
+    align-self: center;
+  }
+}
+@media (max-height: 710px) {
+  #styleMenu #styleOptions, #styleMenu :is(#familyChoices, #styleChoices) { gap: 2px; }
+  #styleMenu :is(#familyChoices, #styleChoices) button { height: 38px; }
+  #styleMenu #loadFont, #styleMenu #fontAxes button { height: 40px; }
+}
 #stylePicker button:focus-visible { outline: 1.5px solid currentColor; outline-offset: -3px; }
 @media (forced-colors: active) {
   #stylePicker button:focus-visible { outline-color: Highlight; }
-  #draftFamilies [aria-checked='true'] { border: 1px solid Highlight; }
+  #familyChoices [aria-checked='true'] { border: 1px solid Highlight; }
 }
 #lineTools > button {
   flex: none;
@@ -376,7 +411,7 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
     background: #0001;
   }
   #styleMenu :is(#styleChoices button, #customFamily):hover { background: #0000000a; }
-  #styleMenu #draftFamilies [aria-checked='false']:hover { color: var(--ink); }
+  #styleMenu #familyChoices [aria-checked='false']:hover { background: #0000000a; }
 }
 #pens {
   --menu-fill: var(--ink);
@@ -537,6 +572,8 @@ main :is(.picker, .compact #palette, #lineTools)[inert] {
   main.compact #palette:not([inert]) + #inkEditor[inert] {
     transition: visibility 0s var(--hide-after);
   }
+  /* Opening the list during the strip's slide must not carry it offscreen. */
+  #lineTools #stylePicker:has(#styleMenu:not([inert])),
   main :is(.picker, .compact #palette, #lineTools):has(:focus-visible)::after,
   main :is(.picker, .compact #palette, #lineTools):has(:focus-visible) > * {
     transition: none;

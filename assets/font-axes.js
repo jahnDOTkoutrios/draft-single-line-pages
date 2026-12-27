@@ -250,7 +250,7 @@ export function axisControls(loadFont, guide) {
     const focused = document.activeElement
     const result = await loadFont(() => source.instance(next))
     if (source !== variable) return
-    if (result.ok) values = next
+    if (result.ok) values = source.values = next
     select(result.ok ? target : axis)
     // The family picker normally takes focus after a successful import.
     // Keep keyboard adjustment on the range between consecutive steps.
@@ -298,13 +298,13 @@ export function axisControls(loadFont, guide) {
   }
 
   return {
-    setFont(font) {
+    setFont(font, name) {
       changed = false
       restore()
       toggle(false)
       togglePresets(false)
       menu.replaceChildren()
-      drawing.hidden = !font || !isSegmentor(font, el('customFamily').title)
+      drawing.hidden = !font || !isSegmentor(font, name)
       el('axisOverlap').hidden = true
       variable = font
       panel.hidden = !font

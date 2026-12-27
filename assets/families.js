@@ -6,7 +6,6 @@ import { proportional } from './proportional.js'
 
 const mono = { prefix: '', name: 'Mono', advance: font.advance }
 const families = new Map([['mono', mono]])
-const unused = new Set()
 let active = mono
 export const familyName = () => active.name
 export const familyKey = key => active.prefix + key
@@ -21,19 +20,19 @@ export function advance(ch, key = familyKey(ch)) {
 // survive the next import. A drag or a keyboard repeat must not pin the
 // full set of paths for every previous position.
 export function keepPrintedGlyphs(box) {
-  if (active !== families.get('custom')) return
-  for (const { key } of box.solidGlyphs()) unused.delete(key)
+  if (!active.unused) return
+  for (const { key } of box.solidGlyphs()) active.unused.delete(key)
 }
 
 export function registerFamily(id, name, prefix, data) {
-  if (id === 'custom') {
-    for (const key of unused) {
-      delete font.strokes[key]
-      delete font.bounds[key]
-      delete outlines[key]
-    }
-    unused.clear()
+  // Replacing one variable face must leave the other faces and the
+  // user's uploaded font available, including any earlier printed ink.
+  for (const key of families.get(id)?.unused ?? []) {
+    delete font.strokes[key]
+    delete font.bounds[key]
+    delete outlines[key]
   }
+  const unused = id === 'proportional' ? null : new Set()
   for (const [ch, paths] of Object.entries(data.strokes)) {
     if (!paths.length) continue
     const key = prefix + ch
@@ -42,9 +41,9 @@ export function registerFamily(id, name, prefix, data) {
     // Defer any costly solid construction until this glyph is used in gel.
     const getter = Object.getOwnPropertyDescriptor(data.outlines, ch)?.get
     Object.defineProperty(outlines, key, { get: getter ?? (() => data.outlines[ch]), configurable: true })
-    if (id === 'custom') unused.add(key)
+    unused?.add(key)
   }
-  families.set(id, { prefix, name, advance: data.advance })
+  families.set(id, { prefix, name, advance: data.advance, unused })
 }
 
 export function selectFamily(id) {
