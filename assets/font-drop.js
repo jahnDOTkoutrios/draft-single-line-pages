@@ -92,18 +92,25 @@ export function fontDrop({ changeFamily, words, readText, guide, request }) {
 
   // Moving an axis installs a new instance without reinitializing the menu.
   let activeId = 'mono'
-  const axes = axisControls(getText => loadFont(getText, undefined, activeId, true), guide)
+  const axes = axisControls(getText => loadFont(getText, undefined, activeId, { adjusting: true }), guide)
   let current = 0
-  function selectFont(id, getText) {
-    if (getText && !installed.has(id)) return loadFont(getText, undefined, id)
+  let fontError
+  function selectFont(id, getText, preset) {
+    if (fontError && el('hint').textContent === fontError) el('hint').textContent = ''
+    fontError = null
+    // A width chosen from Single must go straight to its target, without
+    // briefly installing the previous width or operating an inactive range.
+    const entry = installed.get(id)
+    const newPosition = preset && Object.entries(preset).some(([tag, value]) => entry?.variable?.values[tag] !== value)
+    if (getText && (!entry || newPosition)) return loadFont(getText, undefined, id, { preset })
     // A later choice always wins, even while an earlier file is in flight.
     current++
     if (id === activeId) return
     changeFamily(id)
     activeId = id
-    axes.setFont(installed.get(id)?.variable, familyName())
+    axes.setFont(entry?.variable, familyName())
   }
-  async function loadFont(getText, text, id = 'custom', adjusting = false) {
+  async function loadFont(getText, text, id = 'custom', { adjusting, preset } = {}) {
     const ticket = ++current
     try {
       let source = await getText()
@@ -112,6 +119,7 @@ export function fontDrop({ changeFamily, words, readText, guide, request }) {
       if (!adjusting) {
         variable = readVariableSVG(source)
         if (variable) {
+          if (preset) Object.assign(variable.values, preset)
           const { instance, values } = variable
           variable = { ...variable, instance: (position, chars) =>
             fitSegmentor(instance(position, chars), { ...values, ...position }) }
@@ -144,6 +152,7 @@ export function fontDrop({ changeFamily, words, readText, guide, request }) {
     } catch (error) {
       const message = error.message || 'Could not open that SVG font.'
       if (ticket === current) {
+        fontError = message
         el('hint').textContent = message
       }
       return { ok: false, error: message }
@@ -157,7 +166,7 @@ export function fontDrop({ changeFamily, words, readText, guide, request }) {
   el('loadFont').onclick = () => upload.click()
   el('playSpecimen').onclick = async () => {
     try {
-      const { playSpecimen } = await import('./specimen.js?v=4')
+      const { playSpecimen } = await import('./specimen.js?v=5')
       if (!blocked() && !el('styleMenu').inert) playSpecimen(activeId, request)
     } catch {
       el('hint').textContent = 'Could not open the specimen. Try again.'

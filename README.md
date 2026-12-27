@@ -22,11 +22,11 @@ Choose **Aa** or press **Alt + ↓** in the text field. The first dropdown selec
 
 - **Draft Mono** and **Draft Text** offer **Original**, **Geometric** and **Modular** with fixed and proportional spacing respectively.
 - **Chesa** offers **Regular** and **Serif**.
-- **Offgrid** offers **Regular** (0), **Mid** (100) and **Wide** (200). Drag **Width** to choose any value in between. The preset reads **Custom** between steps. Choose **Regular** to reset the width.
+- **Offgrid** includes **Single**, the original single-line drawing. Choose **Regular** (0), **Mid** (100) or **Wide** (200) for the variable drawing. Drag **Width** to choose any value in between. The preset reads **Custom** between steps.
 
 Choose **Play Specimen** in the typeface menu to loop the selected [Jahn Single Line Fonts](https://github.com/jahnDOTkoutrios/jahn-single-line-fonts) specimen. Swipe left for the next board or right for the previous one. Tap to reveal the controls, then tap the video to pause or resume. On a keyboard, use **←** and **→** to change boards, **Space** to pause or resume, and **Escape** to return to the placement bar.
 
-Each of the eight six-second loops has a portrait (1080 × 1920) and a landscape (1920 × 1080) composition. Only the active board loads, in the layout that fits the viewer. Rotating the screen keeps your place, even while paused.
+Each of the eight six-second loops has a portrait (1080 × 1920) and a landscape (1920 × 1080) composition. Only the active board loads, in the layout that fits the viewer. Playback starts two frames before the first tile moves, then repeats the full loop. Rotating the screen keeps your place, even while paused.
 
 To use your own SVG font, drop the file onto the plotter or choose **Open SVG font…** in the menu. The browser reads the font locally for this session. Use an SVG font with Unicode glyphs or a Draft SVG with named glyph groups, up to 8 MB and 4,096 glyphs. If the font lacks any of the current letters, the plotter shows a sample it can draw.
 

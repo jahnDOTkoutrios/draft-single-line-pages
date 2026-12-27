@@ -14,6 +14,13 @@ test('an already open plotter can request Offgrid using the previous URL', () =>
   assert.equal(read('Offgrid-Thin-Thin-Variable'), read('Offgrid-Variable'))
 })
 
+test('Offgrid Single uses the original static drawing in the font gallery', () => {
+  const single = read('Offgrid')
+  assert.equal(readVariableSVG(single), null)
+  assert.equal(createHash('sha256').update(single).digest('hex'),
+    'c1fc6d6a2bfc3c617cbd00e18ac0ed484a8303da3d09e7c923de06e308a94888')
+})
+
 test('Offgrid Width reproduces every path and advance in both static fonts', () => {
   const variable = readVariableSVG(read('Offgrid-Variable'))
   assert.deepEqual(variable.axes, [{ tag: 'wdth', name: 'Width', min: 0, default: 0, max: 200 }])
@@ -49,13 +56,15 @@ test('switching catalogue fonts and replacing a variable or uploaded drawing kee
   printA()
   install('variable', 'thin:', 464)
   printA()
+  install('offgrid-single', 'single:', 464)
   install('chesa-regular', 'chesa:', 600)
   install('variable', 'wide:', 1064)
   selectFamily('custom')
   assert.equal(advance('A'), 400)
   install('custom', 'drop2:', 500)
   for (const [id, prefix, width] of [
-    ['variable', 'wide:', 1064], ['chesa-regular', 'chesa:', 600], ['custom', 'drop2:', 500],
+    ['variable', 'wide:', 1064], ['offgrid-single', 'single:', 464],
+    ['chesa-regular', 'chesa:', 600], ['custom', 'drop2:', 500],
   ]) {
     selectFamily(id)
     assert.equal(advance('A'), width)

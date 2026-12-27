@@ -1,13 +1,15 @@
 // Import this viewer on demand. Each board loops until the viewer navigates.
+// The last columns mark the first visible motion at 24 fps, counting
+// from zero. Portrait uses the same cue unless its tile order differs.
 const boards = [
-  ['mono', 'draft-mono', 'Draft Mono'],
-  ['proportional', 'draft-proportional', 'Draft Text'],
-  ['chesa-regular', 'chesa-regular', 'Chesa Regular'],
-  ['chesa-serif', 'chesa-serif', 'Chesa Serif'],
-  [null, 'offgrid', 'Offgrid'],
-  [null, 'offgrid-regular', 'Offgrid Regular'],
-  [null, 'offgrid-wide', 'Offgrid Wide'],
-  ['variable', 'offgrid-variable', 'Offgrid Variable'],
+  ['mono', 'draft-mono', 'Draft Mono', 51],
+  ['proportional', 'draft-proportional', 'Draft Text', 34, 37],
+  ['chesa-regular', 'chesa-regular', 'Chesa Regular', 12, 13],
+  ['chesa-serif', 'chesa-serif', 'Chesa Serif', 15, 14],
+  ['offgrid-single', 'offgrid', 'Offgrid Single', 22],
+  [null, 'offgrid-regular', 'Offgrid Regular', 43, 44],
+  [null, 'offgrid-wide', 'Offgrid Wide', 29],
+  ['variable', 'offgrid-variable', 'Offgrid Variable', 8],
 ]
 
 // Let small taps reach the click handler. Longer drags consume the click
@@ -68,7 +70,7 @@ export function playSpecimen(id, onClose) {
   const missingPortraits = new Set()
   let position = Math.max(0, boards.findIndex(([key]) => key === id))
   let current, displayed, aspect, timer, loading, resizeTimer, fullscreen = false, closing = false
-  let phase = 0, requestedPortrait
+  let phase, requestedPortrait
   function reveal() {
     if (closing) return
     clearTimeout(timer)
@@ -118,7 +120,7 @@ export function playSpecimen(id, onClose) {
     const [, file, name] = boards[position]
     caption(name, direction)
     if (!displayed) cinema.classList.toggle('dark', file === 'draft-mono')
-    phase = 0
+    phase = null
     load(false)
   }
   function portrait() {
@@ -133,8 +135,11 @@ export function playSpecimen(id, onClose) {
     load(paused)
   }
   function load(paused) {
-    const [, file, name] = boards[position]
+    const [, file, name, first, firstTall = first] = boards[position]
     const tall = portrait()
+    // Cue two frames before motion on selection only. The native loop
+    // visits frame zero and plays the entire hold on subsequent passes.
+    const cue = ((tall ? firstTall : first) - 2) / 24
     requestedPortrait = tall
     const path = tall ? 'portrait/' + file + '.mp4?v=1' : file + '.mp4?v=3'
     const src = new URL('./specimens/' + path, import.meta.url).href
@@ -147,6 +152,7 @@ export function playSpecimen(id, onClose) {
     // A quick turn back (or a missing portrait) can reuse the held frame.
     if (displayed?.src === src) {
       current = displayed
+      if (phase == null) current.currentTime = cue
       if (paused) state(false)
       else resume()
       return
@@ -158,7 +164,8 @@ export function playSpecimen(id, onClose) {
     video.hidden = true
     video.setAttribute('aria-label', name)
     video.onloadedmetadata = () => {
-      if (phase && Number.isFinite(video.duration)) video.currentTime = phase * video.duration
+      if (Number.isFinite(video.duration))
+        video.currentTime = phase == null ? cue : phase * video.duration
     }
     function present() {
       if (closing || video !== current || video.seeking || video.readyState < 2) return

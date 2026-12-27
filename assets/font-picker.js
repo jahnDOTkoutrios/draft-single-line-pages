@@ -12,10 +12,12 @@ const chesa = [
   { id: 'chesa-serif', label: 'Serif', file: 'Chesa-Serif' },
 ]
 const variable = { id: 'variable', file: 'Offgrid-Variable' }
+const single = { id: 'offgrid-single', label: 'Single', file: 'Offgrid' }
 const widths = ['Regular', 'Mid', 'Wide'].map((label, i) => ({
   id: String(100 * i), label, width: 100 * i, file: variable.file,
 }))
-const collections = { mono: draft, proportional: draft, chesa, variable: widths }
+const offgrid = [single, ...widths]
+const collections = { mono: draft, proportional: draft, chesa, variable: offgrid }
 let widthSource
 
 const el = id => document.getElementById(id)
@@ -71,12 +73,10 @@ export function fontPicker(selectFont, selectStyle) {
   const styles = el('faceStyle')
   const axis = el('fontAxis')
   const remembered = new Map()
-  let group
+  let group, active
   function choose(family, face) {
     if (face.width != null) {
-      axis.value = face.width
-      axis.dispatchEvent(new Event('input', { bubbles: true }))
-      axis.dispatchEvent(new Event('change'))
+      selectFont(variable.id, () => source(variable.file), { wdth: face.width })
     } else if (face.file) selectFont(face.id, () => source(face.file))
     else {
       selectFont(family)
@@ -88,7 +88,7 @@ export function fontPicker(selectFont, selectStyle) {
     choices.replaceChildren()
     const faces = collections[group] ?? []
     styles.hidden = !faces.length
-    choices.setAttribute('aria-label', family === variable.id ? 'Width preset' : 'Letter style')
+    choices.setAttribute('aria-label', family === variable.id ? 'Offgrid style' : 'Letter style')
     for (const face of faces) {
       const row = document.createElement('button')
       row.type = 'button'
@@ -101,33 +101,39 @@ export function fontPicker(selectFont, selectStyle) {
         const number = document.createElement('span')
         number.textContent = face.id
         row.append(number)
-      } else if (face.file) row.setAttribute('aria-label', face.file.replaceAll('-', ' '))
-      row.onclick = () => choose(family, face)
+      } else if (face === single) row.setAttribute('aria-label', 'Offgrid Single')
+      else if (face.file) row.setAttribute('aria-label', face.file.replaceAll('-', ' '))
+      // If a preview failed, reuse the selection's retry for its thumbnail.
+      // The font loader reports any selection error in the hint.
+      const draw = () => preview(row, face).catch(() => {})
+      row.onclick = () => {
+        choose(family, face)
+        if (!row.querySelector('path').hasAttribute('d')) draw()
+      }
       choices.append(row)
-      // Leave the name usable if a preview is unavailable. Selecting
-      // that face retries the file and reports any error in the hint.
-      preview(row, face).catch(() => row.firstElementChild.replaceChildren())
+      draw()
     }
   }
   for (const row of families.children) {
     row.onclick = () => {
-      if (row.value === variable.id) return choose(row.value, variable)
       const list = collections[row.value]
-      choose(row.value, remembered.get(list) ?? list[0])
+      choose(row.value, remembered.get(list) ?? (list === offgrid ? variable : list[0]))
     }
   }
   custom.onclick = () => selectFont('custom')
 
   function update(id, name, style) {
+    active = id
     const uploaded = id === 'custom'
-    const family = chesa.some(face => face.id === id) ? 'chesa' : id
+    const family = id === single.id ? variable.id : chesa.some(face => face.id === id) ? 'chesa' : id
     if (family !== group) populate(family)
     const list = collections[group]
     const face = list?.find(item => item.id === (list === draft ? style : id))
     if (uploaded) {
       custom.hidden = false
       custom.firstElementChild.textContent = custom.title = name
-    } else if (face) remembered.set(list, face)
+    } else if (id === variable.id) remembered.set(list, variable)
+    else if (face) remembered.set(list, face)
     for (const row of families.children) row.setAttribute('aria-checked', String(!uploaded && row.value === group))
     custom.setAttribute('aria-checked', String(uploaded))
     label.classList.toggle('custom', uploaded)
@@ -144,7 +150,7 @@ export function fontPicker(selectFont, selectStyle) {
     styles.setAttribute('aria-label', choices.getAttribute('aria-label') + ', ' + title)
   }
   function syncWidth() {
-    if (group === variable.id) showStyle(widths.find(item => item.width === axis.valueAsNumber))
+    if (active === variable.id) showStyle(widths.find(item => item.width === axis.valueAsNumber))
   }
   axis.addEventListener('axisrefresh', syncWidth)
   update('mono', 'Mono', trigger.value)
