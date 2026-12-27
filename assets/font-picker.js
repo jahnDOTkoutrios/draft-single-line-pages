@@ -1,3 +1,4 @@
+import { readVariableSVG } from './variable-svg.js?v=1'
 import { font } from '../animation/draft.js'
 import { styleKey } from './type.js?v=21'
 
@@ -11,7 +12,11 @@ const chesa = [
   { id: 'chesa-serif', label: 'Serif', file: 'Chesa-Serif' },
 ]
 const variable = { id: 'variable', file: 'Offgrid-Thin-Thin-Variable' }
-const collections = { mono: draft, proportional: draft, chesa }
+const widths = ['Regular', 'Mid', 'Wide'].map((label, i) => ({
+  id: String(100 * i), label, width: 100 * i, file: variable.file,
+}))
+const collections = { mono: draft, proportional: draft, chesa, variable: widths }
+let widthSource
 
 const el = id => document.getElementById(id)
 const sources = new Map()
@@ -44,7 +49,12 @@ async function preview(row, face) {
   }
   const text = await source(face.file)
   if (!row.isConnected) return
-  const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
+  let drawing = text
+  if (face.width != null) {
+    widthSource ??= readVariableSVG(text)
+    drawing = widthSource.instance({ wdth: face.width }, ['g'])
+  }
+  const doc = new DOMParser().parseFromString(drawing, 'image/svg+xml')
   const glyph = doc.querySelector('glyph[unicode="g"]')
   path.setAttribute('d', glyph.getAttribute('d'))
   path.setAttribute('transform', 'translate(0 700) scale(1 -1)')
@@ -58,10 +68,16 @@ export function fontPicker(selectFont, selectStyle) {
   const custom = el('customFamily')
   const trigger = el('typeStyle')
   const label = el('typeLabel')
+  const styles = el('faceStyle')
+  const axis = el('fontAxis')
   const remembered = new Map()
   let group
   function choose(family, face) {
-    if (face.file) selectFont(face.id, () => source(face.file))
+    if (face.width != null) {
+      axis.value = face.width
+      axis.dispatchEvent(new Event('input', { bubbles: true }))
+      axis.dispatchEvent(new Event('change'))
+    } else if (face.file) selectFont(face.id, () => source(face.file))
     else {
       selectFont(family)
       selectStyle(family, face.id)
@@ -71,7 +87,8 @@ export function fontPicker(selectFont, selectStyle) {
     group = family
     choices.replaceChildren()
     const faces = collections[group] ?? []
-    choices.style.setProperty('--rows', faces.length)
+    styles.hidden = !faces.length
+    choices.setAttribute('aria-label', family === variable.id ? 'Width preset' : 'Letter style')
     for (const face of faces) {
       const row = document.createElement('button')
       row.type = 'button'
@@ -80,7 +97,11 @@ export function fontPicker(selectFont, selectStyle) {
       row.setAttribute('role', 'menuitemradio')
       row.innerHTML = '<svg aria-hidden="true"><path/></svg><span></span>'
       row.lastElementChild.textContent = face.label
-      if (face.file) row.setAttribute('aria-label', face.file.replaceAll('-', ' '))
+      if (face.width != null) {
+        const number = document.createElement('span')
+        number.textContent = face.id
+        row.append(number)
+      } else if (face.file) row.setAttribute('aria-label', face.file.replaceAll('-', ' '))
       row.onclick = () => choose(family, face)
       choices.append(row)
       // Leave the name usable if a preview is unavailable. Selecting
@@ -108,32 +129,24 @@ export function fontPicker(selectFont, selectStyle) {
       custom.firstElementChild.textContent = custom.title = name
     } else if (face) remembered.set(list, face)
     for (const row of families.children) row.setAttribute('aria-checked', String(!uploaded && row.value === group))
-    for (const row of choices.children) row.setAttribute('aria-checked', String(!uploaded && row.value === face?.id))
     custom.setAttribute('aria-checked', String(uploaded))
     label.classList.toggle('custom', uploaded)
-    label.classList.toggle('solo', !face)
-    el('familyName').textContent = group === 'chesa' ? 'Chesa' : name
-    el('styleName').textContent = face?.label ?? ''
-    const full = !uploaded && list === draft ? 'Draft ' + name + ' · ' + face.label : name
-    trigger.setAttribute('aria-label', 'Typeface and style, ' + full)
+    const familyLabel = list === draft ? 'Draft ' + name : group === 'chesa' ? 'Chesa' : name
+    el('familyName').textContent = familyLabel
+    trigger.setAttribute('aria-label', 'Typeface, ' + familyLabel)
+    if (face) showStyle(face)
   }
 
-  // Follow the two columns, then let the standard menu keys handle the list.
-  families.addEventListener('keydown', event => {
-    const rows = [...families.children]
-    const i = rows.indexOf(event.target)
-    const across = i % 2 === 0 ? i + 1 : i - 1
-    const next = { ArrowLeft: across, ArrowRight: across, ArrowUp: i - 2, ArrowDown: i + 2 }[event.key]
-    let target = rows[next]
-    if (next >= rows.length) {
-      target = choices.firstElementChild ?? (!custom.hidden ? custom : el('loadFont'))
-      if (group === variable.id && i === 3) target = el('fontAxis')
-    }
-    if (!target) return
-    event.preventDefault()
-    target.focus({ preventScroll: true })
-    target.scrollIntoView({ block: 'nearest' })
-  })
+  function showStyle(face) {
+    for (const row of choices.children) row.setAttribute('aria-checked', String(row.value === face?.id))
+    const title = face?.label ?? 'Custom'
+    el('styleName').textContent = title
+    styles.setAttribute('aria-label', choices.getAttribute('aria-label') + ', ' + title)
+  }
+  function syncWidth() {
+    if (group === variable.id) showStyle(widths.find(item => item.width === axis.valueAsNumber))
+  }
+  axis.addEventListener('axisrefresh', syncWidth)
   update('mono', 'Mono', trigger.value)
   return { update }
 }

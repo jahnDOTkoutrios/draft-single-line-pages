@@ -8,8 +8,8 @@ import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
 import { layout, readText, defaultGap, setGelForm } from './type.js?v=21'
 import { selectFamily, familyName, keepPrintedGlyphs } from './families.js'
-import { fontDrop } from './font-drop.js?v=4'
-import { fontPicker } from './font-picker.js?v=2'
+import { fontDrop } from './font-drop.js?v=5'
+import { fontPicker } from './font-picker.js?v=3'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
@@ -58,6 +58,7 @@ function request() {
 function frame(now) {
   queued = null
   if (contextLost || exporting || !rig || !active || document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
+  if (el('specimen')?.open) return
   if (viewerVisible === false && !assembly) return
   const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
   last = now
@@ -464,15 +465,23 @@ for (const event of ['pointerdown', 'focusin'])
   document.addEventListener(event, e => {
     // Changing ink is part of composing the pass, including the mixer
     // and the two independent colours of the double fineliner.
-    if (placing && e.target !== canvas && !e.target.closest('#type, #lineTools, #inks')) place(null)
+    if (placing && e.target !== canvas && !e.target.closest('#type, #lineTools, #inks, #specimen')) place(null)
   })
 
 const pickers = []
-function picker(button, menu, region = menu, onClose) {
-  function open(on) {
+function picker(button, menu, region = menu, onClose, secondary) {
+  const triggers = secondary ? [button, secondary] : [button]
+  let trigger = button
+  function open(on, source = button) {
+    if (on && secondary) {
+      trigger = source
+      const styles = trigger === secondary
+      menu.dataset.pane = styles ? 'styles' : 'families'
+      menu.setAttribute('aria-label', styles ? el('styleChoices').getAttribute('aria-label') : 'Typeface')
+    }
     if (on) for (const other of pickers) if (other !== open) other(false)
     if (!on) onClose?.()
-    button.setAttribute('aria-expanded', String(on))
+    for (const item of triggers) item.setAttribute('aria-expanded', String(on && item === trigger))
     menu.inert = !on && !button.hidden
     if (menu.id === 'pens') {
       menu.setAttribute('aria-hidden', String(!on))
@@ -486,15 +495,15 @@ function picker(button, menu, region = menu, onClose) {
       }
     }
   }
-  const expanded = () => button.getAttribute('aria-expanded') === 'true'
+  const expanded = () => trigger.getAttribute('aria-expanded') === 'true'
   function close() {
     open(false)
-    button.focus({ preventScroll: true })
+    trigger.focus({ preventScroll: true })
   }
-  button.onclick = () => open(!expanded())
+  for (const item of triggers) item.onclick = () => open(item !== trigger || !expanded(), item)
   for (const event of ['pointerdown', 'focusin'])
     document.addEventListener(event, (e) => {
-      if (!expanded() || button.contains(e.target) || region.contains(e.target)) return
+      if (!expanded() || triggers.some(item => item.contains(e.target)) || region.contains(e.target) || e.target.closest('#specimen')) return
       // Keep the font list available for comparison while dragging or
       // resetting an axis. A separate axis or drawing menu replaces it.
       if (menu === styleMenu && e.target.closest('#fontAxis, #axisValue, #axisChoice:disabled')) return
@@ -507,11 +516,12 @@ function picker(button, menu, region = menu, onClose) {
       close()
     }
   })
-  button.onkeydown = menu.onkeydown = (e) => {
+  menu.onkeydown = (e) => {
     if (e.defaultPrevented || button.hidden || e.target.matches('input') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()
-    open(true)
-    const items = [...menu.querySelectorAll('button, input, a')].filter(item => !item.disabled && !item.closest('[hidden]'))
+    const source = e.currentTarget === menu ? trigger : e.currentTarget
+    if (!expanded() || trigger !== source) open(true, source)
+    const items = [...menu.querySelectorAll('button, input, a')].filter(item => !item.disabled && item.getClientRects().length)
     const i = items.indexOf(document.activeElement)
     const selected = items.find(item => item.matches('[aria-checked=true],[aria-pressed=true]')) ?? items[0]
     const next = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]
@@ -519,6 +529,7 @@ function picker(button, menu, region = menu, onClose) {
     item?.focus({ preventScroll: true })
     item?.scrollIntoView({ block: 'nearest' })
   }
+  for (const item of triggers) item.onkeydown = menu.onkeydown
   pickers.push(open)
   return { open, close }
 }
@@ -526,7 +537,7 @@ const models = picker(el('machineOpen'), el('machineMenu'))
 const tools = picker(el('pen'), el('pens'))
 const styles = picker(typeStyle, styleMenu, styleMenu, () => {
   if (!placing) lineTools.inert = true
-})
+}, el('faceStyle'))
 // Scroll the font list on short displays without zooming the machine.
 styleMenu.addEventListener('wheel', e => e.stopPropagation(), { passive: true })
 let menuLeft
@@ -534,11 +545,12 @@ function fitMenu() {
   if (styleMenu.inert) return
   // A sample can add or remove the spacing controls. Keep the open list
   // in its original screen position as the strip changes width above it.
-  const buttonLeft = lineTools.getBoundingClientRect().left + typeStyle.offsetParent.offsetLeft
-  menuLeft ??= innerWidth < 560 ? (innerWidth - styleMenu.offsetWidth) / 2
-    : Math.max(15, buttonLeft + typeStyle.offsetWidth + 3 - styleMenu.offsetWidth)
-  styleMenu.style.left = (menuLeft - buttonLeft) + 'px'
-  const origin = buttonLeft + typeStyle.offsetWidth / 2 - menuLeft
+  const trigger = styleMenu.dataset.pane === 'styles' ? el('faceStyle') : typeStyle
+  const left = lineTools.getBoundingClientRect().left + typeStyle.offsetParent.offsetLeft
+  const center = left + trigger.offsetLeft + trigger.offsetWidth / 2
+  menuLeft ??= clamp(center - styleMenu.offsetWidth / 2, 15, innerWidth - styleMenu.offsetWidth - 15)
+  styleMenu.style.left = (menuLeft - left) + 'px'
+  const origin = center - menuLeft
   styleMenu.style.setProperty('--origin', clamp(origin, 24, styleMenu.offsetWidth - 24) + 'px')
   const top = styleMenu.getBoundingClientRect().top
   const bottom = Math.min(...[el('entry'), el('dock')].map(node => node.getBoundingClientRect().top)
@@ -555,7 +567,7 @@ new MutationObserver(() => {
     fitMenu()
     if (!styleMenu.contains(document.activeElement)) el('styleOptions').scrollTop = 0
   } else view?.resize()
-}).observe(styleMenu, { attributes: true, attributeFilter: ['inert'] })
+}).observe(styleMenu, { attributes: true, attributeFilter: ['inert', 'data-pane'] })
 const styleSize = new ResizeObserver(fitMenu)
 styleSize.observe(styleMenu)
 styleSize.observe(lineTools)
@@ -563,7 +575,7 @@ window.addEventListener('resize', () => {
   menuLeft = null
   if (!styleMenu.inert) requestAnimationFrame(fitMenu)
 })
-const { loadFont, selectFont, prepareFontSample } = fontDrop({ changeFamily, words, readText, guide })
+const { loadFont, selectFont, prepareFontSample } = fontDrop({ changeFamily, words, readText, guide, request })
 const fonts = fontPicker(selectFont, (id, style) => {
   if (style === formatting.style) return
   typeStyle.value = style
@@ -578,6 +590,8 @@ function changeFamily(id, install) {
   prepareFontSample(id)
   const name = id === 'variable' ? 'Offgrid Variable' : familyName()
   fonts.update(id, name, formatting.style)
+  // A dropped SVG can replace the current face while its style list is open.
+  if (!styleMenu.inert && styleMenu.dataset.pane === 'styles' && el('faceStyle').hidden) styles.open(true)
   edit()
   if (!active || draw.disabled) return
   if (before) {
@@ -591,9 +605,14 @@ function changeFamily(id, install) {
   if (placing && styleMenu.inert) typeStyle.focus({ preventScroll: true })
   status.textContent = name + ' selected.'
 }
-typeStyle.addEventListener('click', e => {
-  if (!e.detail && !styleMenu.inert) styleMenu.querySelector('[aria-checked=true]').focus({ preventScroll: true })
-})
+for (const trigger of [typeStyle, el('faceStyle')]) {
+  trigger.addEventListener('click', e => {
+    if (e.detail || styleMenu.inert) return
+    const items = [...styleMenu.querySelectorAll('button')].filter(row => row.getClientRects().length)
+    const selected = items.find(row => row.getAttribute('aria-checked') === 'true') ?? items[0]
+    selected?.focus({ preventScroll: true })
+  })
+}
 styleMenu.addEventListener('keydown', e => {
   if (e.key === 'Tab') styles.close()
 })

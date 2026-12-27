@@ -54,16 +54,36 @@
 }
 /* On smaller displays the same control unfolds below the spacing row.
    Use its animated height for both the sheet anchor and the picker. */
-@media (max-width: 1099px), (max-height: 520px) {
+@media (max-width: 1250px), (max-height: 520px) {
   #lineTools:not(.single-word, .style-only):has(#drawingChoice:not([hidden])) { --wrap-axis: 1; --axis-position: absolute; --axis-wrap-width: calc(100% - 6px); }
 }
-@media (max-width: 929px), (max-height: 520px) and (max-width: 1050px) {
+@media (max-width: 1050px), (max-height: 520px) and (max-width: 1200px) {
   #lineTools:not(.single-word, .style-only) { --wrap-axis: 1; --axis-position: absolute; --axis-wrap-width: calc(100% - 6px); }
 }
-@media (max-width: 749px), (max-height: 520px) and (max-width: 905px) {
+@media (max-width: 825px), (max-height: 520px) and (max-width: 980px) {
   #lineTools { --wrap-axis: 1; --axis-position: absolute; --axis-wrap-width: calc(100% - 6px); }
-  #lineTools.style-only #stylePicker { flex: 1 0 var(--style-width); }
-  #lineTools.style-only #typeStyle { width: 100%; }
+  #lineTools.style-only #stylePicker { max-width: 100%; }
+}
+/* With just one word, leave tracking and width side by side. */
+@media (max-width: 690px), (max-width: 805px) and (max-height: 520px) {
+  #lineTools.single-word:has(#axisChoice:disabled) {
+    --axis-row: 0px;
+    --axis-wrap-width: 58%;
+  }
+  #lineTools.single-word:has(#fontAxes:not([inert]) #axisChoice:disabled) label {
+    padding-right: calc(58% + 9px);
+  }
+  #lineTools.single-word #fontAxes:has(#axisChoice:disabled)::before { height: 20px; }
+  #lineTools.single-word #axisChoice:disabled { padding-inline: 8px; }
+  #lineTools.single-word #axisChoice:disabled ~ #axisValue {
+    min-width: calc(var(--digits) * 1ch + 16px);
+    padding-inline: 6px 10px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    main #stage #lineTools.single-word:not([inert]) label {
+      transition: padding-right .25s var(--fold), transform .32s var(--delay) var(--wake), opacity .16s var(--delay);
+    }
+  }
 }
 #axisMenu {
   position: absolute;

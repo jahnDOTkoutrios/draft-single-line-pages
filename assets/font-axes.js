@@ -183,6 +183,7 @@ export function axisControls(loadFont, guide) {
     output.textContent = format.format(n)
     output.setAttribute('aria-label', label(axis) + ' ' + output.textContent + ', reset to ' + axis.default)
     output.classList.toggle('changed', n !== axis.default)
+    slider.dispatchEvent(new Event('axisrefresh'))
     if (drawing.hidden) return
     const weights = tags.map(tag => tag === axis.tag ? n : values[tag])
     const total = weights.reduce((a, b) => a + b, 0)

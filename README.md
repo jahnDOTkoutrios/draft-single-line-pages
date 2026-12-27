@@ -18,7 +18,13 @@ Choose **GLB** beside **Render PNG** to download an editable 3D still at the sel
 
 In Blender, use **File → Import → glTF 2.0** to bring the GLB into your own lighting setup. For a ready-to-render scene with the preview's aspect ratio, camera and studio lights, run [draft_blender.py](animation/draft_blender.py) in Blender 5's Scripting workspace, select the GLB and press **F12**.
 
-Choose **Aa** or press **Alt + ↓** in the text field, then open the typeface menu. Choose **Draft Mono** for fixed spacing or **Draft Text** for proportional spacing. Both offer **Original**, **Geometric** and **Modular**. **Chesa** offers **Regular** and **Serif**. With **Offgrid Variable**, drag **Width** in the placement bar from 0 (Thin Thin Regular) to 200 (Thin Thin Wide). The menu stays open while you compare drawings and adjust the width. Click outside it or press **Escape** to close it. You can change ink colour while keeping the text selected. The full [Jahn Single Line Fonts collection](https://github.com/jahnDOTkoutrios/jahn-single-line-fonts) also includes the original Offgrid and both static Thin Thin fonts.
+Choose **Aa** or press **Alt + ↓** in the text field. The first dropdown selects a typeface. The second selects a style or width preset. Both menus stay open while you compare options. Click outside or press **Escape** to close the open menu. You can change ink colour while keeping the text selected.
+
+- **Draft Mono** and **Draft Text** offer **Original**, **Geometric** and **Modular** with fixed and proportional spacing respectively.
+- **Chesa** offers **Regular** and **Serif**.
+- **Offgrid Variable** offers **Regular** (0), **Mid** (100) and **Wide** (200). Drag **Width** to choose any value in between. The preset reads **Custom** between steps. Click the value to reset.
+
+Choose **Play Specimen** in the typeface menu to see the eight [Jahn Single Line Fonts](https://github.com/jahnDOTkoutrios/jahn-single-line-fonts) tile animations, starting with the selected typeface. The player loads the 1080p movies one at a time on demand. Use **Space** to pause or resume, **←** and **→** to change boards, and **Escape** to return to the placement bar.
 
 To use your own SVG font, drop the file onto the plotter or choose **Open SVG font…** in the menu. The browser reads the font locally for this session. Use an SVG font with Unicode glyphs or a Draft SVG with named glyph groups, up to 8 MB and 4,096 glyphs. If the font lacks any of the current letters, the plotter shows a sample it can draw.
 
