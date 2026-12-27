@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { font } from '../animation/draft.js'
@@ -12,14 +13,17 @@ const glyphs = svg => svg.match(/<glyph [^>]+\/>/g)
 test('Offgrid Thin Thin Width reproduces every path and advance in both static fonts', () => {
   const variable = readVariableSVG(read('Offgrid-Thin-Thin-Variable'))
   assert.deepEqual(variable.axes, [{ tag: 'wdth', name: 'Width', min: 0, default: 0, max: 200 }])
-  const regular = glyphs(read('Offgrid-Thin-Thin-Regular'))
-  const wide = glyphs(read('Offgrid-Thin-Thin-Wide'))
-  assert.equal(regular.length, 156)
-  assert.equal(wide.length, regular.length)
-  assert.deepEqual(glyphs(variable.instance({})), regular)
-  assert.deepEqual(glyphs(variable.instance({ wdth: 200 })), wide)
+  // Digests of the complete glyph rows in the released v2.5.0 static faces.
+  // The plotter ships only the variable font.
+  const fingerprint = wdth => {
+    const rows = glyphs(variable.instance({ wdth }))
+    assert.equal(rows.length, 156)
+    return createHash('sha256').update(rows.join('\n') + '\n').digest('hex')
+  }
+  assert.equal(fingerprint(0), 'eb46ad1e1d56c8b6101b5c470556d6b849e2a189b4d0388941a177cf82aa7606')
+  assert.equal(fingerprint(200), '7892d08d51d798efb844e75fe3d6e2e318992732aa5ad45c604ba44d3f0bb160')
   const middle = glyphs(variable.instance({ wdth: 100 }))
-  assert.equal(middle.length, regular.length)
+  assert.equal(middle.length, 156)
   assert.match(middle.find(row => row.includes('u0041')), /horiz-adv-x="764"/)
 })
 

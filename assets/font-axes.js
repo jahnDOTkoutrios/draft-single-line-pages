@@ -154,7 +154,7 @@ function picker(trigger, menu, columns) {
 export function axisControls(loadFont, guide) {
   const el = id => document.getElementById(id)
   el('lineTools').insertAdjacentHTML('beforeend', `
-    <div id="fontAxes" role="group" aria-label="Variable font" hidden>
+    <div id="axisSlot"><div id="fontAxes" role="group" aria-label="Variable font" inert>
       <button id="drawingChoice" type="button" aria-haspopup="menu" aria-controls="drawingMenu" aria-expanded="false" hidden>
         <span></span><svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 6 4.5 4 4.5-4"/></svg>
       </button>
@@ -166,7 +166,7 @@ export function axisControls(loadFont, guide) {
       <button id="axisValue" type="button"></button>
       <div id="axisMenu" role="menu" aria-label="Font axes" hidden></div>
       <span id="axisOverlap" role="status" hidden>Over 1000 · Strokes may overlap</span>
-    </div>
+    </div></div>
   `)
   const panel = el('fontAxes'), trigger = el('axisChoice'), menu = el('axisMenu')
   const slider = el('fontAxis'), output = el('axisValue')
@@ -307,7 +307,7 @@ export function axisControls(loadFont, guide) {
       drawing.hidden = !font || !isSegmentor(font, name)
       el('axisOverlap').hidden = true
       variable = font
-      panel.hidden = !font
+      panel.inert = !font
       if (!font) return
       values = { ...font.values }
       trigger.disabled = font.axes.length === 1

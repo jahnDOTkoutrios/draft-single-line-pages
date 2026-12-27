@@ -1,33 +1,77 @@
-/* The same native range and keyboard behavior as the spacing controls.
-   A separate strip keeps the full slider accessible with the menu closed. */
-#fontAxes, #axisMenu {
+/* Keep a single range in the placement bar. Reveal it after the capsule
+   has made space, and fade it out before the capsule contracts. */
+@property --axis-row {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+#lineTools {
+  --axis-size: 258px;
+  --axis-row: 0px;
+  min-width: 0;
+}
+#lineTools:has(#drawingChoice:not([hidden])) { --axis-size: 396px; }
+#lineTools:has(#fontAxes:not([inert])) {
+  --axis-row: calc(40px * var(--wrap-axis, 0));
+  min-width: min(calc(280px * var(--wrap-axis, 0)), 100% - 30px);
+}
+#axisSlot {
+  position: var(--axis-position, relative);
+  inset: auto calc(3px * var(--wrap-axis, 0)) calc(3px * var(--wrap-axis, 0)) auto;
+  width: var(--axis-wrap-width, 0px);
+  flex: none;
+  height: 40px;
+}
+#axisSlot:has(#fontAxes[inert]) { pointer-events: none; }
+#axisSlot:has(#fontAxes:not([inert])) {
+  width: var(--axis-wrap-width, var(--axis-size));
+}
+#fontAxes {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: center;
+  width: max(100%, calc(var(--axis-size) * (1 - var(--wrap-axis, 0))));
+  height: 40px;
+}
+#fontAxes::before {
+  content: '';
+  height: calc(20px * (1 - var(--wrap-axis, 0)));
+  border-left: 1px solid #ddd;
+}
+#fontAxes[inert] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  main #stage #lineTools:not([inert]) {
+    transition: --axis-row .24s var(--fold), min-width .24s var(--fold);
+  }
+  main #stage #lineTools:not([inert]) #axisSlot { transition: width .26s var(--fold); }
+  #fontAxes { transition: opacity .15s .17s; }
+  #fontAxes[inert] { transition: opacity .075s, visibility 0s .075s; }
+}
+/* On smaller displays the same control unfolds below the spacing row.
+   Use its animated height for both the sheet anchor and the picker. */
+@media (max-width: 1099px), (max-height: 520px) {
+  #lineTools:not(.single-word, .style-only):has(#drawingChoice:not([hidden])) { --wrap-axis: 1; --axis-position: absolute; --axis-wrap-width: calc(100% - 6px); }
+}
+@media (max-width: 929px), (max-height: 520px) and (max-width: 1050px) {
+  #lineTools:not(.single-word, .style-only) { --wrap-axis: 1; --axis-position: absolute; --axis-wrap-width: calc(100% - 6px); }
+}
+@media (max-width: 749px), (max-height: 520px) and (max-width: 905px) {
+  #lineTools { --wrap-axis: 1; --axis-position: absolute; --axis-wrap-width: calc(100% - 6px); }
+  #lineTools.style-only #stylePicker { flex: 1 0 var(--style-width); }
+  #lineTools.style-only #typeStyle { width: 100%; }
+}
+#axisMenu {
   position: absolute;
   top: calc(100% + 8px);
   background: white;
   border-radius: 23px;
   box-shadow: var(--shadow);
 }
-#stage.placing #lineTools:has(#styleMenu[inert]) > #fontAxes:not([hidden]) {
-  display: flex;
-}
-#lineTools #fontAxes {
-  display: none;
-  align-items: center;
-  padding: 3px;
-  left: 50%;
-  translate: -50% 0;
-  width: min(326px, 100vw - 2 * var(--side, 15px));
-}
-#styleOptions #fontAxes {
-  position: static;
-  display: flex;
-  width: 100%;
-  translate: none;
-  padding: 0;
-  box-shadow: none;
-}
-#styleMenu #fontAxes button { width: auto; }
-#styleMenu #fontAxes #axisValue { justify-content: flex-end; }
 #fontAxes button {
   height: 40px;
   outline-offset: -3px;
@@ -53,6 +97,7 @@
 #fontAxes #fontAxis { flex: 1; }
 #axisValue {
   flex: none;
+  justify-content: flex-end;
   min-width: max(6ch, var(--digits) * 1ch + 24px);
   padding: 0 14px 0 10px;
   color: #656565;
@@ -101,9 +146,6 @@
 }
 #lineTools:has(#drawingChoice:not([hidden])) :is(#typeLabel.custom, #customFamily)::before {
   content: 'Segmentor 01';
-}
-#lineTools #fontAxes:has(#drawingChoice:not([hidden])) {
-  width: min(430px, 100vw - 2 * var(--side, 15px));
 }
 #drawingChoice {
   width: 126px;

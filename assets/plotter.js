@@ -8,12 +8,12 @@ import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
 import { layout, readText, defaultGap, setGelForm } from './type.js?v=21'
 import { selectFamily, familyName, keepPrintedGlyphs } from './families.js'
-import { fontDrop } from './font-drop.js?v=3'
-import { fontPicker } from './font-picker.js?v=1'
+import { fontDrop } from './font-drop.js?v=4'
+import { fontPicker } from './font-picker.js?v=2'
 import { bed, work } from './work.js?v=15'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=31'
+import { controls } from './view.js?v=32'
 import { mobileDock } from './dock.js?v=14'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
@@ -433,7 +433,8 @@ function fit(nextSize = 100) {
   request()
 }
 function placementKey(e) {
-  if (!styleMenu.inert || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
+  if (!styleMenu.inert || el('colourOpen').getAttribute('aria-expanded') === 'true' ||
+      e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
   const key = e.key
   if (!key.startsWith('Arrow') && !['Enter', 'Escape', 'Home', '0', '+', '=', '-'].includes(key)) return
   e.preventDefault()
@@ -461,7 +462,9 @@ function placementKey(e) {
 }
 for (const event of ['pointerdown', 'focusin'])
   document.addEventListener(event, e => {
-    if (placing && e.target !== canvas && !e.target.closest('#type, #lineTools')) place(null)
+    // Changing ink is part of composing the pass, including the mixer
+    // and the two independent colours of the double fineliner.
+    if (placing && e.target !== canvas && !e.target.closest('#type, #lineTools, #inks')) place(null)
   })
 
 const pickers = []
@@ -491,7 +494,11 @@ function picker(button, menu, region = menu, onClose) {
   button.onclick = () => open(!expanded())
   for (const event of ['pointerdown', 'focusin'])
     document.addEventListener(event, (e) => {
-      if (expanded() && !button.contains(e.target) && !region.contains(e.target)) open(false)
+      if (!expanded() || button.contains(e.target) || region.contains(e.target)) return
+      // Keep the font list available for comparison while dragging or
+      // resetting an axis. A separate axis or drawing menu replaces it.
+      if (menu === styleMenu && e.target.closest('#fontAxis, #axisValue, #axisChoice:disabled')) return
+      open(false)
     })
   // Pointer activation doesn't always give the button keyboard focus.
   document.addEventListener('keydown', (e) => {
@@ -501,7 +508,7 @@ function picker(button, menu, region = menu, onClose) {
     }
   })
   button.onkeydown = menu.onkeydown = (e) => {
-    if (button.hidden || e.target.matches('input') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+    if (e.defaultPrevented || button.hidden || e.target.matches('input') || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
     e.preventDefault()
     open(true)
     const items = [...menu.querySelectorAll('button, input, a')].filter(item => !item.disabled && !item.closest('[hidden]'))
@@ -538,7 +545,7 @@ function fitMenu() {
     .filter(y => y > top + 80), innerHeight)
   const space = bottom - top
   // On narrow displays leave enough room below the list for a live proof.
-  const reserve = innerWidth < 600 ? Math.min(180, space * .38) : 10
+  const reserve = innerWidth < 600 ? Math.min(180, space * .32) : 10
   styleMenu.style.setProperty('--menu-room', Math.max(88, space - reserve) + 'px')
   view?.resize()
 }
@@ -569,7 +576,7 @@ function changeFamily(id, install) {
   if (install) install()
   else selectFamily(id)
   prepareFontSample(id)
-  const name = familyName()
+  const name = id === 'variable' ? 'Offgrid Variable' : familyName()
   fonts.update(id, name, formatting.style)
   edit()
   if (!active || draw.disabled) return

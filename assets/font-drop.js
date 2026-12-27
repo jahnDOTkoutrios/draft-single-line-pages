@@ -1,5 +1,5 @@
 import { familyName } from './families.js'
-import { axisControls } from './font-axes.js?v=2'
+import { axisControls } from './font-axes.js?v=3'
 import { readVariableSVG } from './variable-svg.js?v=1'
 
 // Some Segmentor positions have 47,011 units of strokes in a single
