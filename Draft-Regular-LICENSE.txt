@@ -1,0 +1,16 @@
+Draft Regular (Draft-Regular.otf)
+Copyright © jahnDOTkoutrios. All rights reserved.
+
+This proprietary OpenType font is included to display the interface of
+the plotter, Animation Studio and export archive. Its presence in this
+public repository grants no licence to use it in another project, embed
+it, modify it or redistribute it. This applies to personal and commercial
+projects alike.
+
+For a separate licence, contact https://github.com/jahnDOTkoutrios
+
+The Draft Single Line Noncommercial Font Licence 2.0 applies only to the
+SVG fonts, glyph paths and specimens listed in the collection. It does
+not cover Draft-Regular.otf.
+
+https://github.com/jahnDOTkoutrios/jahn-single-line-fonts

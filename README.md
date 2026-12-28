@@ -2,6 +2,18 @@
 
 [Plotter](https://jahndotkoutrios.github.io/draft-single-line-pages/) · [Animation Studio](https://jahndotkoutrios.github.io/draft-single-line-pages/animation/) · **[Browse the export archive](https://jahndotkoutrios.github.io/draft-single-line-pages/archive/)**
 
+## Font licences
+
+**[Draft Regular](Draft-Regular-LICENSE.txt)** (`Draft-Regular.otf`) is the proprietary interface typeface. You need a separate licence to use it in your own work, including personal projects.
+
+**[Jahn Single Line Fonts](https://github.com/jahnDOTkoutrios/jahn-single-line-fonts)** contains eight SVG fonts for plotting. The [Draft Single Line Noncommercial Font Licence 2.0](assets/fonts/LICENSE) covers those fonts, their glyph paths and accompanying specimens.
+
+The licence permits noncommercial projects and NGO public-benefit work. Commercial use requires prior written permission. Military use and use for right-wing politics are prohibited.
+
+For **Draft Mono** and **Draft Text**, choose **Original** to use the collection’s Mono and Proportional Original drawings. The licence does not list the **Geometric** or **Modular** styles.
+
+## Using the plotter
+
 Press **Space** to start, pause or resume a print. When the machine has focus, **Enter** cycles the camera. In the text field, **Space** inserts a space and **Enter** starts a new print.
 
 When you switch machines, the current one comes apart and the next one assembles in 3D. Returning from the homepage terminal reassembles the selected machine with your drawing and camera intact. You can edit text, choose tools and change machines during assembly. Printing begins once the tool is in place. Reduced motion skips the transition. Browsers without WebGL use a short fade.
