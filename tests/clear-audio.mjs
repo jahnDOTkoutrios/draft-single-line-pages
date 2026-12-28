@@ -4,7 +4,7 @@ import { surfaceChange } from '../assets/clear-surface.js'
 import { clearVoice, machineSound, tankVoice } from '../assets/sound.js'
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' does not match ' + b)
-const durations = { plotter: 1.32, drill: 1.36, printer: 1.2, sewing: 1.08, mirror: .92, gel: 1.46 }
+const durations = { plotter: 1.32, drill: 1.36, printer: 1.2, sewing: 1.08, mirror: .92, gel: 1.92 }
 
 function surface(machine, parked = true, ink = true) {
   const home = { x: 0, z: 0, h: .1 }
@@ -54,8 +54,9 @@ test('each material plays one unpadded take at its own start after retraction', 
     sync(machine, change)
     assert.equal(played.length, 1)
     near(played[0].offset, slot * 1.5)
-    near(played[0].length, durations[machine])
-    near(played[0].rate, 1)
+    const length = machine === 'gel' ? 1.46 : durations[machine]
+    near(played[0].length, length)
+    near(played[0].rate, length / durations[machine])
     near(played[0].gain, .22)
     assert.equal(sample(durations[machine]), undefined)
     sync(machine, change)
@@ -92,19 +93,19 @@ test('gel drains, pauses empty, then refills on the bath clock, with no liquid i
   const tank = tankVoice(ctx, {})
   for (const drained of [true, false]) {
     const { change, sample } = surface('gel')
-    const draw = fraction => tank(sample(fraction * 1.46, drained ? 0 : 1).shot.gelLevel, drained, change)
+    const draw = fraction => tank(sample(fraction * durations.gel, drained ? 0 : 1).shot.gelLevel, drained, change)
     draw(.25)
     draw(.275)
     if (!drained) {
       assert.ok(played[0].node.stopped)
       near(played[0].offset, 1.5)
-      near(played[0].rate, 1 / .73)
+      near(played[0].rate, 1 / (durations.gel * .5))
     }
     draw(.25)
     assert.equal(played.length, drained ? 0 : 2)
     if (!drained) {
       near(played[1].offset, .5)
-      near(played[1].rate, 1 / .657)
+      near(played[1].rate, 1 / (durations.gel * .45))
     }
     tank()
     change.dispose()

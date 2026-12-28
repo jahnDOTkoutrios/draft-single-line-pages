@@ -321,7 +321,9 @@ export function deposits(root) {
       }
       return pigments.get(clip)
     }
-    if (flow.radius) {
+    // Clear parks the nozzle while the deposition clock is frozen. A
+    // half-released thread mustn't follow it to the other end of the bath.
+    if (flow.radius && shot.gelClear == null) {
       const { color } = penAt(live, tip.time)
       const sample = mix(live)?.tip(tip)
       foot.update(flow, form, tip.roll)
@@ -551,24 +553,40 @@ export function gel({ model, bed, group, plaque, detail, components }) {
       + 0.0015 * Math.sin(19 * z - 7 * x + Math.sin(9 * x))
     const rest = liquidDepth + 0.022 * rim + wave * (1 - rim)
     pos.setY(i, rest)
-    if (normal.getY(i) > 0) surfacePoints.push({ i, x, z, rest, weight: 1 - rim })
+    if (normal.getY(i) > 0) {
+      const distance = Math.hypot(x - intake.position.x, z - intake.position.z)
+      surfacePoints.push({ i, x, z, rest, weight: 1 - rim, distance })
+    }
   }
   surface.computeVertexNormals()
   // A meniscus climbs the cannula and relaxes into a shallow trough. It is
   // evaluated from the current pose so a backwards seek gives the same frame.
   let contact = 0,
     contactX,
-    contactZ
-  function wetNeedle(point, height, level) {
+    contactZ,
+    lastClear = 0
+  function wetNeedle(point, height, level, clear = 0) {
     const next = T.MathUtils.smoothstep(level + 0.02 - height, -0.005, 0.045)
-    if (contact === next && (!next || (point.x === contactX && point.z === contactZ))) return
+    if (lastClear === clear && contact === next && (!next || (point.x === contactX && point.z === contactZ))) return
+    lastClear = clear
     contact = next
     contactX = point.x
     contactZ = point.z
-    for (const { i, x, z, rest, weight } of surfacePoints) {
+    // Depress the surface above the ports. The first wave runs outwards,
+    // then a smaller crest travels across the rising bath after the valve flips.
+    const drain = clear < .5 ? Math.sin(Math.PI * 2 * clear) : 0
+    const fill = clear > .55 ? Math.sin(Math.PI * (clear - .55) / .45) : 0
+    const wave = clear < .5 ? clear * 5 : (clear - .55) * 6
+    for (const { i, x, z, rest, weight, distance } of surfacePoints) {
       const radiusSq = ((x - contactX) ** 2 + (z - contactZ) ** 2) / 0.0064
       const rise = radiusSq < 10 ? (1 - radiusSq) * Math.exp(-radiusSq) : 0
-      pos.setY(i, rest + 0.032 * contact * weight * rise)
+      let offset = 0.032 * contact * rise
+      if (clear) {
+        const r = distance - wave
+        offset += (.06 * fill - .21 * drain) * Math.exp(-distance * distance * 30)
+        offset += (.034 * drain + .024 * fill) * Math.exp(-r * r * 5) * Math.cos(16 * r)
+      }
+      pos.setY(i, rest + weight * offset)
     }
     pos.needsUpdate = true
     surface.computeVertexNormals()
@@ -773,7 +791,7 @@ export function gel({ model, bed, group, plaque, detail, components }) {
       halfBath.y = level / 2
       lastFill = fill
     }
-    if (bath.visible) wetNeedle(point, flow.h, level)
+    if (bath.visible) wetNeedle(point, flow.h, level, shot.gelClear)
     saddle.position.x = point.x
     const reach = point.z - railZ
     for (const arm of [boom, slide]) {

@@ -1,10 +1,11 @@
+import { drainGel } from './clear-gel.js'
 import { interpolateNib, restingNib } from '../animation/sequence.js?v=27'
 import { releaseFilament, unpick } from './clear-material.js?v=2'
 import * as T from '../animation/vendor.js?v=6'
 import { slideBatches } from './assembly-batches.js'
 import { paperFeed } from './clear-paper.js?v=3'
 
-const duration = { plotter: 1.32, drill: 1.36, printer: 1.2, sewing: 1.08, mirror: .92, gel: 1.46 }
+const duration = { plotter: 1.32, drill: 1.36, printer: 1.2, sewing: 1.08, mirror: .92, gel: 1.92 }
 function ease(t, a, b) {
   const u = Math.max(0, Math.min(1, (t - a) / (b - a)))
   return u * u * (3 - 2 * u)
@@ -152,7 +153,10 @@ export function surfaceChange(frozen, timeline, makeBlank) {
     const display = { ...current, timeline: shot.timeline, index: shot.index, seconds: shot.seconds,
       printingForm: shot.printingForm, frozenPoint: point }
     if (machine === 'mirror') display.resetProgress = t
-    if (machine === 'gel') display.gelLevel = current.gelLevel * (1 - ramp(0, .5) + ramp(.55, 1))
+    if (machine === 'gel') {
+      display.gelLevel = current.gelLevel * (1 - ramp(0, .5) + ramp(.55, 1))
+      display.gelClear = t
+    }
     return { shot: display, point: tip }
   }
   function draw(id, model, parts, render) {
@@ -178,19 +182,9 @@ export function surfaceChange(frozen, timeline, makeBlank) {
     }
     try {
       if (machine === 'gel') {
-        // Follow the receding bath down towards the intake, then refill.
-        const drop = ramp(.21, .55)
-        for (const piece of model.children) {
-          if (piece.name !== 'GelPrint' || !piece.visible) continue
-          if (drop === 1) hide(piece)
-          else {
-            const scale = piece.scale.clone()
-            undo.push(() => piece.scale.copy(scale))
-            const pinch = ramp(.27, .55)
-            piece.scale.multiplyScalar(1 - pinch)
-            move(piece, (-timeline.bed.width / 2 + .13 - piece.position.x) * pinch,
-              (.34 - piece.position.y) * drop, (timeline.bed.depth / 2 - .13 - piece.position.z) * pinch)
-          }
+        if (t > 0) {
+          feed ??= drainGel(model, timeline.bed)
+          feed.draw({ t, hide, attach })
         }
       } else if (machine !== 'mirror' && t > 0) {
         if (!feed) {

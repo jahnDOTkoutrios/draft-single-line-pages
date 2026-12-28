@@ -121,7 +121,8 @@ export function clearVoice(ctx, buffer) {
   return (machine, motion) => {
     const slot = assemblyOrder.indexOf(machine)
     const time = slot < 0 ? null : motion?.audioTime()
-    cue(motion, time, slot * 1.5, time?.seconds, .22)
+    // The gel valve recording follows the longer suction and refill cycle.
+    cue(motion, time, slot * 1.5, machine === 'gel' ? 1.46 : time?.seconds, .22)
   }
 }
 

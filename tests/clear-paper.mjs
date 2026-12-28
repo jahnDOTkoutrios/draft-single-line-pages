@@ -112,7 +112,7 @@ test('all six machines freeze deposition while the tool retracts, then return to
     assert.equal(early.point.x,point.x)
     assert.ok(early.point.h > 0)
     assert.equal(early.point.ink,false)
-    const mid = sample(.85)
+    const mid = sample(machine === 'gel' ? 1.03 : .85)
     assert.equal(mid.point.x, job.advance(0).x)
     assert.equal(mid.shot.frozenPoint,point)
     assert.equal(mid.point.time,point.time)
