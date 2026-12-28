@@ -1,3 +1,4 @@
+import { rotaryPen } from './rotary-pen.js'
 import { rigPlayer } from './rig-presets.js'
 import { copyPixels } from './readback.js'
 import { enableP3, inkSpace, materialInk } from './ink-color.js'
@@ -9,7 +10,7 @@ import { gel } from './gel.js?v=29'
 import { cyclesLighting } from './cycles.js?v=6'
 import { machinePanel } from './panel.js?v=4'
 import { gelKey } from './gel-light.js?v=3'
-import { mirror, armSize } from './mirror.js?v=9'
+import { mirror, armSize } from './mirror.js?v=10'
 import { sewing } from './sewing.js?v=4'
 import { filament } from './filament.js?v=3'
 import * as THREE from './vendor.js?v=6'
@@ -488,11 +489,13 @@ function addPens(group, tools, tinted, detail) {
 function makePaperDetail(model, sheet, bed, quality) {
   const nib = { value: new THREE.Vector3() }
   const pair = { value: false }
+  const offset = { value: new THREE.Vector2() }, lifted = { value: 0 }
   const halfPaper = { value: [bed.width / 2, bed.depth / 2] }
   function shade(shader) {
     shader.uniforms.nib = nib
     shader.uniforms.pairedTips = pair
-    shader.uniforms.tipOffset = { value: [nibOffset.x, nibOffset.z] }
+    shader.uniforms.tipOffset = offset
+    shader.uniforms.liftedTip = lifted
     shader.uniforms.showNib = quality.contacts
     shader.uniforms.halfPaper = halfPaper
     shader.vertexShader =
@@ -508,6 +511,7 @@ function makePaperDetail(model, sheet, bed, quality) {
       uniform vec3 nib;
       uniform bool pairedTips, showNib;
       uniform vec2 tipOffset;
+      uniform float liftedTip;
       uniform vec2 halfPaper;
     ` +
       shader.fragmentShader.replace(
@@ -521,7 +525,7 @@ function makePaperDetail(model, sheet, bed, quality) {
        vec2 foot = delta - lift * vec2(.45, -.35);
        vec2 offset = pairedTips ? tipOffset : vec2(0.);
        vec2 a = (foot - offset) / radius;
-       float contact = exp(-dot(a,a));
+       float contact = (1. - liftedTip) * exp(-dot(a,a));
        if (pairedTips) {
          vec2 b = (foot + offset) / radius;
          contact += exp(-dot(b,b));
@@ -548,6 +552,9 @@ function makePaperDetail(model, sheet, bed, quality) {
   return function update(point, detail, quick, paired = false) {
     nib.value.set(point.x, point.h, point.z)
     pair.value = paired
+    const tip = point.nib ?? nibOffset
+    offset.value.set(tip.x, tip.z)
+    lifted.value = point.nib?.solo ?? 0
     patch.visible = !!detail
     if (!detail) return
     updatePatch(detail.canvas, quick, true)
@@ -641,7 +648,7 @@ function machineParts(model, paper, bed, detail, machine, components) {
     stock: milling?.material,
     update(shot, point, quick) {
       update(shot, point)
-      milling?.(shot, point, quick)
+      milling?.(shot, shot.frozenPoint ?? point, quick)
     },
     extrude: machine === 'printer' ? filament(base) : null,
     setPreview() {},
@@ -727,7 +734,7 @@ function parts(model, paper, environment, bed, detail, components) {
   const updatePaper = detail.full ? makePaperDetail(model, sheet, bed, detail) : null
   const dial = model.getObjectByName('Feed_dial')
   dial.attach(model.getObjectByName('Index'))
-  let tool, color, color2, speed
+  let tool, color, color2, speed, rotary, rotatePens
   const smallParts = model.children.filter((piece) => /^(Hex|Bolt|Louvre|Indicator|Pin)/.test(piece.name))
   return {
     setPreview(quick) {
@@ -735,16 +742,19 @@ function parts(model, paper, environment, bed, detail, components) {
     },
     ink(point, patch, quick, changed) {
       updateSheet(paper, quick, changed)
-      updatePaper?.({ ...point, h: group.position.y - origin.y }, patch, quick, tool === doublePen)
+      updatePaper?.({ ...point, h: group.position.y - origin.y }, patch, quick, rotary || tool === doublePen)
     },
     pose(pen, position) {
-      const toolChanged = tool !== pen.tool
+      const toolChanged = tool !== pen.tool || rotary !== !!pen.rotary
       if (toolChanged) {
+        rotary = !!pen.rotary
+        if (rotary) rotatePens ??= rotaryPen(group, tools, tinted, roundedCylinder, detail)
         tool = group.userData.tool = pen.tool
         for (const [name, components] of Object.entries(tools)) {
-          for (const piece of components) piece.visible = tool === name
+          for (const piece of components) piece.visible = !rotary && tool === name
         }
       }
+      rotatePens?.(pen, position.nib)
       if (color !== pen.color) {
         color = pen.color
         for (const piece of tinted) piece.material.color.set(materialInk(color))
@@ -759,14 +769,14 @@ function parts(model, paper, environment, bed, detail, components) {
         dial.rotation.y = -Math.min(2, Math.max(-2, Math.log2(speed))) * 0.95
       }
       // Lift the nib independently so the pen can leave at full size.
-      const scale = pen.penScale ?? 1
+      const scale = pen.penSlot ? 1 : pen.penScale ?? 1
       group.visible = scale > 0
       group.scale.setScalar(scale)
-      const y = origin.y + position.h + (pen.penLift ?? 0)
+      const y = origin.y + position.h + (pen.penSlot ? 0 : pen.penLift ?? 0)
       if (group.position.x === position.x && group.position.z === position.z) {
         const lifted = group.position.y !== y
         group.position.y = y
-        return lifted || toolChanged || dialChanged
+        return rotary || lifted || toolChanged || dialChanged
       }
       group.position.set(position.x, y, position.z)
       for (const { part, head, start } of moving) {
@@ -1070,7 +1080,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   }
   const library = rigPlayer(renderer, () => scene.environment)
   function poseFrame(parts, shot, point, focus, lens, ratio, quick) {
-    if (parts.extrude) point = { ...point, h: point.h + parts.extrude(shot, point) }
+    if (parts.extrude) point = { ...point, h: point.h + parts.extrude(shot, shot.frozenPoint ?? point) }
     const moved = parts.pose(shot, point)
     parts.update?.(shot, point, quick)
     positionCamera(lens, shot, point, focus, ratio)
@@ -1099,7 +1109,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     useMachine(shot.machine || 'plotter')
     camera = shot.camera === 'Pen mount' ? mount : ortho
     const pose = poseFrame(rig, shot, point, focus, camera, aspect, preview)
-    if (!context) scene.userData.separating = !!assembly || shot.penScale != null
+    if (!context) scene.userData.separating = !!assembly || !!shot.rotary || shot.penScale != null
     renderedPoint = pose.point
     baked?.position.set(renderedPoint.x, renderedPoint.h, renderedPoint.z)
     if (context && pose.moved) renderer.shadowMap.needsUpdate = true

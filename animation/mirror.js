@@ -185,10 +185,15 @@ export function mirrors(model, bed) {
     cursor,
     time = -1
   const waves = []
+  let resetting = false
   const written = new Map(),
     cache = new WeakMap()
   return (shot, point) => {
     const { timeline, seconds } = shot
+    if (resetting && shot.resetProgress == null) {
+      for (let i = 0; i < count; i++) blank(i)
+      resetting = false
+    }
     if (timeline !== last || start !== shot.layerStart || seconds < time) {
       for (const id of written.keys()) blank(id)
       written.clear()
@@ -266,6 +271,21 @@ export function mirrors(model, bed) {
         flash + k * (b * l.g + mix * r.g),
         flash + k * (b * l.b + mix * r.b),
       )
+    }
+    // Reset the field along a travelling diagonal. The reflected strip
+    // passes across each row as the facets turn back to their neutral face.
+    if (shot.resetProgress != null) {
+      resetting = true
+      for (let i = 0; i < count; i++) {
+        const phase = (shot.resetProgress * 1.22 - .5 - .73 * xs[i] / bed.width - .27 * zs[i] / bed.depth) / .22
+        if (phase <= 0) continue
+        blank(i)
+        if (phase >= 1) continue
+        const turn = Math.sin(Math.PI * phase) ** 2
+        tilt(i, turn * 1.17)
+        const shine = .03 + .28 * turn + .61 * turn ** 10
+        paint(i, .71 * shine, .89 * shine, shine)
+      }
     }
     positions.needsUpdate = normals.needsUpdate = colors.needsUpdate = true
   }

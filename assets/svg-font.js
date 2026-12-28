@@ -72,6 +72,7 @@ export function installSVG(source, id = 'custom') {
   const scale = 1000 / upm
   const defaultWidth = metric(font, 'horiz-adv-x', .63 * upm)
   const name = (face?.getAttribute('font-family') || font?.id || xml.querySelector('title')?.textContent || '').trim().slice(0, 80) || 'SVG font'
+  const offgrid = id === 'variable' ? {} : null
   const strokes = {}, bounds = {}, advance = { ' ': defaultWidth * scale }, outlines = {}
   const ns = 'http://www.w3.org/2000/svg'
   const svg = document.createElementNS(ns, 'svg')
@@ -92,6 +93,7 @@ export function installSVG(source, id = 'custom') {
       if (!d) continue
       const glyph = glyphPaths(d, font && scale, ch, pen)
       if (!glyph) continue
+      if (offgrid) offgrid[ch] = d
       strokes[ch] = glyph.paths
       bounds[ch] = glyph.box
       let rings
@@ -105,7 +107,7 @@ export function installSVG(source, id = 'custom') {
   if (!(advance[' '] > 0 && advance[' '] <= 5000)) advance[' '] = 330
   // Commit only after all glyphs have passed validation. Existing ink can
   // still refer to the previous custom font by its original glyph keys.
-  registerFamily(id, name, 'svg' + (++serial) + ':', { strokes, bounds, advance, outlines })
+  registerFamily(id, name, 'svg' + (++serial) + ':', { strokes, bounds, advance, outlines, offgrid })
   selectFamily(id)
   return ['Draft Single Line', 'Aa Bb Cc', 'ABC', 'abc', '0123']
     .find(s => [...s].every(ch => ch === ' ' || strokes[ch])) || chars.slice(0, 8).join('')

@@ -1,4 +1,4 @@
-import { advance, familyKey } from './families.js'
+import { advance, familyKey, offgridSource } from './families.js'
 import { font } from '../animation/draft.js'
 import { clamp, trace } from '../animation/sequence.js?v=20'
 import { gelBounds, gelSpacing } from '../animation/gel-print.js?v=9'
@@ -166,5 +166,5 @@ export function layout(text, anchor, size, form = gelForm, amount = gelAmount, {
     }
     return result
   }
-  return { origin, width, height, size, scale, paths, solidGlyphs, canTrack, maxLines: chunks.length, lines: box.rows.map((row) => row.text) }
+  return { origin, width, height, size, scale, paths, solidGlyphs, offgrid: offgridSource(), canTrack, maxLines: chunks.length, lines: box.rows.map((row) => row.text) }
 }

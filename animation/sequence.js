@@ -143,6 +143,21 @@ function stations(path, pitch) {
   return out
 }
 
+const restingNib = { x: .033, z: 0, solo: 0 }
+function swivel(a, b) {
+  return Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)
+}
+
+function interpolateNib(a, b, k, down) {
+  const solo = a.solo + (b.solo - a.solo) * k
+  // On paper interpolate the actual endpoints. In the air turn by the
+  // shorter arc so the two pens never pass through one another.
+  if (down) return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, solo }
+  const angle = Math.atan2(a.z, a.x) + k * swivel(a, b)
+  const r = (1 - k) * Math.hypot(a.x, a.z) + k * Math.hypot(b.x, b.z)
+  return { x: r * Math.cos(angle), z: r * Math.sin(angle), solo }
+}
+
 export function movement(shot, from, park, swap, drawing = lettering(shot, park.bed), bath) {
   const machine = machineOf(shot)
   const drill = machine === 'drill',
@@ -150,6 +165,9 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
     print = machine === 'printer'
   const up = drill ? 0.065 : sewing ? 0.075 : print ? 0.078 : lift
   const points = [{ ...from, time: 0, ink: false, layer: 0 }]
+  const rotary = machine === 'plotter' && !!drawing.rotary
+  if (rotary) points[0].nib ??= restingNib
+  else delete points[0].nib
   let seconds = 0,
     layer = 0
   const head = () => points.at(-1)
@@ -157,11 +175,13 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
     if (dt < 0.0000001) return
     seconds += dt
     points.push({ x: pos.x, z: pos.z, h, time: seconds, ink, layer })
+    if (rotary) head().nib = pos.nib ?? restingNib
     if (roll) head().roll = roll
   }
   function travel(pos) {
     const dist = Math.hypot(pos.x - head().x, pos.z - head().z)
-    step(pos, up, 0.054 + 0.145 * dist)
+    const turn = rotary ? Math.abs(swivel(head().nib, pos.nib ?? restingNib)) : 0
+    step(pos, up, 0.054 + Math.max(0.145 * dist, 0.065 * turn))
   }
   if (swap) {
     const retract = machine === 'gel' ? gelParkHeight : machine === 'plotter' ? 0.3 : 0.15
@@ -202,7 +222,12 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
       } else {
         step(head(), 0, 0.047)
         for (const pos of path.slice(1)) {
-          const dist = Math.hypot(pos.x - head().x, pos.z - head().z)
+          const dx = pos.x - head().x, dz = pos.z - head().z
+          let dist = Math.hypot(dx, dz)
+          if (rotary) {
+            const u = pos.nib.x - head().nib.x, v = pos.nib.z - head().nib.z
+            dist = Math.max(Math.hypot(dx - u, dz - v), Math.hypot(dx + u, dz + v))
+          }
           step(pos, 0, (print ? 0.66 : machine === 'mirror' ? 0.62 : 0.435) * dist, true)
         }
         step(head(), up, 0.047)
@@ -237,7 +262,7 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
       }
   }
   return {
-    points, base: seconds, scale: drawing.scale, missing: [...drawing.missing], swap, machine, rows,
+    points, rotary, base: seconds, scale: drawing.scale, missing: [...drawing.missing], swap, machine, rows,
     bodies: bathFull ? [] : bodies, bathFull,
   }
 }
@@ -309,6 +334,7 @@ export function position(clip, time) {
     x: a.x + (b.x - a.x) * k,
     z: a.z + (b.z - a.z) * k,
     h: a.h + (b.h - a.h) * k,
+    ...(clip.rotary && { nib: interpolateNib(a.nib, b.nib, k, b.ink) }),
     roll: (a.roll || 0) * (1 - k) + (b.roll || 0) * k,
     index: lo,
     layer: b.layer,
@@ -383,8 +409,32 @@ function dye(color, flow) {
     ')'
   )
 }
+// Reuse the ordinary pen renderer for each physical tip, including pooling,
+// pressure, the progress cursor and every recorded change of tool or ink.
+function rail(clip, side) {
+  const select = p => ({
+    at: p.at,
+    tool: side > 0 ? p.tool2 ?? 'Fineliner' : p.tool === doublePen ? 'Fineliner' : p.tool,
+    color: side > 0 ? p.color2 ?? secondInk : p.color,
+  })
+  const shot = { ...select(clip.shot), changes: [] }
+  for (const change of clip.shot.changes ?? []) {
+    const next = select(change), last = shot.changes.at(-1) ?? shot
+    // A change in the other socket must not restart this pen's dab spacing.
+    if (next.tool !== last.tool || next.color !== last.color) shot.changes.push(next)
+  }
+  const points = clip.points.map(({x, z, time, ink, nib}) => ({
+    x: x + side * nib.x, z: z + side * nib.z, axis: nib, time, ink: ink && !(side > 0 && nib.solo),
+  }))
+  return deposits({ ...clip, shot, points, rotary: false })
+}
+
 function deposits(clip) {
   if (clip.dabs) return clip.dabs
+  if (clip.rotary) {
+    clip.dabs = rail(clip, -1).concat(rail(clip, 1)).sort((a, b) => a.time - b.time)
+    return clip.dabs
+  }
   if (clip.machine !== 'plotter') return (clip.dabs = prepareMarks(clip, penAt))
   const { points, scale } = clip
   const dots = []
@@ -447,10 +497,14 @@ function deposits(clip) {
     const dx = p.x - a.x,
       dz = p.z - a.z,
       dist = Math.hypot(dx, dz)
-    const w =
-      pen.tool === 'Broad nib'
-        ? width * (0.27 + (0.73 * Math.abs(dx + dz) * Math.SQRT1_2) / (dist || 1))
-        : width
+    let w = width
+    if (pen.tool === 'Broad nib') {
+      const axis = p.axis
+      const cross = axis
+        ? Math.abs(axis.x * dz - axis.z * dx) / (Math.hypot(axis.x, axis.z) || 1)
+        : Math.abs(dx + dz) * Math.SQRT1_2
+      w *= .27 + .73 * cross / (dist || 1)
+    }
     const count = (dist * 8) / w
     for (; carry < count; carry++) {
       const k = carry / count

@@ -1,24 +1,24 @@
-import { changingPaper } from './clear-paper.js?v=1'
-import { penExchange } from './pen-exchange.js?v=7'
+import { surfaceChange } from './clear-surface.js?v=2'
+import { penExchange } from './pen-exchange.js?v=8'
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=10'
-import { makeRig } from '../animation/rig.js?v=78'
+import { makeRig } from '../animation/rig.js?v=79'
 import { machineEntrance, machineExit } from './assembly.js?v=10'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
 import { layout, readText, defaultGap, setGelForm } from './type.js?v=21'
-import { selectFamily, familyName, keepPrintedGlyphs } from './families.js'
+import { selectFamily, familyName, offgridSource, keepPrintedGlyphs } from './families.js'
 import { fontDrop } from './font-drop.js?v=9'
 import { fontPicker } from './font-picker.js?v=5'
-import { bed, work } from './work.js?v=15'
+import { bed, work } from './work.js?v=16'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=33'
 import { mobileDock } from './dock.js?v=14'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
-import { exportDrawing } from './still.js?v=17'
+import { exportDrawing } from './still.js?v=18'
 import { dial, notify } from './dials.js?v=3'
 
 const el = (id) => document.getElementById(id)
@@ -30,7 +30,16 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const surfaces = new Map()
 const paper = document.createElement('canvas')
 const coarse = matchMedia('(pointer:coarse)').matches
-let paint
+let paint, clearing
+function blankSheet(timeline) {
+  const fresh = document.createElement('canvas')
+  paperRenderer(fresh, coarse ? 1400 : 2100, inkSpace())(timeline, 0, timeline.clips[0].points[0])
+  return fresh
+}
+function endClear() {
+  clearing?.dispose()
+  clearing = null
+}
 // Direct visits start visible. The terminal opts out during mobileDock()
 // until its own entrance has settled.
 let viewerVisible = true
@@ -61,6 +70,9 @@ const experimental = params.get('experimental') === '1' && ['localhost', '127.0.
 function request() {
   queued ??= requestAnimationFrame(frame)
 }
+function pairedHead(surface) {
+  return surface.machine === 'plotter' && (surface.running ? !!surface.drawing.rotary : !!offgridSource())
+}
 function frame(now) {
   queued = null
   if (contextLost || exporting || !rig || !active || document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
@@ -69,15 +81,18 @@ function frame(now) {
   const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
   last = now
   const { running, machine, color, tool, speed } = active
-  exchange = reduced || assembly ? null : penExchange(lastFrame?.shot, active, exchange, dt)
+  if (clearing && (assembly || running || reduced)) endClear()
+  const rotary = pairedHead(active)
+  const target = { tool, tool2: active.tool2, machine, color, color2: active.color2, running, rotary }
+  exchange = reduced || assembly ? null : penExchange(lastFrame?.shot, target, exchange, dt)
   const moving = running && !active.paused && !assembly && !exchange
-  const pixelBudget = rig.hardware ? 4600000 : coarse || moving || paint.moving ? 1300000 : 2600000
+  const pixelBudget = rig.hardware ? 4600000 : coarse || moving || !!clearing ? 1300000 : 2600000
   const ratio = Math.min(
     2.25,
     devicePixelRatio,
     Math.sqrt(pixelBudget / (canvas.clientWidth * canvas.clientHeight)),
   )
-  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving || !!assembly || !!exchange || paint.moving)
+  rig.resize(Math.round(canvas.clientWidth * ratio), Math.round(canvas.clientHeight * ratio), moving || !!assembly || !!exchange || !!clearing)
   if (machine === 'gel') {
     const target = active.drained ? 0 : 1
     active.gelLevel ??= 1
@@ -92,7 +107,6 @@ function frame(now) {
   sound.motion(machine, point, moving && active.running && !el('stage').inert, dt)
   if (assembly) sound.assembly(machine, assembly)
   const index = timeline.clips.length - 1
-  const dirty = paint(timeline, index, point, assembly ? undefined : now)
   const pose = view.pose(dt)
   const shot = {
     ...(assembly ? assembly.view(pose) : pose),
@@ -102,7 +116,7 @@ function frame(now) {
     drained: active.drained,
     cutDepth: active.cutDepth,
     machine,
-    tool,
+    tool, tool2: active.tool2, rotary,
     color2: active.color2,
     color,
     speed,
@@ -114,8 +128,18 @@ function frame(now) {
   sound.tank(machine === 'gel' ? shot.gelLevel : null, active.drained, assembly)
   const setting = machine === 'gel' && gelProfiles[active.gelForm].setting
   if (setting) shot[setting.key] = gelValue(active)
-  const display = exchange ? { ...shot, ...exchange.pen, penScale: exchange.scale, penLift: exchange.lift } : shot
-  const camera = rig.render(display, point, point, dirty, null, assembly)
+  const change = clearing?.sample(dt, shot, point)
+  if (clearing) {
+    if (!change) endClear()
+    request()
+  }
+  const dirty = !change && paint(timeline, index, point)
+  const display = exchange ? {
+    ...shot, ...exchange.pen, penScale: exchange.scale, penLift: exchange.lift, penSlot: exchange.slot,
+  } : shot
+  const camera = change
+    ? rig.render(change.shot, change.point, change.point, false, null, clearing)
+    : rig.render(display, point, point, dirty, null, assembly)
   document.body.classList.add('ready')
   if (!lastFrame) el('openExport').disabled = false
   // Keep the placement guide and pointer camera live during assembly.
@@ -180,7 +204,8 @@ async function openExport(surfaceOnly = false) {
   exporting = true
   sound.motion(active.machine, lastFrame.point, false, 0)
   try {
-    if (exchange || paint.moving) {
+    if (exchange || clearing) {
+      endClear()
       exchange = null
       const { shot, point } = lastFrame
       rig.render(shot, point, point, paint(shot.timeline, shot.index, point))
@@ -232,6 +257,7 @@ function place(point, keepPicker = false) {
   request()
 }
 function refresh() {
+  if (active?.machine === 'plotter' && el('penChannels').hidden === pairedHead(active)) updateTools()
   const { text, missing } = readText()
   el('empty').disabled = !words.value
   draw.disabled = !text || !!missing.length || !active
@@ -380,8 +406,14 @@ function play() {
 }
 function clear() {
   if (!active) return
+  if (clearing && !active.drawing) return
+  const current = lastFrame?.shot.timeline === active.timeline
+  endClear()
   active.clear()
-  paint.clear(active, reduced)
+  if (current && !reduced && !assembly) {
+    clearing = surfaceChange(lastFrame, active.timeline, blankSheet)
+    last = null
+  }
   place(null)
   status.textContent = 'Cleared ' + machines[active.machine].surface
   refresh()
@@ -641,7 +673,7 @@ const inks = inkControls(async (key, color) => {
     active.change({ [key]: color })
     updateTools()
   }
-  if (el('colourOpen').hidden || active.tool === doublePen) return
+  if (el('colourOpen').hidden || active.tool === doublePen || pairedHead(active)) return
   // The mixer hides at the end of its fold. Presets and reduced motion
   // have no pending transition, so the rail can close immediately.
   const mixer = el('inkEditor')
@@ -672,16 +704,43 @@ for (const [id, model] of Object.entries(machines)) {
   }
   el('machineOptions').append(row)
 }
-function updateToolIcon(machine, key) {
+// Number the cartridges, since their left/right order changes as they turn.
+const channels = el('penChannels')
+let second = false
+for (const [index, button] of [...channels.children].entries()) {
+  button.onclick = () => {
+    if (second === !!index) return
+    second = !!index
+    updateTools()
+  }
+}
+channels.onkeydown = e => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+  e.preventDefault()
+  const button = channels.children[Number(e.key === 'ArrowRight')]
+  button.focus({ preventScroll: true })
+  button.click()
+}
+function pairedIcon(first, second) {
+  const pen = (key, x, paint) => {
+    const scale = key === 'Jumbo' ? .66 : .8
+    return '<g stroke="none" transform="translate(' + x + ' 0) scale(' + scale + ' 1) translate(-12 0)" style="--paint:var(' + paint + ')">' + toolArt[key] + '</g>'
+  }
+  return '<svg class="doubleNib" viewBox="0 0 24 32" aria-hidden="true">' +
+    pen(first, 6, '--first-ink') + pen(second, 18, '--paint2') + '</svg>'
+}
+function updateToolIcon(machine, key, other) {
   const options = [...el('toolOptions').children]
   const before = options.findIndex(item => item.getAttribute('aria-pressed') === 'true')
-  const after = options.findIndex(item => item.value === key)
-  if (before === after) return
+  const after = options.findIndex(item => item.value === (other && second ? other : key))
   options.forEach((item, i) => item.setAttribute('aria-pressed', String(i === after)))
 
   const slot = el('tool')
+  const iconKey = [machine, key, other].join('/')
+  if (before >= 0 && slot.dataset.icon === iconKey) return
+  slot.dataset.icon = iconKey
   const previous = slot.firstElementChild
-  slot.innerHTML = toolIcon(machine, key)
+  slot.innerHTML = other ? pairedIcon(key, other) : toolIcon(machine, key)
   // A fresh rack belongs to the horizontal machine switch. Within a rack,
   // slide vertically in list order, leaving the button and chevron alone.
   if (before < 0 || reduced || !slot.animate || (machine === 'plotter' && active?.running)) return
@@ -695,14 +754,40 @@ function updateToolIcon(machine, key) {
 }
 
 function updateTools(surface = active) {
-  const { machine, tool, color, color2 } = surface
-  // Keep the previous inks in the closing palette until it folds away.
-  if (machine !== 'drill') inks.update(surface, tool === doublePen)
+  const { machine, tool, tool2, color, color2 } = surface
+  const rotary = pairedHead(surface)
+  if (!rotary) second = false
+  channels.hidden = !rotary
+  channels.children[0].setAttribute('aria-pressed', String(!second))
+  channels.children[1].setAttribute('aria-pressed', String(second))
+  if (rotary) {
+    channels.children[0].setAttribute('aria-label', 'Pen 1, ' + (tool === doublePen ? 'Fineliner' : tool))
+    channels.children[1].setAttribute('aria-label', 'Pen 2, ' + tool2)
+  }
+  const options = el('toolOptions')
+  const double = [...options.children].find(item => item.value === doublePen)
+  if (double) double.hidden = rotary
+  const paired = rotary || tool === doublePen
+  const switching = el('pairInk').hidden === paired
+  el('leftInk').textContent = rotary ? 'Pen 1' : 'Left'
+  el('rightInk').textContent = rotary ? 'Pen 2' : 'Right'
+  if (machine !== 'drill') inks.update(surface, paired)
+  if (rotary) el('colourOpen').setAttribute('aria-label', 'Pen 1 and Pen 2 ink colours')
+  if (switching && !reduced && active === surface && !surface.running) {
+    const palette = el('palette')
+    const items = paired ? el('pairInk').children : palette.querySelectorAll(':scope > button')
+    for (const [i, item] of [...items].entries()) {
+      item.animate?.([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }],
+        { duration: 240, delay: i * 15, easing: 'ease-out', fill: 'backwards' })
+    }
+  }
+  el('stylus').style.setProperty('--first-ink', color)
   el('stylus').style.setProperty('--paint2', color2)
   el('stylus').style.setProperty('--paint', color)
-  const key = machine === 'gel' ? surface.gelForm : tool
-  updateToolIcon(machine, key)
-  el('pen-name').textContent = machine === 'gel' ? gelProfiles[key].name : tool
+  options.style.setProperty('--paint', second ? color2 : color)
+  const key = machine === 'gel' ? surface.gelForm : rotary && tool === doublePen ? 'Fineliner' : tool
+  updateToolIcon(machine, key, rotary ? tool2 : null)
+  el('pen-name').textContent = rotary ? 'Pen 1 ' + key + ', Pen 2 ' + tool2 : machine === 'gel' ? gelProfiles[key].name : tool
   request()
 }
 
@@ -713,6 +798,7 @@ function changeDock(next, direction) {
   const slots = [el('machineIcon'), el('machineName'), el('tool')]
   const previous = slots.map(slot => slot.firstElementChild)
   const oldTool = el('tool').firstElementChild
+  oldTool.style.setProperty('--first-ink', active.color)
   oldTool.style.setProperty('--paint', active.color)
   oldTool.style.setProperty('--paint2', active.color2)
   dock.classList.add('switching')
@@ -868,9 +954,13 @@ function showControls(next) {
     row.innerHTML = '<span class="tool">' + toolIcon(id, tool) + '</span>' + label
     row.onclick = () => {
       if (gel) nozzle.select(i)
-      else if (active.tool !== tool) {
-        active.change({ tool })
-        updateTools()
+      else {
+        const field = second ? 'tool2' : 'tool'
+        if (active[field] !== tool) {
+          active.change({ [field]: tool })
+          updateTools()
+        }
+        if (pairedHead(active)) return
       }
       tools.close()
     }
@@ -983,7 +1073,7 @@ async function init() {
   }
   try {
     rig = await makeRig(el('machine'), paper, request, !useClassic)
-    paint = changingPaper(paper, sheet => paperRenderer(sheet, coarse ? 1400 : 2100, inkSpace()), request)
+    paint = paperRenderer(paper, coarse ? 1400 : 2100, inkSpace())
     canvas = rig.canvas
     view = controls(
       canvas,

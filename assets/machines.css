@@ -1412,3 +1412,52 @@ main.compact.wide #inkEditor {
   #inkField { height: clamp(44px, 100dvh - 315px, 98px); }
   #inkHue { height: 38px; }
 }
+
+/* The swivel changes sides while drawing. Keep the cartridge numbers and
+   colours fixed in both pickers, with one shared rack of pen types. */
+#tool svg.doubleNib { transform: rotate(-30deg); }
+#penChannels:not([hidden]) {
+  display: flex;
+  position: relative;
+  flex: none;
+  isolation: isolate;
+  margin-bottom: 5px;
+  padding: 3px;
+  background: #ffffff15;
+  border-radius: 30px;
+}
+#penChannels::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  background: #ffffff21;
+  border-radius: inherit;
+  z-index: -1;
+}
+#penChannels:has(:last-child[aria-pressed=true])::before { translate: 100% 0; }
+#dock #penChannels button {
+  width: auto;
+  height: 36px;
+  flex: 1;
+  padding: 0 10px;
+  gap: 7px;
+  justify-content: center;
+}
+#penChannels button::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--paint);
+  box-shadow: 0 0 0 1px #fff3;
+}
+#penChannels button:last-child::before { background: var(--paint2); }
+#dock #toolOptions button[hidden] { display: none; }
+@media (hover: hover) {
+  #palette #pairInk button:hover { color: #008dd9; }
+  #palette #pairInk button:hover::before { transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #penChannels::before { transition: translate .34s var(--wake); }
+}

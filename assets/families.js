@@ -7,6 +7,7 @@ import { proportional } from './proportional.js'
 const mono = { prefix: '', name: 'Mono', advance: font.advance }
 const families = new Map([['mono', mono]])
 let active = mono
+export const offgridSource = () => active.offgrid
 export const familyName = () => active.name
 export const familyKey = key => active.prefix + key
 
@@ -43,7 +44,7 @@ export function registerFamily(id, name, prefix, data) {
     Object.defineProperty(outlines, key, { get: getter ?? (() => data.outlines[ch]), configurable: true })
     unused?.add(key)
   }
-  families.set(id, { prefix, name, advance: data.advance, unused })
+  families.set(id, { prefix, name, advance: data.advance, offgrid: data.offgrid, unused })
 }
 
 export function selectFamily(id) {

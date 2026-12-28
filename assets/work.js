@@ -1,3 +1,4 @@
+import { rotaryPaths } from './offgrid.js'
 import { movement, position } from '../animation/sequence.js?v=20'
 import { gelBath } from '../animation/gel-bend.js'
 import { setCutDepth } from './cut-depth.js'
@@ -64,6 +65,7 @@ export function work(machine, color, color2 = secondInk) {
     color,
     tool: machines[machine].tools[0],
     color2,
+    tool2: 'Fineliner',
     gelForm: defaultGelForm,
     cutDepth: 1.6,
     paused: false,
@@ -78,8 +80,8 @@ export function work(machine, color, color2 = secondInk) {
     return setting ? { gelForm, [setting.key]: gelValue(state) } : { gelForm }
   }
   function options() {
-    const { tool, color, color2, cutDepth } = state
-    return { machine, tool, color, color2, cutDepth, ...nozzle(), speed: 1, park: true, changes: [] }
+    const { tool, tool2, color, color2, cutDepth } = state
+    return { machine, tool, tool2, color, color2, cutDepth, ...nozzle(), speed: 1, park: true, changes: [] }
   }
   function current() {
     return state.timeline.clips.at(-1)
@@ -99,8 +101,10 @@ export function work(machine, color, color2 = secondInk) {
     state.timeline = { bed, clips: [blank] }
   }
   function drawingFor(box) {
+    const rotary = machine === 'plotter' && !!box.offgrid
     return {
-      paths: machine === 'gel' ? [] : box.paths(),
+      rotary,
+      paths: rotary ? rotaryPaths(box) : machine === 'gel' ? [] : box.paths(),
       glyphs: machine === 'gel' ? box.solidGlyphs() : [],
       scale: box.scale,
       missing: [],
@@ -210,11 +214,12 @@ export function work(machine, color, color2 = secondInk) {
     const previous = current()
     const at = state.time / previous.base
     const changes = previous.shot.changes.filter(change => change.at < at)
-    changes.push({ at, tool: state.tool, color: state.color, color2: state.color2 })
+    changes.push({ at, ...(previous.rotary && { tool2: state.tool2 }), tool: state.tool, color: state.color, color2: state.color2 })
     const shot = { ...previous.shot, changes }
     // A material or cutter swap must not rebuild a variable-width bead,
     // a partly completed stack of layers or the earlier Z profile.
-    if (machine === 'gel' || machine === 'drill') replace({ ...previous, shot, cuts: undefined })
+    if (previous.rotary) replace({ ...previous, shot, dabs: undefined })
+    else if (machine === 'gel' || machine === 'drill') replace({ ...previous, shot, cuts: undefined })
     else replace({ ...pass(shot, state.drawing, previous.points[0]), write: previous.write })
   }
   function setDepth(value) {
@@ -235,7 +240,10 @@ export function work(machine, color, color2 = secondInk) {
       if (state.time >= clip.base) state.running = false
     }
     const tip = position(clip, clip.write + state.time)
-    if (!state.running) Object.assign(tip, home)
+    if (!state.running) {
+      Object.assign(tip, home)
+      delete tip.nib
+    }
     return tip
   }
   clear()

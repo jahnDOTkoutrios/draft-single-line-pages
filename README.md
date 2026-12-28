@@ -18,7 +18,11 @@ Press **Space** to start, pause or resume a print. When the machine has focus, *
 
 When you switch machines, the current one comes apart and the next one assembles in 3D. Returning from the homepage terminal reassembles the selected machine with your drawing and camera intact. You can edit text, choose tools and change machines during assembly. Printing begins once the tool is in place. Reduced motion skips the transition. Browsers without WebGL use a short fade.
 
-On the Pen Plotter, switching pens during a print takes effect immediately at the current point. When the plotter is idle, the old pen lifts out and the new one settles into place. With ink on the page, **Clear** slides a fresh sheet over it. Reduced motion skips both animations. You can change pens and inks while placing text without leaving placement.
+On the Pen Plotter, switching pens during a print takes effect immediately at the current point. When the plotter is idle, the old pen lifts out and the new one settles into place. You can change pens and inks while placing text without leaving placement.
+
+On the Pen Plotter, the variable **Offgrid** styles automatically mount two rotating pens. In the pen menu, choose **Pen 1** or **Pen 2** and pick a tool for each. Use the matching colour buttons to set their inks independently. The points turn together through curves and the second lifts for single strokes. **Offgrid Single** keeps the ordinary pen controls. The other machines trace each path separately.
+
+**Clear** releases the paper stops, feeds out the marked sheet and seats a fresh one. The CNC mill exchanges the stock, the 3D printer snaps the plate back and the filament springs free, the embroidery machine pulls the stitches back through the cloth, the Mirror Loom resets its tiles in a wave and the Gel Printer flushes the bath. You can start the next pass immediately. Reduced motion skips the exchanges.
 
 Choose the three-dot button to export the current frame. It sits at the bottom right on desktop and top left on mobile. **E** opens the current camera and **S** opens **Surface**. Switch between all five views using the selector, the preview or the arrow keys. On desktop, the top-left button in the export panel opens Animation Studio.
 

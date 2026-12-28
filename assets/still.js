@@ -39,11 +39,11 @@ export function lastDrawing(frozen) {
     while (index > first && clips[index].write > seconds) index--
     const clip = clips[index]
     const point = position(clip, seconds)
-    const { tool, color, color2 = clip.shot.color2 } = penAt(clip, point.time)
+    const { tool, tool2, color, color2 = clip.shot.color2 } = penAt(clip, point.time)
     return {
       point,
       shot: {
-        ...shot, index, seconds, tool, color, color2,
+        ...shot, index, seconds, tool, tool2, color, color2, rotary: !!clip.rotary,
         printingForm: clip.shot.gelForm,
         cutDepth: clip.shot.cutDepth,
       },
