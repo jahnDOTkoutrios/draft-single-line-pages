@@ -705,6 +705,7 @@ function toolIcon(machine, key) {
     : '<svg viewBox="0 0 24 32" aria-hidden="true"><g stroke="none">' + toolArt[key] + '</g></svg>'
 }
 for (const [id, model] of Object.entries(machines)) {
+  if (id === 'sewing') continue
   const row = document.createElement('button')
   row.dataset.model = id
   row.setAttribute('role', 'menuitemradio')
