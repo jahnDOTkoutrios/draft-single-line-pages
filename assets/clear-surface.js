@@ -1,3 +1,4 @@
+import { interpolateNib, restingNib } from '../animation/sequence.js?v=27'
 import { releaseFilament, unpick } from './clear-material.js?v=2'
 import * as T from '../animation/vendor.js?v=6'
 import { slideBatches } from './assembly-batches.js'
@@ -123,6 +124,17 @@ export function surfaceChange(frozen, timeline, makeBlank) {
     ? machine === 'gel' ? .45 : .28 : 0
   let age = 0, t = 0, feed, fresh, shadows
   const ramp = (a, b) => ease(t, a, b)
+  // Only the material moves on this clock. Parking the tool is silent.
+  function audioTime() {
+    if (age < retract || t >= 1) return null
+    return { progress: t, seconds: duration[machine] }
+  }
+  function gelTime() {
+    if (machine !== 'gel' || !audioTime()) return null
+    if (t < .5) return { leaving: true, progress: t / .5, seconds: duration.gel * .5 }
+    if (t < .55) return null
+    return { leaving: false, progress: (t - .55) / .45, seconds: duration.gel * .45 }
+  }
   function sample(dt, current, home) {
     if (current.timeline !== timeline) return
     age += dt
@@ -136,6 +148,7 @@ export function surfaceChange(frozen, timeline, makeBlank) {
       x: point.x + (home.x - point.x) * park, z: point.z + (home.z - point.z) * park,
       h: point.h + (h - point.h) * raised + (home.h - h) * ramp(.85, 1),
     }
+    if (point.nib) tip.nib = interpolateNib(point.nib, home.nib ?? restingNib, park, false)
     const display = { ...current, timeline: shot.timeline, index: shot.index, seconds: shot.seconds,
       printingForm: shot.printingForm, frozenPoint: point }
     if (machine === 'mirror') display.resetProgress = t
@@ -200,5 +213,5 @@ export function surfaceChange(frozen, timeline, makeBlank) {
       feed?.restore?.()
     }
   }
-  return { sample, draw, dispose() { feed?.dispose(); fresh?.dispose(); shadows?.dispose() } }
+  return { sample, draw, audioTime, gelTime, dispose() { feed?.dispose(); fresh?.dispose(); shadows?.dispose() } }
 }

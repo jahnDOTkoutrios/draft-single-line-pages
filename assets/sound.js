@@ -114,6 +114,17 @@ export function assemblyVoice(ctx, buffer) {
   }
 }
 
+// Clear uses the same machine order, with each take padded to 1.5 s.
+// The sixth take contains the valve only. The bath has its own clock.
+export function clearVoice(ctx, buffer) {
+  const cue = timedVoice(ctx, buffer)
+  return (machine, motion) => {
+    const slot = assemblyOrder.indexOf(machine)
+    const time = slot < 0 ? null : motion?.audioTime()
+    cue(motion, time, slot * 1.5, time?.seconds, .22)
+  }
+}
+
 // Filling and draining are separate one-second recordings. The assembly
 // clock also handles a reversal partway through the terminal transition.
 export function tankVoice(ctx, buffer) {
@@ -133,9 +144,12 @@ function timedVoice(ctx, buffer) {
   let current
   return (motion, time, start, length, volume) => {
     const play = time && time.progress < 1 && ctx.state === 'running'
+    const now = ctx.currentTime
     if (current) {
-      if (play && current.motion === motion && current.leaving === time.leaving) return
-      const now = ctx.currentTime
+      // The live view caps its time step after a long frame. Seek back to
+      // the visible material if audio ran ahead during the stall.
+      if (play && current.motion === motion && current.leaving === time.leaving &&
+          now - current.origin < time.progress * time.seconds + .08) return
       current.gain.setTargetAtTime(0, now, .002)
       current.source.stop(now + .012)
       current = null
@@ -145,14 +159,13 @@ function timedVoice(ctx, buffer) {
     const offset = start + progress * length
     const source = ctx.createBufferSource()
     const level = ctx.createGain()
-    const now = ctx.currentTime
     level.gain.setValueAtTime(0, now)
     level.gain.linearRampToValueAtTime(volume, now + .005)
     source.buffer = buffer
     source.playbackRate.value = length / seconds
     source.connect(level).connect(ctx.destination)
     source.start(now, offset, length * (1 - progress))
-    current = { source, gain: level.gain, motion, leaving }
+    current = { source, gain: level.gain, motion, leaving, origin: now - progress * seconds }
   }
 }
 
@@ -203,7 +216,7 @@ export function firstMachineAudio(ctx, host) {
 
 export function machineSound() {
   const Audio = window.AudioContext || window.webkitAudioContext
-  const silent = { motion() {}, detents() {}, assembly() {}, tank() {} }
+  const silent = { motion() {}, detents() {}, assembly() {}, tank() {}, clear() {} }
   if (!Audio) return silent
   let ctx, synth, visible = true, active = false
   // Start immediately where autoplay is allowed. A sandboxed mobile frame
@@ -243,8 +256,26 @@ export function machineSound() {
     }
     liquid?.(visible && !document.hidden ? level : null, drained, motion)
   }
+  // Warm the sprite on first use of the drawing tools. A failed prefetch
+  // can retry once per new Clear, never once per frame.
+  let clearing, clearCue, loadingClear = false, prefetched = false
+  function loadClear() {
+    if (loadingClear || clearCue) return
+    loadingClear = true
+    fetch(new URL('./clear.mp3?v=1', import.meta.url))
+      .then(response => response.arrayBuffer())
+      .then(data => ctx.decodeAudioData(data))
+      .then(buffer => { clearCue = clearVoice(ctx, buffer) })
+      .catch(() => { loadingClear = false })
+  }
+  function clear(machine, motion) {
+    if (motion && motion !== clearing) loadClear()
+    clearing = motion
+    clearCue?.(machine, visible && !document.hidden ? motion : null)
+  }
   function silence() {
     liquid?.()
+    clearCue?.()
     host?.stop()
     synth.silence()
     sync?.()
@@ -283,6 +314,10 @@ export function machineSound() {
   }
   function motion(machine, point, playing, dt) {
     if (!visible || document.hidden) return
+    if (playing && !prefetched) {
+      prefetched = true
+      loadClear()
+    }
     if (ctx.state !== 'running') {
       host?.motion(machine, point, playing, dt)
       return
@@ -291,5 +326,5 @@ export function machineSound() {
     else if (active) synth.silence()
     active = playing
   }
-  return { motion, detents, assembly, tank }
+  return { motion, detents, assembly, tank, clear }
 }

@@ -143,19 +143,20 @@ function stations(path, pitch) {
   return out
 }
 
-const restingNib = { x: .033, z: 0, solo: 0 }
+export const restingNib = { x: .033, z: 0, solo: 0 }
 function swivel(a, b) {
   return Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z)
 }
 
-function interpolateNib(a, b, k, down) {
+export function interpolateNib(a, b, k, down) {
+  const gauge = (1 - k) * (a.gauge ?? 1) + k * (b.gauge ?? 1)
   const solo = a.solo + (b.solo - a.solo) * k
   // On paper interpolate the actual endpoints. In the air turn by the
   // shorter arc so the two pens never pass through one another.
-  if (down) return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, solo }
+  if (down) return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, solo, gauge }
   const angle = Math.atan2(a.z, a.x) + k * swivel(a, b)
   const r = (1 - k) * Math.hypot(a.x, a.z) + k * Math.hypot(b.x, b.z)
-  return { x: r * Math.cos(angle), z: r * Math.sin(angle), solo }
+  return { x: r * Math.cos(angle), z: r * Math.sin(angle), solo, gauge }
 }
 
 export function movement(shot, from, park, swap, drawing = lettering(shot, park.bed), bath) {
@@ -262,7 +263,9 @@ export function movement(shot, from, park, swap, drawing = lettering(shot, park.
       }
   }
   return {
-    points, rotary, base: seconds, scale: drawing.scale, missing: [...drawing.missing], swap, machine, rows,
+    points, rotary, base: seconds,
+    ...(rotary && { reach: points.reduce((r, p) => Math.max(r, Math.hypot(p.nib.x, p.nib.z)), 0) }),
+    scale: drawing.scale, missing: [...drawing.missing], swap, machine, rows,
     bodies: bathFull ? [] : bodies, bathFull,
   }
 }
@@ -409,9 +412,9 @@ function dye(color, flow) {
     ')'
   )
 }
-// Reuse the ordinary pen renderer for each physical tip, including pooling,
-// pressure, the progress cursor and every recorded change of tool or ink.
-function rail(clip, side) {
+// Project a single cartridge for both the paper texture and editable GLB
+// ribbons. The parent clip may already have both pens' dabs cached.
+export function rotaryRail(clip, side) {
   const select = p => ({
     at: p.at,
     tool: side > 0 ? p.tool2 ?? 'Fineliner' : p.tool === doublePen ? 'Fineliner' : p.tool,
@@ -426,13 +429,13 @@ function rail(clip, side) {
   const points = clip.points.map(({x, z, time, ink, nib}) => ({
     x: x + side * nib.x, z: z + side * nib.z, axis: nib, time, ink: ink && !(side > 0 && nib.solo),
   }))
-  return deposits({ ...clip, shot, points, rotary: false })
+  return { ...clip, shot, points, rotary: false, dabs: undefined }
 }
 
 function deposits(clip) {
   if (clip.dabs) return clip.dabs
   if (clip.rotary) {
-    clip.dabs = rail(clip, -1).concat(rail(clip, 1)).sort((a, b) => a.time - b.time)
+    clip.dabs = [-1, 1].flatMap(side => deposits(rotaryRail(clip, side))).sort((a, b) => a.time - b.time)
     return clip.dabs
   }
   if (clip.machine !== 'plotter') return (clip.dabs = prepareMarks(clip, penAt))

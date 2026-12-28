@@ -1,4 +1,5 @@
-import { rotaryPen } from './rotary-pen.js'
+import { rotaryPen } from './rotary-pen.js?v=2'
+import { restingNib } from './sequence.js?v=27'
 import { rigPlayer } from './rig-presets.js'
 import { copyPixels } from './readback.js'
 import { enableP3, inkSpace, materialInk } from './ink-color.js'
@@ -489,7 +490,7 @@ function addPens(group, tools, tinted, detail) {
 function makePaperDetail(model, sheet, bed, quality) {
   const nib = { value: new THREE.Vector3() }
   const pair = { value: false }
-  const offset = { value: new THREE.Vector2() }, lifted = { value: 0 }
+  const offset = { value: new THREE.Vector2() }, lifted = { value: new THREE.Vector2() }
   const halfPaper = { value: [bed.width / 2, bed.depth / 2] }
   function shade(shader) {
     shader.uniforms.nib = nib
@@ -511,7 +512,7 @@ function makePaperDetail(model, sheet, bed, quality) {
       uniform vec3 nib;
       uniform bool pairedTips, showNib;
       uniform vec2 tipOffset;
-      uniform float liftedTip;
+      uniform vec2 liftedTip;
       uniform vec2 halfPaper;
     ` +
       shader.fragmentShader.replace(
@@ -525,10 +526,10 @@ function makePaperDetail(model, sheet, bed, quality) {
        vec2 foot = delta - lift * vec2(.45, -.35);
        vec2 offset = pairedTips ? tipOffset : vec2(0.);
        vec2 a = (foot - offset) / radius;
-       float contact = (1. - liftedTip) * exp(-dot(a,a));
+       float contact = (1. - liftedTip.y) * exp(-dot(a,a));
        if (pairedTips) {
          vec2 b = (foot + offset) / radius;
-         contact += exp(-dot(b,b));
+         contact += (1. - liftedTip.x) * exp(-dot(b,b));
        }
        contact *= .50 / (1. + 31. * lift);
        vec2 head = (delta + vec2(0.0, 0.10)) / vec2(0.19, 0.23);
@@ -554,7 +555,7 @@ function makePaperDetail(model, sheet, bed, quality) {
     pair.value = paired
     const tip = point.nib ?? nibOffset
     offset.value.set(tip.x, tip.z)
-    lifted.value = point.nib?.solo ?? 0
+    lifted.value.set(point.firstLift ?? 0, Math.max(point.secondLift ?? 0, tip.solo ?? 0))
     patch.visible = !!detail
     if (!detail) return
     updatePatch(detail.canvas, quick, true)
@@ -734,7 +735,7 @@ function parts(model, paper, environment, bed, detail, components) {
   const updatePaper = detail.full ? makePaperDetail(model, sheet, bed, detail) : null
   const dial = model.getObjectByName('Feed_dial')
   dial.attach(model.getObjectByName('Index'))
-  let tool, color, color2, speed, rotary, rotatePens
+  let tool, color, color2, speed, rotary, rotatePens, exchange
   const smallParts = model.children.filter((piece) => /^(Hex|Bolt|Louvre|Indicator|Pin)/.test(piece.name))
   return {
     setPreview(quick) {
@@ -742,19 +743,23 @@ function parts(model, paper, environment, bed, detail, components) {
     },
     ink(point, patch, quick, changed) {
       updateSheet(paper, quick, changed)
-      updatePaper?.({ ...point, h: group.position.y - origin.y }, patch, quick, rotary || tool === doublePen)
+      updatePaper?.({
+        ...point, h: group.position.y - origin.y,
+        nib: rotary ? point.nib ?? restingNib : undefined,
+        firstLift: exchange?.first, secondLift: exchange?.second,
+      }, patch, quick, rotary || tool === doublePen)
     },
     pose(pen, position) {
       const toolChanged = tool !== pen.tool || rotary !== !!pen.rotary
       if (toolChanged) {
         rotary = !!pen.rotary
-        if (rotary) rotatePens ??= rotaryPen(group, tools, tinted, roundedCylinder, detail)
+        if (rotary) rotatePens ??= rotaryPen(group, roundedCylinder, detail)
         tool = group.userData.tool = pen.tool
         for (const [name, components] of Object.entries(tools)) {
           for (const piece of components) piece.visible = !rotary && tool === name
         }
       }
-      rotatePens?.(pen, position.nib)
+      exchange = rotatePens?.(pen, position)
       if (color !== pen.color) {
         color = pen.color
         for (const piece of tinted) piece.material.color.set(materialInk(color))
@@ -769,10 +774,10 @@ function parts(model, paper, environment, bed, detail, components) {
         dial.rotation.y = -Math.min(2, Math.max(-2, Math.log2(speed))) * 0.95
       }
       // Lift the nib independently so the pen can leave at full size.
-      const scale = pen.penSlot ? 1 : pen.penScale ?? 1
+      const scale = rotary ? 1 : pen.penScale ?? 1
       group.visible = scale > 0
       group.scale.setScalar(scale)
-      const y = origin.y + position.h + (pen.penSlot ? 0 : pen.penLift ?? 0)
+      const y = origin.y + position.h + (rotary ? 0 : pen.penLift ?? 0)
       if (group.position.x === position.x && group.position.z === position.z) {
         const lifted = group.position.y !== y
         group.position.y = y
@@ -1149,7 +1154,9 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     camera.rotation.set(-tilt, yaw, 0, 'YXZ')
     let distance = 12
     const tangent = Math.tan((Math.PI * 42) / 360) / Math.min(visible, aspect) / scale
-    const closeHeight = 0.57 * tangent
+    // Frame the widest pair once per drawing so the camera stays steady on curves.
+    const reach = shot.rotary ? shot.timeline?.clips[shot.index]?.reach ?? 0 : 0
+    const closeHeight = Math.max(.57, (reach + .039) / .38) * tangent
     const followHeight = Math.max(1.13 / visible, 1.58 / aspect) / scale
     let halfHeight = closeHeight
     camera.position.set(0, 0, 0)
@@ -1314,7 +1321,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   const surfaceParts = new Set(['A4_2', 'Filament', 'MachinedPlate', 'Mirrors', 'GelPrint', 'BathTray'])
 
   async function exportStillGLB(frame, signal) {
-    const { renderStillGLB } = await import('./blender.js?v=7')
+    const { renderStillGLB } = await import('./blender.js?v=8')
     signal.throwIfAborted()
     const { shot, point, pose, width, height, surfaceOnly } = frame
     // Pose a separate high-detail machine. Reuse the preview lens verbatim

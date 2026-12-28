@@ -1,6 +1,6 @@
 import { interpolateView } from '../animation/keyframes.js?v=3'
 import { Vector3 } from '../animation/vendor.js?v=6'
-import { plotterTracks } from './plotter-assembly.js?v=2'
+import { plotterTracks } from './plotter-assembly.js?v=3'
 import { drillTracks } from './drill-assembly.js?v=2'
 import { printerTracks, sewingTracks } from './print-assembly.js?v=2'
 import { mirrorTracks } from './mirror-assembly.js?v=2'

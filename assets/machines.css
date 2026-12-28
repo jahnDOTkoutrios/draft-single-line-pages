@@ -1420,44 +1420,38 @@ main.compact.wide #inkEditor {
   display: flex;
   position: relative;
   flex: none;
-  isolation: isolate;
-  margin-bottom: 5px;
-  padding: 3px;
-  background: #ffffff15;
-  border-radius: 30px;
+  margin: 0 6px 5px;
+  border-bottom: 1px solid #fff3;
 }
 #penChannels::before {
   content: '';
   position: absolute;
-  inset: 3px auto 3px 3px;
-  width: calc(50% - 3px);
-  background: #ffffff21;
-  border-radius: inherit;
-  z-index: -1;
+  left: 50%;
+  top: 12px;
+  height: 18px;
+  width: 1px;
+  background: #fff3;
+  pointer-events: none;
 }
-#penChannels:has(:last-child[aria-pressed=true])::before { translate: 100% 0; }
 #dock #penChannels button {
   width: auto;
-  height: 36px;
+  height: 44px;
   flex: 1;
-  padding: 0 10px;
+  padding: 0 12px 2px;
   gap: 7px;
   justify-content: center;
+  background: transparent;
 }
 #penChannels button::before {
   content: '';
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--paint);
-  box-shadow: 0 0 0 1px #fff3;
+  background: var(--first-ink);
 }
 #penChannels button:last-child::before { background: var(--paint2); }
 #dock #toolOptions button[hidden] { display: none; }
 @media (hover: hover) {
   #palette #pairInk button:hover { color: #008dd9; }
   #palette #pairInk button:hover::before { transform: none; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  #penChannels::before { transition: translate .34s var(--wake); }
 }

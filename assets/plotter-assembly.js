@@ -44,6 +44,7 @@ export function plotterTracks(model, { moving, pen }, slide) {
   // with their housings, and part the two halves of a double fineliner.
   slide(pen, .39, .93, 0, 1.58, 0, 'top')
   for (const piece of pen.children) {
+    if (piece.name === 'Rotary head') continue
     const x = Math.sign(piece.position.x) * .12
     const y = piece.position.y
     if (y < .1) slide(piece, .51, .94, x, -.33, 0)

@@ -1,9 +1,9 @@
-import { surfaceChange } from './clear-surface.js?v=2'
-import { penExchange } from './pen-exchange.js?v=8'
+import { surfaceChange } from './clear-surface.js?v=3'
+import { penExchange } from './pen-exchange.js?v=9'
 import { toolLabel } from '../animation/silicone.js?v=2'
-import { machineSound } from './sound.js?v=10'
-import { makeRig } from '../animation/rig.js?v=79'
-import { machineEntrance, machineExit } from './assembly.js?v=10'
+import { machineSound } from './sound.js?v=11'
+import { makeRig } from '../animation/rig.js?v=80'
+import { machineEntrance, machineExit } from './assembly.js?v=11'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
 import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
@@ -11,7 +11,7 @@ import { layout, readText, defaultGap, setGelForm } from './type.js?v=21'
 import { selectFamily, familyName, offgridSource, keepPrintedGlyphs } from './families.js'
 import { fontDrop } from './font-drop.js?v=9'
 import { fontPicker } from './font-picker.js?v=5'
-import { bed, work } from './work.js?v=16'
+import { bed, work } from './work.js?v=17'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
 import { controls } from './view.js?v=33'
@@ -37,6 +37,10 @@ function blankSheet(timeline) {
   return fresh
 }
 function endClear() {
+  if (clearing) {
+    sound.clear()
+    sound.tank()
+  }
   clearing?.dispose()
   clearing = null
 }
@@ -76,8 +80,11 @@ function pairedHead(surface) {
 function frame(now) {
   queued = null
   if (contextLost || exporting || !rig || !active || document.hidden || !canvas.clientWidth || !canvas.clientHeight) return
-  if (el('specimen')?.open) return
-  if (viewerVisible === false && !assembly) return
+  if (el('specimen')?.open || (viewerVisible === false && !assembly)) {
+    sound.clear()
+    sound.tank()
+    return
+  }
   const dt = clamp((now - (last ?? now)) / 1000, 0, 0.12)
   last = now
   const { running, machine, color, tool, speed } = active
@@ -125,14 +132,15 @@ function frame(now) {
     seconds: timeline.clips[index].write + active.time,
     layerStart: 0,
   }
-  sound.tank(machine === 'gel' ? shot.gelLevel : null, active.drained, assembly)
   const setting = machine === 'gel' && gelProfiles[active.gelForm].setting
   if (setting) shot[setting.key] = gelValue(active)
   const change = clearing?.sample(dt, shot, point)
   if (clearing) {
     if (!change) endClear()
+    else sound.clear(machine, clearing)
     request()
   }
+  sound.tank(machine === 'gel' ? (change?.shot ?? shot).gelLevel : null, active.drained, assembly ?? clearing)
   const dirty = !change && paint(timeline, index, point)
   const display = exchange ? {
     ...shot, ...exchange.pen, penScale: exchange.scale, penLift: exchange.lift, penSlot: exchange.slot,
@@ -722,12 +730,22 @@ channels.onkeydown = e => {
   button.click()
 }
 function pairedIcon(first, second) {
-  const pen = (key, x, paint) => {
-    const scale = key === 'Jumbo' ? .66 : .8
-    return '<g stroke="none" transform="translate(' + x + ' 0) scale(' + scale + ' 1) translate(-12 0)" style="--paint:var(' + paint + ')">' + toolArt[key] + '</g>'
+  const point = (tool, x) => {
+    const tip = tool === 'Pencil' ? '<path d="M-1.6 27h3.2L.6 30v1.5H-.6V30Z"/>'
+      : tool === 'Fineliner' ? '<path d="M-.7 27H.7v4.5H-.7Z"/>'
+      : tool === 'Broad nib' ? '<path d="M-2 27h4v2l-4 2Z"/>'
+      : tool === 'Jumbo' ? '<rect x="-2.8" y="27" width="5.6" height="4" rx=".7"/>'
+      : '<rect x="-1.7" y="27" width="3.4" height="4" rx=".7"/>'
+    return '<g transform="translate(' + x + ' 0)" fill="#2b2d32"><rect x="-2.3" y="22" width="4.6" height="5" fill="#85898f"/>' + tip + '</g>'
   }
-  return '<svg class="doubleNib" viewBox="0 0 24 32" aria-hidden="true">' +
-    pen(first, 6, '--first-ink') + pen(second, 18, '--paint2') + '</svg>'
+  return `<svg class="doubleNib" viewBox="0 0 24 32" aria-hidden="true"><g stroke="none">
+    <path fill="var(--first-ink)" d="M6 6V2q0-2 2-2h3.6v6Z"/>
+    <path fill="var(--paint2)" d="M12.4 0H16q2 0 2 2v4h-5.6Z"/>
+    <path fill="#b5b6b9" d="M5 7h14v10l-4 3H9l-4-3Z"/>
+    <path fill="#2b2d32" d="M5 5h14v2H5Zm4 13h6v3H9Z"/>
+    <rect fill="#2b2d32" x="4" y="20" width="16" height="2.5" rx=".8"/>
+    ${point(first, 7)}${point(second, 17)}
+  </g></svg>`
 }
 function updateToolIcon(machine, key, other) {
   const options = [...el('toolOptions').children]
@@ -1105,6 +1123,8 @@ async function init() {
       contextLost = true
       last = null
       sound.assembly()
+      sound.clear()
+      sound.tank()
       if (lastFrame) sound.motion(active.machine, lastFrame.point, false, 0)
     })
     canvas.addEventListener('webglcontextrestored', () => {

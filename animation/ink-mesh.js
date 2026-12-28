@@ -1,6 +1,6 @@
 // The live paper texture changes every frame. In Blender keep one clean
 // sheet and reveal only the new strokes or needle contacts on each frame.
-import { penAt, pens, position } from './sequence.js?v=19'
+import { penAt, pens, position, rotaryRail } from './sequence.js?v=27'
 import { doublePen, nibOffset, secondInk } from './machines.js?v=35'
 import { prepareMarks } from './process.js'
 import { inkHex } from './ink-color.js'
@@ -115,8 +115,14 @@ function stroke(clip, points, pen) {
     const a = line[i - 1], b = line[i]
     const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz)
     const x = len ? -dz / len : 0, z = len ? dx / len : 0
-    const r = tool === 'Broad nib' ? radius * (0.27 + 0.73 * Math.abs(z - x) * Math.SQRT1_2)
-      : tool === 'Pencil' ? radius * 0.9 : radius
+    let r = tool === 'Pencil' ? radius * 0.9 : radius
+    if (tool === 'Broad nib') {
+      const axis = b.axis
+      const cross = axis
+        ? Math.abs(axis.x * x + axis.z * z) / (Math.hypot(axis.x, axis.z) || 1)
+        : Math.abs(z - x) * Math.SQRT1_2
+      r *= 0.27 + 0.73 * cross
+    }
     edges.push({ x, z, r, len })
   }
   const corners = insideCorners(line, edges)
@@ -168,28 +174,39 @@ function stroke(clip, points, pen) {
   return { sections, pen, start: sections[0].time, time: sections.at(-1).time, x0, x1, z0, z1 }
 }
 
-function strokes(clip) {
+function strokeRuns(clip) {
   const out = []
-  let levels = 1
   for (let i = 1; i < clip.points.length; i++) {
     if (!clip.points[i].ink) continue
     const start = i - 1, pen = penAt(clip, clip.points[start].time)
     while (clip.points[i + 1]?.ink && penAt(clip, clip.points[i].time) === pen) i++
     const run = stroke(clip, clip.points.slice(start, i + 1), pen)
-    if (!run) continue
+    if (run) out.push(run)
+  }
+  return out
+}
+
+// A tool change can split one ribbon while the other keeps drawing.
+// Keep each pen's runs in time order for seeking, but share the same
+// overlap calculation so the two tips cannot leave coplanar ink.
+function strokes(clip) {
+  const rails = clip.rotary ? [-1, 1].map(side => strokeRuns(rotaryRail(clip, side))) : [strokeRuns(clip)]
+  const runs = clip.rotary ? rails.flat().sort((a, b) => a.start - b.start) : rails[0]
+  let levels = 1
+  for (const [i, run] of runs.entries()) {
     // Nearby transparent strokes need enough separation for Cycles to
     // resolve both hits. Distant glyphs can reuse the same height.
     run.level = 0
-    for (const prev of out) {
+    for (let j = 0; j < i; j++) {
+      const prev = runs[j]
       if (run.x0 > prev.x1 || prev.x0 > run.x1 || run.z0 > prev.z1 || prev.z0 > run.z1) continue
       run.level = Math.max(run.level, prev.level + 1)
     }
     levels = Math.max(levels, run.level + 1)
-    out.push(run)
   }
   // Limit the relief of an entire pass to 32 microns, even on dense lines.
-  for (const run of out) run.spacing = Math.min(0.00008, 0.00032 / levels)
-  return out
+  for (const run of runs) run.spacing = Math.min(0.00008, 0.00032 / levels)
+  return rails
 }
 
 function after(entries, time) {
@@ -321,9 +338,8 @@ export function inkMeshes(timeline, clipIndex, previousTime, currentTime) {
     // coplanar transparent faces otherwise produce mottled triangles
     // in Cycles. Use source time so adjacent frames meet exactly.
     mesh.y = up + (i - first) * 0.00001
-    if (!paths.has(clip)) paths.set(clip, sewing ? clip.dabs ?? prepareMarks(clip, penAt) : strokes(clip))
-    const marks = paths.get(clip)
-    for (let j = after(marks, from); j < marks.length; j++) {
+    if (!paths.has(clip)) paths.set(clip, sewing ? [clip.dabs ?? prepareMarks(clip, penAt)] : strokes(clip))
+    for (const marks of paths.get(clip)) for (let j = after(marks, from); j < marks.length; j++) {
       const mark = marks[j]
       if ((mark.start ?? mark.time) > to) break
       if (sewing) {

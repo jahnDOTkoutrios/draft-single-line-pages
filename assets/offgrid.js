@@ -53,6 +53,9 @@ function sample({ segments }, fraction) {
 
 export function rotaryPaths(box) {
   const paths = [], { scale, offgrid } = box
+  // The narrowest paired stroke has a half-gap of about 34 font units.
+  // Fit a single socket size to the job so it stays constant through curves.
+  const gauge = Math.min(1, 33 * scale / .024)
   for (const { key, x, z } of box.solidGlyphs()) {
     const ch = key.slice(key.indexOf(':') + 1)
     const strokes = offgrid[ch].split(/(?=M)/).map(spans)
@@ -66,8 +69,8 @@ export function rotaryPaths(box) {
           const [ax, ay] = sample(a, j / count)
           const [bx, by] = b ? sample(b, j / count) : [ax, ay]
           const nib = b
-            ? { x: (bx - ax) * scale / 2, z: (ay - by) * scale / 2, solo: 0 }
-            : { x: .036, z: 0, solo: 1 }
+            ? { x: (bx - ax) * scale / 2, z: (ay - by) * scale / 2, solo: 0, gauge }
+            : { x: .036, z: 0, solo: 1, gauge }
           path.push({ x: x + ax * scale + nib.x, z: z + (700 - ay) * scale + nib.z, nib })
         }
       }

@@ -1,4 +1,4 @@
-import { rotaryPaths } from './offgrid.js'
+import { rotaryPaths } from './offgrid.js?v=2'
 import { movement, position } from '../animation/sequence.js?v=20'
 import { gelBath } from '../animation/gel-bend.js'
 import { setCutDepth } from './cut-depth.js'
