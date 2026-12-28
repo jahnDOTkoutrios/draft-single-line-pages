@@ -85,9 +85,12 @@ test('still GLB keeps earlier ink and ends a P3 broad-nib stroke at the scrubbed
   }
   assert.ok(Math.max(...earlier) >= .1, 'earlier pass reaches its endpoint')
   // At 2x speed the second pass has covered 1.25 of 2 decimetres.
-  assert.ok(Math.abs(Math.max(...xs) - .025) < 1e-7)
+  // The blade is centred on the tip and its two corners extend beyond it.
+  const end = xs.slice(-4)
+  assert.ok(Math.abs((Math.min(...end) + Math.max(...end)) / 2 - .025) < 1e-7)
   const widthMM = (Math.max(...zs) - Math.min(...zs)) * 1000
-  assert.ok(Math.abs(widthMM - 2.44) < .01, 'projected width of the angled 3.1 mm tip')
+  assert.ok(Math.abs(widthMM - 3.1 * 1.27 * Math.SQRT1_2) < .01, 'projected width of a 3.1 mm flat chisel')
+  assert.ok(Math.abs(end[0] - end[1] + zs.at(-4) - zs.at(-3)) < 1e-7, 'the blade cuts across the paper at 45°')
 })
 
 test('GLB follows video timestamps, shot end, projection changes and camera moves in metres', async () => {

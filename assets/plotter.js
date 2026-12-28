@@ -14,8 +14,8 @@ import { fontPicker } from './font-picker.js?v=5'
 import { bed, work } from './work.js?v=17'
 import { defaultGelForm, gelProfiles, gelValue } from '../animation/gel-profiles.js?v=3'
 import { gelShape, sweepCacheSize, textFrames } from '../animation/gel-print.js?v=9'
-import { controls } from './view.js?v=33'
-import { mobileDock } from './dock.js?v=14'
+import { controls } from './view.js?v=34'
+import { mobileDock } from './dock.js?v=15'
 import { inkControls, palette, useClassic } from './inks.js?v=4'
 import { inkSpace } from '../animation/ink-color.js'
 import { exportDrawing } from './still.js?v=18'
@@ -230,48 +230,46 @@ function compose(text, form, amount) {
   return layout(text, anchor, size, form, amount, formatting)
 }
 function guide() {
-  if (placing) return compose(readText().text)
+  if (placing && !draw.disabled) return compose(readText().text)
 }
-function place(point, keepPicker = false) {
+function place(point) {
   if (point && draw.disabled) return
   // Inspecting a running pass only pauses it. As with typing, the first
   // actual change keeps the ink so far and prepares a new pass.
   if (point && placing && active.running) edit()
-  const changed = placing !== !!point
-  placing = !!point
   if (point) {
     anchor = { x: point.x, z: point.z }
     if (point.size != null) size = point.size
   }
-  if (changed) {
-    view.setPlacing(placing)
-    el('stage').classList.toggle('placing', placing)
-    el('type').setAttribute('aria-pressed', String(placing))
-    if (placing) {
-      syncLines()
-      canvas.setAttribute('aria-labelledby', 'type')
-      canvas.setAttribute('aria-describedby', 'placementHelp')
-      if (styleMenu.inert) canvas.focus({ preventScroll: true })
-    } else {
-      if (keepPicker) lineTools.classList.add('style-only')
-      else {
-        styles.open(false)
-        lineTools.inert = true
-      }
-      canvas.removeAttribute('aria-labelledby')
-      canvas.removeAttribute('aria-describedby')
-    }
-  }
+  setPlacement(!!point)
   request()
+}
+function setPlacement(open) {
+  if (placing === open) return
+  placing = open
+  view.setPlacing(open)
+  el('stage').classList.toggle('placing', open)
+  el('type').setAttribute('aria-pressed', String(open))
+  lineTools.inert = !open
+  if (open) {
+    syncLines()
+    canvas.setAttribute('aria-labelledby', 'type')
+    canvas.setAttribute('aria-describedby', 'placementHelp')
+    if (styleMenu.inert) canvas.focus({ preventScroll: true })
+  } else {
+    styles.open(false)
+    canvas.removeAttribute('aria-labelledby')
+    canvas.removeAttribute('aria-describedby')
+  }
 }
 function refresh() {
   if (active?.machine === 'plotter' && el('penChannels').hidden === pairedHead(active)) updateTools()
   const { text, missing } = readText()
   el('empty').disabled = !words.value
   draw.disabled = !text || !!missing.length || !active
-  // Switching back from an automatic font sample can restore empty text
-  // or unsupported characters. Retire just the guide in that case.
-  if (placing && draw.disabled) place(null, !styleMenu.inert)
+  // Replacing text can briefly leave no drawable glyphs. Keep the editor
+  // open and restore the applicable controls as soon as the text fits.
+  if (placing) syncLines()
   words.setAttribute('aria-invalid', String(!!missing.length))
   el('hint').textContent = missing.length ? 'Missing glyphs  ' + missing.join(' ') : ''
   draw.classList.toggle('running', !!active?.running && !active.paused)
@@ -283,7 +281,7 @@ function refresh() {
   draw.querySelector('span').textContent = action
   draw.setAttribute('aria-label', action)
   el('type').disabled = !active
-  if (!text) {
+  if (!text && !placing) {
     formatting.lines = 0
     formatting.gap = defaultGap
     formatting.tracking = 0
@@ -298,9 +296,9 @@ function beginPlacement() {
     // The current font may lack these letters. Keep the picker reachable
     // without constructing a guide for missing glyphs.
     words.blur()
-    lineTools.classList.add('style-only')
-    lineTools.inert = false
     styles.open(true)
+    setPlacement(true)
+    request()
     styleMenu.querySelector('.picker:not([inert]) [aria-checked=true]').focus({ preventScroll: true })
     return
   }
@@ -315,11 +313,16 @@ function syncSpacing(slider, value, description) {
   slider.style.setProperty('--fill', (value - slider.min) / (slider.max - slider.min) * 100 + '%')
   slider.setAttribute('aria-valuetext', description)
 }
-function syncLines({ lines, maxLines, canTrack } = guide()) {
+function syncLines(box = guide()) {
+  if (!box) {
+    lineTools.classList.add('style-only')
+    lineTools.classList.remove('single-word')
+    return
+  }
+  const { lines, maxLines, canTrack } = box
   const count = lines.length
   lineTools.classList.toggle('style-only', maxLines === 1 && !canTrack)
   lineTools.classList.toggle('single-word', maxLines === 1 && canTrack)
-  lineTools.inert = false
   el('lineCount').value = count + (count === 1 ? ' line' : ' lines')
   el('fewerLines').disabled = count === 1
   el('moreLines').disabled = count >= maxLines
@@ -329,7 +332,7 @@ function syncLines({ lines, maxLines, canTrack } = guide()) {
   syncSpacing(letterGap, formatting.tracking, formatting.tracking ? formatting.tracking / 1000 + ' em' : 'Normal')
 }
 function reflow({ step, gap = formatting.gap, tracking = formatting.tracking, style = formatting.style }) {
-  if (!placing) return
+  if (!placing || draw.disabled) return
   const before = guide()
   if (step) formatting.lines = before.lines.length + step
   formatting.gap = gap
@@ -502,6 +505,7 @@ function placementKey(e) {
     return
   }
   const box = guide()
+  if (!box) return
   if (key.startsWith('Arrow')) {
     const step = e.shiftKey ? 0.1 : 0.025
     const { x, z } = box.origin
@@ -520,8 +524,8 @@ function placementKey(e) {
 }
 for (const event of ['pointerdown', 'focusin'])
   document.addEventListener(event, e => {
-    // Pen and ink choices are part of composing the same pass.
-    if (placing && e.target !== canvas && !e.target.closest('#type, #lineTools, #stylus, #inks, #specimen')) place(null)
+    // Editing the text, type, pen and ink all compose the same pass.
+    if (placing && e.target !== canvas && !e.target.closest('#entry .field, #lineTools, #stylus, #inks, #specimen')) place(null)
   })
 
 const pickers = []
@@ -594,9 +598,7 @@ function picker(button, menu, region = menu, onClose, secondary) {
 }
 const models = picker(el('machineOpen'), el('machineMenu'))
 const tools = picker(el('pen'), el('pens'))
-const styles = picker(typeStyle, styleMenu, styleMenu, () => {
-  if (!placing) lineTools.inert = true
-}, el('faceStyle'))
+const styles = picker(typeStyle, styleMenu, styleMenu, null, el('faceStyle'))
 // Scroll the font list on short displays without zooming the machine.
 styleMenu.addEventListener('wheel', e => e.stopPropagation(), { passive: true })
 let menuLeft
@@ -627,7 +629,10 @@ new MutationObserver(() => {
     if (!styleMenu.contains(document.activeElement)) styleMenu.querySelector('.picker:not([inert]) > *').scrollTop = 0
   }
 }).observe(styleMenu, { attributes: true, attributeFilter: ['inert', 'data-pane'] })
-const styleSize = new ResizeObserver(fitMenu)
+// Fitting can resize the observed list itself as the keyboard retracts.
+const styleSize = new ResizeObserver(() => {
+  if (!styleMenu.inert) requestAnimationFrame(fitMenu)
+})
 styleSize.observe(el('familyMenu'))
 styleSize.observe(el('faceMenu'))
 styleSize.observe(lineTools)
@@ -639,7 +644,7 @@ const { loadFont, selectFont, prepareFontSample } = fontDrop({ changeFamily, wor
 const fonts = fontPicker(selectFont, (id, style) => {
   if (style === formatting.style) return
   typeStyle.value = style
-  if (placing) reflow({ style })
+  if (placing && !draw.disabled) reflow({ style })
   else formatting.style = style
   fonts.update(id, familyName(), style)
 })
@@ -660,9 +665,8 @@ function changeFamily(id, install) {
       x: before.origin.x + (before.width - after.width) / 2,
       z: before.origin.z + (before.height - after.height) / 2,
     })
-    syncLines(after)
-  } else beginPlacement()
-  if (placing && styleMenu.inert) typeStyle.focus({ preventScroll: true })
+  } else if (!placing) beginPlacement()
+  if (placing && styleMenu.inert && document.activeElement !== words) typeStyle.focus({ preventScroll: true })
   status.textContent = name + ' selected.'
 }
 for (const trigger of [typeStyle, el('faceStyle')]) {

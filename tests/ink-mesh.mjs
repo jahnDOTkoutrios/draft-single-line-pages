@@ -92,6 +92,24 @@ test('broad nib varies by direction and the inside of a tight curve stays uprigh
   assert.ok(draw(arc, 'Jumbo') > 0)
 })
 
+test('a chisel sweeps a rectangle with no extra ink at a frame boundary or pen lift', () => {
+  const clip = pass(line, { tool: 'Broad nib' })
+  const timeline = { clips: [clip] }
+  const i = clip.points.findIndex(p => p.ink)
+  const start = clip.write + clip.points[i - 1].time / clip.shot.speed
+  const end = clip.write + clip.points[i].time / clip.shot.speed
+  const width = pens['Broad nib'].width, depth = width * .27
+  const [whole] = inkMeshes(timeline, 0, null, clip.finish)
+  const expected = width * depth + Math.SQRT1_2 * (width + depth)
+  assert.ok(Math.abs(area(whole) - expected) < 1e-7)
+  let total = 0, previous = null
+  for (const t of [start, (start + end) / 2, end, clip.finish]) {
+    for (const part of inkMeshes(timeline, 0, previous, t)) total += area(part)
+    previous = t
+  }
+  assert.ok(Math.abs(total - expected) < 1e-7)
+})
+
 test('thread appears at needle contacts and rises above the fabric', () => {
   for (const tool of ['Running', 'Fine', 'Zigzag', 'Chain', 'Satin']) {
     const clip = pass(line, { machine: 'sewing', tool })

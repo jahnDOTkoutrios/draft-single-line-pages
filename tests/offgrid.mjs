@@ -86,6 +86,34 @@ function dabs(job) {
   return clip.dabs
 }
 
+test('both Offgrid sockets leave the same flat 45° impressions as the single holder, without pooling', () => {
+  const job = work('plotter', '#005fff', '#ff0000')
+  job.change({ tool: 'Broad nib', tool2: 'Broad nib' })
+  job.start(box('O'))
+  const clip = job.timeline.clips[0]
+  const marks = dabs(job)
+  assert.equal(new Set(marks.map(d => d.color)).size, 2)
+  assert.ok(marks.length > 100)
+  for (const d of marks) {
+    near((d.r + d.chisel) * Math.SQRT2, .031)
+    near((d.r - d.chisel) * Math.SQRT2, .031 * .27)
+    assert.equal(d.alpha, 1)
+  }
+  const single = work('plotter', '#005fff')
+  single.change({ tool: 'Broad nib' })
+  single.start({ scale: .001, paths: () => [[{x: 0, z: 0}, {x: 1, z: 0}]] })
+  const straight = dabs(single)
+  assert.ok(straight.every(d => d.r === marks[0].r && d.chisel === marks[0].chisel && d.alpha === 1))
+
+  const t = clip.base * .48
+  job.advance(t)
+  job.change({ tool2: 'Marker' })
+  const changed = dabs(job)
+  assert.deepEqual(changed.filter(d => d.time < t), marks.filter(d => d.time < t))
+  assert.ok(changed.some(d => d.time > t && !d.chisel && d.alpha < 1))
+  assert.ok(changed.some(d => d.time > t && d.chisel))
+})
+
 test('live ink and tool changes are independent and replay at the original time on a still seek', () => {
   const job = start('O')
   const original = job.timeline.clips[0]

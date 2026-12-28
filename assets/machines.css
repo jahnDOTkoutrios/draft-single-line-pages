@@ -193,6 +193,14 @@ main #stage #styleMenu > .picker::after { top: 0; bottom: auto; }
 }
 /* On phones each dropdown keeps its own touch target in the top row. */
 @media (max-width: 690px), (max-width: 805px) and (max-height: 520px) {
+  /* Anchor the family picker to the same spot through empty text,
+     single letters and full lines. Only the rows below it fold away. */
+  main.compact:not(.wide) #lineTools {
+    --strip-height: 86px;
+  }
+  main.compact:not(.wide) #lineTools:has(#fontAxes:not([inert])) {
+    --strip-height: 126px;
+  }
   #lineTools:not(.style-only) {
     --extra-row: 40px;
     width: 334px;
@@ -1116,8 +1124,15 @@ main.compact #openExport {
     from { opacity: 0; transform: scale(.8); visibility: hidden; }
   }
 }
-/* Keep the machine centred in the space above the moving editor. */
-main.compact #stage { translate: 0 calc(var(--lift, 0px) / 2); }
+/* Keep the guide registered with the bed throughout keyboard motion.
+   The type controls are also inside #stage and stay at the top. */
+main.compact:not(.wide) #stage > :is(#machine, #guide, #fallback) {
+  transform-origin: 50% var(--bed-center, 50%);
+}
+main.compact.keyboard #stage > :is(#machine, #guide, #fallback) {
+  translate: 0 var(--bed-lift, 0px);
+  scale: var(--fit, 1);
+}
 main.compact #entry {
   left: 50%;
   top: auto;
@@ -1219,10 +1234,12 @@ main.compact.keyboard #dock {
   translate: 0 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  main.compact { --slide: .36s cubic-bezier(.22,.7,.25,1); }
+  main.compact { --slide: .31s cubic-bezier(.22,.7,.25,1); }
   main.compact #entry { transition: transform var(--slide); }
   main.compact.wide #entry { transition: transform var(--slide), width var(--slide), left var(--slide); }
-  main.compact #stage { transition: opacity .48s var(--wake), translate var(--slide), scale var(--slide); }
+  main.compact #stage > :is(#machine, #guide, #fallback) {
+    transition: translate var(--slide), scale var(--slide);
+  }
   main.compact #dock { transition: opacity .16s, translate .2s, visibility 0s; }
   main.compact.keyboard #dock { transition-delay: 0s, 0s, .16s; }
 }
@@ -1245,9 +1262,32 @@ main.compact.wide.keyboard #entry {
   --row: min(780px, 100% - 2 * (var(--side) + var(--control) + var(--space)));
   width: var(--row);
 }
-main.compact.wide.keyboard #stage {
-  scale: var(--fit, 1);
-  translate: 0 calc((var(--lift) - var(--bottom) - var(--control)) / 2);
+main.compact.wide.keyboard #stage > :is(#machine, #guide, #fallback) {
+  translate: var(--bed-side, 0px) calc((var(--lift) - var(--bottom) - var(--control)) / 2);
+}
+/* A landscape keyboard leaves too little height for the toolbar, preview
+   and field in a stack. Put the toolbar beside the preview and field. */
+main.compact.wide.keyboard #stage.placing {
+  --bed-side: calc(25% - var(--plotter-sides, 0px) / 2);
+}
+main.compact.wide.keyboard #stage.placing ~ #entry {
+  left: calc(50% + var(--space) / 2);
+  width: calc(50% - var(--space) / 2 - var(--side));
+}
+main.compact.wide.keyboard #stage.placing #lineTools {
+  left: calc(25% + var(--plotter-sides, 0px) / 2);
+  width: min(390px, 50% - var(--plotter-sides, 0px) - var(--side) - var(--space) / 2);
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+main.compact.wide.keyboard #lineTools:not(.style-only) { --extra-row: 40px; }
+main.compact.wide.keyboard #lineTools #stylePicker { flex: 1 0 100%; }
+main.compact.wide.keyboard #lineTools #stylePicker::after { display: none; }
+main.compact.wide.keyboard #lineTools label {
+  flex: 1;
+  gap: 6px;
+  margin: 0;
+  padding-right: 10px;
 }
 main.compact.wide #dock {
   left: auto;

@@ -85,13 +85,14 @@ test('both ribbons end under their own tip as the real Offgrid O turns', () => {
   }
 })
 
-test('solo accents lift the second tip, and the broad nib tracks the rotary axis', () => {
+test('solo accents lift the second tip and rotating the holder leaves the chisel angle fixed', () => {
   const { job } = plot('Ä', pair + 'M200 900L300 900M700 900L800 900', { tool2: 'Broad nib' })
   const { red, blue } = byInk(inkMeshes(job.timeline, 0, null, job.timeline.clips[0].base)[0])
   assert.ok(blue.some(p => p.z < -.19))
   assert.ok(red.every(p => p.z > 0))
-  near(width(red), pens['Broad nib'].width)
+  const projected = pens['Broad nib'].width * 1.27 * Math.SQRT1_2
+  near(width(red), projected)
   const parallel = plot('A', 'M0 700L1000 700M80 700L1080 700', { tool2: 'Broad nib' }).job
   const ink = byInk(inkMeshes(parallel.timeline, 0, null, parallel.timeline.clips[0].base)[0])
-  near(width(ink.red), .27 * pens['Broad nib'].width)
+  near(width(ink.red), projected)
 })

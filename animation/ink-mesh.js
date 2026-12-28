@@ -1,6 +1,6 @@
 // The live paper texture changes every frame. In Blender keep one clean
 // sheet and reveal only the new strokes or needle contacts on each frame.
-import { penAt, pens, position, rotaryRail } from './sequence.js?v=27'
+import { chiselFootprint, penAt, pens, position, rotaryRail } from './sequence.js?v=28'
 import { doublePen, nibOffset, secondInk } from './machines.js?v=35'
 import { prepareMarks } from './process.js'
 import { inkHex } from './ink-color.js'
@@ -101,6 +101,10 @@ function stroke(clip, points, pen) {
   // Scale simplification with the tip. Sub-pixel kinks from sampling a
   // corner can otherwise leave a segment much shorter than the nib.
   const line = simplify(points, radius * 0.008)
+  if (tool === 'Broad nib') {
+    const blade = chiselFootprint(2 * radius)
+    return boundedRun(line, pen, blade.r, blade)
+  }
   const sections = []
   function add(p, left, right = { ...left }) {
     const last = sections.at(-1)
@@ -115,14 +119,7 @@ function stroke(clip, points, pen) {
     const a = line[i - 1], b = line[i]
     const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz)
     const x = len ? -dz / len : 0, z = len ? dx / len : 0
-    let r = tool === 'Pencil' ? radius * 0.9 : radius
-    if (tool === 'Broad nib') {
-      const axis = b.axis
-      const cross = axis
-        ? Math.abs(axis.x * x + axis.z * z) / (Math.hypot(axis.x, axis.z) || 1)
-        : Math.abs(z - x) * Math.SQRT1_2
-      r *= 0.27 + 0.73 * cross
-    }
+    const r = tool === 'Pencil' ? radius * 0.9 : radius
     edges.push({ x, z, r, len })
   }
   const corners = insideCorners(line, edges)
@@ -164,14 +161,20 @@ function stroke(clip, points, pen) {
   if (!prev) return null
   add(line.at(-1), { x: prev.x * prev.r, z: prev.z * prev.r })
   const padding = radius + (tool === doublePen ? Math.hypot(nibOffset.x, nibOffset.z) : 0)
+  return boundedRun(sections, pen, padding)
+}
+
+function boundedRun(sections, pen, padding, blade) {
+  const start = sections[0].time, time = sections.at(-1).time
+  if (time <= start) return null
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
-  for (const p of line) {
+  for (const p of sections) {
     x0 = Math.min(x0, p.x - padding)
     x1 = Math.max(x1, p.x + padding)
     z0 = Math.min(z0, p.z - padding)
     z1 = Math.max(z1, p.z + padding)
   }
-  return { sections, pen, start: sections[0].time, time: sections.at(-1).time, x0, x1, z0, z1 }
+  return { sections, pen, start, time, x0, x1, z0, z1, blade }
 }
 
 function strokeRuns(clip) {
@@ -229,7 +232,43 @@ function snap(sections, time) {
 function cut(a, b, time) {
   const t = (time - a.time) / (b.time - a.time)
   const lerp = (u, v) => ({ x: mix(u.x, v.x, t), z: mix(u.z, v.z, t) })
-  return { time, ...lerp(a, b), left: lerp(a.left, b.left), right: lerp(a.right, b.right) }
+  const section = { time, ...lerp(a, b) }
+  if (a.left) {
+    section.left = lerp(a.left, b.left)
+    section.right = lerp(a.right, b.right)
+  }
+  return section
+}
+
+// Lay down the rectangular contact once, then sweep only its advancing
+// edges. Adjacent animation frames meet at the same 45° cut, even on curves.
+function chiselRibbon(mesh, run, from, to, color) {
+  const { sections, blade: { r, s } } = run
+  let i = after(sections, from)
+  let a = i ? cut(sections[i - 1], sections[i], from) : sections[i++]
+  function imprint({ x, z, time }) {
+    const y = mesh.y + (time - run.start) * mesh.rise
+    const v = mesh.vertex(x + r, y, z - s, color)
+    mesh.vertex(x - s, y, z + r, color)
+    mesh.vertex(x - r, y, z + s, color)
+    mesh.vertex(x + s, y, z - r, color)
+    return v
+  }
+  let v = imprint(a)
+  if (from <= run.start) mesh.indices.push(v, v + 2, v + 1, v, v + 3, v + 2)
+  for (; i < sections.length && a.time < to; i++) {
+    const b = sections[i].time > to ? cut(a, sections[i], to) : sections[i]
+    const dx = b.x - a.x, dz = b.z - a.z
+    const next = imprint(b)
+    function sweep(edge) {
+      const j = (edge + 1) % 4
+      mesh.indices.push(v + edge, v + j, next + edge, next + edge, v + j, next + j)
+    }
+    if (Math.abs(dx + dz) > 1e-8) sweep(dx + dz > 0 ? 0 : 2)
+    if (Math.abs(dx - dz) > 1e-8) sweep(dx - dz > 0 ? 3 : 1)
+    v = next
+    a = b
+  }
 }
 
 function ribbon(mesh, run, from, to, side) {
@@ -242,6 +281,7 @@ function ribbon(mesh, run, from, to, side) {
   // Approximate the profile of the overlapping transparent dabs in sequence.js.
   const [centre, mid, edge] = [1, 0.7, 0.18].map(coverage =>
     color.map(c => linear((0.08 + 0.84 * c) ** (pens[pen.tool].flow * coverage))))
+  if (run.blade) return chiselRibbon(mesh, run, from, to, centre)
   function cap(p, sign) {
     const cx = p.x + x, cz = p.z + z, y = mesh.y + (p.time - run.start) * mesh.rise
     const center = mesh.vertex(cx, y, cz, centre)

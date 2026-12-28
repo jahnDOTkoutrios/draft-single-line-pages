@@ -12,7 +12,7 @@ export const pens = {
   Fineliner: { width: 0.016, flow: 0.98, bleed: 0.9 },
   [doublePen]: { width: 0.016, flow: 0.98, bleed: 0.9 },
   Pencil: { width: 0.012, flow: 0.73, bleed: 0 },
-  'Broad nib': { width: 0.031, flow: 1, bleed: 0.44 },
+  'Broad nib': { width: 0.031, thickness: 0.27, flow: 1, bleed: 0 },
   Marker: { width: 0.036, flow: 0.82, bleed: 0.58 },
   Jumbo: { width: 0.127, flow: 0.96, bleed: 0.48 },
 }
@@ -427,9 +427,16 @@ export function rotaryRail(clip, side) {
     if (next.tool !== last.tool || next.color !== last.color) shot.changes.push(next)
   }
   const points = clip.points.map(({x, z, time, ink, nib}) => ({
-    x: x + side * nib.x, z: z + side * nib.z, axis: nib, time, ink: ink && !(side > 0 && nib.solo),
+    x: x + side * nib.x, z: z + side * nib.z, time, ink: ink && !(side > 0 && nib.solo),
   }))
   return { ...clip, shot, points, rotary: false, dabs: undefined }
+}
+
+// The flat edge stays at 45° to the sheet in both holders. Its four corners
+// are (r, -s), (-s, r) and their opposites. r also bounds the dirty pixels.
+export function chiselFootprint(width) {
+  const depth = width * pens['Broad nib'].thickness
+  return { r: (width + depth) * Math.SQRT1_2 / 2, s: (width - depth) * Math.SQRT1_2 / 2, depth }
 }
 
 function deposits(clip) {
@@ -449,6 +456,7 @@ function deposits(clip) {
   let carry = 0,
     pen,
     width,
+    chisel,
     ink,
     soak,
     ink2,
@@ -485,6 +493,7 @@ function deposits(clip) {
     if (changed) {
       const nib = pens[next.tool]
       width = nib.width * Math.min(1, scale / (next.tool === 'Jumbo' ? 0.0008 : 0.00037))
+      chisel = next.tool === 'Broad nib' ? chiselFootprint(width) : null
       ink = dye(next.color, nib.flow)
       soak = dye(next.color, nib.flow * 2.5)
       if (next.tool === doublePen) {
@@ -500,21 +509,18 @@ function deposits(clip) {
     const dx = p.x - a.x,
       dz = p.z - a.z,
       dist = Math.hypot(dx, dz)
-    let w = width
-    if (pen.tool === 'Broad nib') {
-      const axis = p.axis
-      const cross = axis
-        ? Math.abs(axis.x * dz - axis.z * dx) / (Math.hypot(axis.x, axis.z) || 1)
-        : Math.abs(dx + dz) * Math.SQRT1_2
-      w *= .27 + .73 * cross / (dist || 1)
-    }
-    const count = (dist * 8) / w
+    // Keep eight overlapping impressions through the centre. A chisel
+    // travels much farther along the blade than across it for the same flow.
+    const count = chisel
+      ? 8 * Math.SQRT1_2 * Math.max(Math.abs(dx - dz) / width, Math.abs(dx + dz) / chisel.depth)
+      : dist * 8 / width
     for (; carry < count; carry++) {
       const k = carry / count
       deposit({
         x: a.x + dx * k,
         z: a.z + dz * k,
-        r: w * (pen.tool === 'Pencil' ? 0.36 + 0.18 * grain() : 0.5),
+        r: chisel ? chisel.r : width * (pen.tool === 'Pencil' ? 0.36 + 0.18 * grain() : 0.5),
+        chisel: chisel?.s,
         time: a.time + (p.time - a.time) * k,
         color: ink,
         alpha: 1,
@@ -547,7 +553,13 @@ function writeInk(ctx, clip, start, t, region) {
     if (color !== d.color) ctx.fillStyle = color = d.color
     if (alpha !== d.alpha) ctx.globalAlpha = alpha = d.alpha
     ctx.beginPath()
-    ctx.arc(d.x, d.z, d.r, 0, Math.PI * 2)
+    if (d.chisel) {
+      const { x, z, r, chisel: s } = d
+      ctx.moveTo(x + r, z - s)
+      ctx.lineTo(x - s, z + r)
+      ctx.lineTo(x - r, z + s)
+      ctx.lineTo(x + s, z - r)
+    } else ctx.arc(d.x, d.z, d.r, 0, Math.PI * 2)
     ctx.fill()
   }
   ctx.restore()

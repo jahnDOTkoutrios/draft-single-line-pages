@@ -68,6 +68,7 @@ export function controls(canvas, request, actions, reduced) {
     placing = false
   const guide = document.querySelector('#guide')
   const lineTools = document.querySelector('#lineTools')
+  const words = document.querySelector('#words')
   // Drawing is purely presentational. Never let an in-flight dash hide a
   // freshly reflowed line or delay grabbing a handle.
   function finishGuide() {
@@ -75,6 +76,7 @@ export function controls(canvas, request, actions, reduced) {
   }
   lineTools?.addEventListener('input', finishGuide)
   lineTools?.addEventListener('click', finishGuide)
+  words.addEventListener('input', finishGuide)
   const entry = document.querySelector('#entry')
   const dock = document.querySelector('#dock')
   const ray = new Raycaster()
@@ -179,8 +181,14 @@ export function controls(canvas, request, actions, reduced) {
       element.style.top = y + 'px'
     }
     guide.toggleAttribute('hidden', !box)
-    if (!box) return
-    const opening = !frame && !reduced && guide.animate
+    if (!box) {
+      if (frame) {
+        drag = frame = lastTap = null
+        placementCursor(null)
+      }
+      return
+    }
+    const opening = !frame && document.activeElement !== words && !reduced && guide.animate
     frame = placementFrame(box, (x, z) => project(new Vector3(x, 0.326, z)))
     guide.style.color = color
     guide.querySelector('polygon').setAttribute('points', frame.corners.join(' '))
@@ -316,14 +324,15 @@ export function controls(canvas, request, actions, reduced) {
     // The document dismisses open controls as this event bubbles up.
     // The same press must not also move the guide or toggle the camera.
     if (
-      document.activeElement === document.querySelector('#words') ||
+      (!placing && document.activeElement === words) ||
       document.querySelector('#machineMenu:not([inert]), #styleMenu:not([inert]), #pens:not([inert]), #colourOpen[aria-expanded=true], #inkEditor:not([inert])')
     ) {
-      document.querySelector('#words').blur()
+      words.blur()
       return
     }
     if (placing) {
-      if (!e.isPrimary || drag || !frame) return
+      if (!e.isPrimary || drag) return
+      if (!frame) return actions.place(null)
       finishGuide()
       const [x, y] = localPoint(e)
       const handle = frame.hit(x, y, e.pointerType !== 'mouse')

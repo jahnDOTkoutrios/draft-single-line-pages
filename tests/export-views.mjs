@@ -53,7 +53,7 @@ test('flat viewer drags advance once on release, unless a second finger joins', 
     dataset: {}, setAttribute() {}, removeAttribute() {}, setPointerCapture() {} }
   const menu = { inert: true, getBoundingClientRect: () => ({ right: 320, bottom: 385 }) }
   const elements = { '#styleMenu': menu, '#entry': { offsetTop: 30, offsetHeight: 40 }, '#dock': { offsetTop: 530 },
-    '#guide': { toggleAttribute() {} }, '#words': {} }
+    '#guide': { toggleAttribute() {} }, '#words': { addEventListener() {} } }
   const globals = {
     document: { querySelectorAll: () => [], querySelector: id => elements[id], getElementById() {} },
     window: stage, ResizeObserver: class { observe() {} }, getComputedStyle: () => ({}),

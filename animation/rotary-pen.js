@@ -113,6 +113,9 @@ export function rotaryPen(group, cylinder, detail) {
       }
       socket.position.x = side * span
       socket.scale.x = socket.scale.z = gauge
+      // Counter-rotate the insert in its round socket so the whole chisel
+      // holds the single pen's 45° angle to the page as the slide turns.
+      if (tool === 'Broad nib') selected.rotation.y = Math.PI / 4 - rotor.rotation.y
       // Keep the outside end of the exposed section flush with the socket.
       // Hidden tips are excluded from ray tracing and geometry exports.
       selected.visible = lift < seat

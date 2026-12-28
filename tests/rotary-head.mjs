@@ -74,6 +74,34 @@ test('every rotary tool pairing clears its neighbour and lands on the two exact 
   }
 })
 
+test('broad inserts hold the single pen angle while the slide opens, turns and swaps tools', () => {
+  const pose = head()
+  const broad = 'Broad nib'
+  function check(group, slot) {
+    const socket = group.getObjectByName('Socket ' + slot)
+    for (const name of ['Chisel', 'Edge']) {
+      const part = socket.getObjectByName(name)
+      assert.ok(part.parent.visible)
+      const axis = new T.Vector3(1, 0, 0).transformDirection(part.matrixWorld)
+      near(axis.x, Math.SQRT1_2)
+      near(axis.z, -Math.SQRT1_2)
+    }
+  }
+  for (let i = 0; i <= 16; i++) {
+    const angle = i * Math.PI / 8, span = .01 + i * .003
+    const nib = { x: span * Math.cos(angle), z: span * Math.sin(angle) }
+    const group = pose(nib, { tool: broad, tool2: broad })
+    check(group, 1)
+    check(group, 2)
+  }
+  for (const penSlot of [1, 2]) {
+    const field = penSlot === 1 ? 'tool' : 'tool2'
+    const pair = { tool: broad, tool2: broad, penSlot }
+    check(pose(restingNib, { ...pair, [field]: 'Marker' }), 3 - penSlot)
+    check(pose({ x: 0, z: -.033 }, { ...pair, penLift: .018 }), penSlot)
+  }
+})
+
 test('solo strokes retract only the second tip and parking resets the slide', () => {
   const pose = head()
   for (const solo of [0, .5, 1, 0]) {
