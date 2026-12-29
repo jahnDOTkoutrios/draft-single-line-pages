@@ -686,7 +686,8 @@ main.editing #lighting,
   gap: 8px;
   outline: none;
 }
-#exportStudio, #closeExport {
+#exportLinks { display: flex; gap: 8px; }
+#exportLinks a, #closeExport {
   display: grid;
   place-items: center;
   width: 44px;
@@ -696,7 +697,7 @@ main.editing #lighting,
   color: inherit;
 }
 /* Even dimensions leave whole-pixel margins inside the 44px circles. */
-#exportStudio svg, #closeExport svg { width: 22px; height: 22px; }
+#exportLinks svg, #closeExport svg { width: 22px; height: 22px; }
 #closeExport { justify-self: end; }
 @media (prefers-reduced-motion: no-preference) {
   #exportPreview[open] { animation: export-open .42s var(--wake); }
@@ -745,7 +746,7 @@ main.editing #lighting,
 @container export (max-width: 550px) {
   #exportCameras button { padding: 0 7px; font-size: 13px; }
 }
-main.compact + dialog #exportStudio { display: none; }
+main.compact + dialog #exportLinks { display: none; }
 main.compact + dialog #exportHeader { grid-template-columns: 1fr auto; }
 main.compact + dialog #exportCameras button {
   flex: 1 0 auto;
@@ -874,7 +875,7 @@ main.compact + dialog #exportCameras button {
 #exportError { color: #a33021; }
 @media (hover: hover) {
   #renderPNG:hover, #downloadPNG:hover { color: var(--sky); }
-  #exportGLB:hover, #cancelPNG:hover, #closeExport:hover, #exportStudio:hover { background: #e9e9e9; }
+  #exportGLB:hover, #cancelPNG:hover, #closeExport:hover, #exportLinks a:hover { background: #e9e9e9; }
   #exportGLB:hover svg { color: #0074da; }
 }
 @container (max-width: 500px) {
