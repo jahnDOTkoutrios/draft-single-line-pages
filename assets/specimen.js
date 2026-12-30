@@ -141,7 +141,7 @@ export function playSpecimen(id, onClose) {
     // visits frame zero and plays the entire hold on subsequent passes.
     const cue = ((tall ? firstTall : first) - 2) / 24
     requestedPortrait = tall
-    const path = tall ? 'portrait/' + file + '.mp4?v=1' : file + '.mp4?v=3'
+    const path = tall ? 'portrait/' + file + '.mp4?v=2' : file + '.mp4?v=4'
     const src = new URL('./specimens/' + path, import.meta.url).href
     clearTimeout(loading)
     message.textContent = ''
