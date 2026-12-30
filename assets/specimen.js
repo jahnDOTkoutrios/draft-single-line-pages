@@ -264,12 +264,13 @@ export function playSpecimen(id, onClose) {
   // Keep taps and the transport independent of single-finger swipes.
   // A second contact anywhere in the viewer cancels the whole gesture.
   let swipe
-  dialog.ontouchstart = e => {
+  // Embedded views can dispatch touch events without exposing ontouch* properties.
+  dialog.addEventListener('touchstart', e => {
     const finger = e.touches[0]
     swipe = e.touches.length === 1 && screen.contains(e.target) ? { x: finger.clientX, y: finger.clientY } : null
-  }
-  dialog.ontouchcancel = () => { swipe = null }
-  dialog.ontouchend = e => {
+  }, { passive: true })
+  dialog.addEventListener('touchcancel', () => { swipe = null }, { passive: true })
+  dialog.addEventListener('touchend', e => {
     if (!swipe) return
     const finger = e.changedTouches[0]
     const step = swipeStep(finger.clientX - swipe.x, finger.clientY - swipe.y)
@@ -277,7 +278,7 @@ export function playSpecimen(id, onClose) {
     if (step === null) return
     if (e.cancelable) e.preventDefault()
     if (step) start(position + step)
-  }
+  }, { passive: false })
   cinema.onpointermove = e => { if (e.pointerType === 'mouse') reveal() }
   dialog.onkeydown = e => {
     e.stopPropagation()
