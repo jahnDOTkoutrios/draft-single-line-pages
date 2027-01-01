@@ -334,16 +334,16 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   padding: 7px;
 }
 
-/* Draw from the trigger up once the rows have faded in. Keyboard focus
+/* Draw from the trigger up a quarter of the way into the row fade. Keyboard focus
    reveals the list immediately, so it only needs the icon stagger. */
 @media (prefers-reduced-motion: no-preference) {
   #machineOptions {
-    --trace-start: calc(var(--delay) + var(--reveal-duration));
+    --trace-start: calc(var(--delay) + var(--reveal-duration) * .25);
   }
   #machineOptions:has(:focus-visible) { --trace-start: 0s; }
   #machineMenu:not([inert]) #machineOptions svg :is(path, circle, rect) {
     stroke-dasharray: 1 1;
-    animation: machine-trace 345ms cubic-bezier(.32, .02, .21, 1) calc(var(--trace-start) + var(--trace-wait, 0ms)) backwards;
+    animation: machine-trace 310ms cubic-bezier(.32, .02, .21, 1) calc(var(--trace-start) + var(--trace-wait, 0ms)) backwards;
   }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
