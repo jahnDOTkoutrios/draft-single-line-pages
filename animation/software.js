@@ -505,13 +505,16 @@ export function softwareRenderer(canvas, paper) {
         material = mesh.material
       const { position: coords, normal: normals, uv } = geometry.attributes
       const rgb = material.color.getHex()
+      // A masked canvas contains printed labels or a readout. Preserve its
+      // colour even when it shares the transparent floor's depth settings.
+      const decal = material.userData.panelInk || (material.map?.isCanvasTexture && material.alphaTest > 0)
       const mat = {
         r: rgb >> 16,
         g: (rgb >> 8) & 255,
         b: rgb & 255,
         tex: material.map ? texture(material.map.image, material.map.image === paper) : null,
-        shadow: material.transparent && material.depthWrite === false,
-        decal: material.userData.panelInk,
+        shadow: !decal && material.transparent && material.depthWrite === false,
+        decal,
         sheet: mesh.name === 'A4_2',
         diffuser: material.name === 'Diffuser' ? material.opacity : 0,
         chrome: material.name === 'Loom chrome',

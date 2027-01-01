@@ -12,20 +12,20 @@ function nozzle(tip, diameter, ribbon = false) {
     : stitch('M12 24v4.5', diameter, true)
   return (
     '<path d="M12 1v6" stroke="#a8acb0" stroke-width="5"/><path d="M12 1v6" stroke="var(--paint)" stroke-width="4"/>' +
-    '<rect x="7" y="5" width="10" height="10" rx="1" fill="#dc9d48"/><path d="M7 7h10M7 10h10" stroke="#996127" stroke-width="1.6"/>' +
+    '<rect x="7" y="5" width="10" height="10" rx="1" fill="#acb4bb"/><path d="M7 7h10M7 10h10" stroke="#687178" stroke-width="1.6"/>' +
     aperture +
     '<path d="M5 18h14L' +
     (12 + tip) +
     ' 25h-' +
     2 * tip +
-    'z" fill="#c38436"/>' +
-    '<path d="M7 18h4v6z" fill="#ffda8b"/><rect x="4" y="13" width="16" height="6" rx="1" fill="#eab45b"/>' +
-    '<path d="M5 13h4v6H5z" fill="#ffd88b"/><path d="M15 13h4v6h-4z" fill="#aa6e33"/>' +
+    'z" fill="#808991"/>' +
+    '<path d="M7 18h4v6z" fill="#dce3e8"/><rect x="4" y="13" width="16" height="6" rx="1" fill="#bdc6ce"/>' +
+    '<path d="M5 13h4v6H5z" fill="#edf2f6"/><path d="M15 13h4v6h-4z" fill="#737e87"/>' +
     '<path d="M' +
     (12 - tip) +
     ' 25h' +
     2 * tip +
-    '" stroke="#714b2d" stroke-width="1.5"/>'
+    '" stroke="#414a52" stroke-width="1.5"/>'
   )
 }
 
@@ -90,17 +90,16 @@ export const nozzleArt = {
 
 // One silhouette per machine, legible even when a timeline clip has no room for a label.
 export const machineArt = {
-  gel: '<path d="M12 3h8v4l-4 4-4-4zM3 12v12h26V12M3 16c9-5 17 5 26 0"/>',
+  gel:
+    '<path d="M3 12v12h26V12"/><path d="M3 16c9-5 17 5 26 0"/><g><path d="M12 3h8v4l-4 4-4-4z"/></g>',
   plotter:
-    '<rect x="2" y="4" width="28" height="20" rx="2"/>' +
-    '<path d="M2 11h15m7 0h6M17 8h7v6h-7zM20.5 14v4.5H9"/>',
+    '<rect x="2" y="4" width="28" height="20" rx="2"/><path d="M2 11h15"/><path d="M24 11h6"/><g><path d="M17 8h7v6h-7z"/><path d="M20.5 14v4.5H9"/></g>',
   drill: '<path d="M10 2h12v8l-3 4h-6l-3-4zM10 9h12m-6 5v5"/>' + '<path d="M4 19h7v3h10v-3h7v7H4z"/>',
   printer:
-    '<path d="M4 25V6a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v19M2 25h28"/>' +
-    '<path d="M12 3v6l4 4 4-4V3M10 25v-8h12v8M10 21h12"/>',
+    '<path d="M4 25V6a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v19"/><path d="M2 25h28"/><g><path d="M12 3v6l4 4 4-4V3"/></g><path d="M10 25v-8h12v8"/><path d="M10 21h12"/>',
   sewing:
     '<path d="M3 25v-4h16v-7a3 3 0 0 0-3-3h-5v3H4V9a4 4 0 0 1 4-4h16a5 5 0 0 1 5 5v15z"/>' +
     '<path d="M7.5 14v4M21 5V2"/><circle cx="24" cy="11" r="1.5" fill="currentColor" stroke="none"/>',
   mirror:
-    '<path d="M2 25h28M4 25v-4h10v4M7 16 13 6m5 0 7 6m1 4v3m-2 0h4"/><circle cx="7" cy="18" r="3"/><circle cx="15.5" cy="5" r="3"/><circle cx="26" cy="14" r="2.5"/>',
+    '<path d="M2 25h28"/><path d="M4 25v-4h10v4"/><circle cx="7" cy="18" r="3"/><g><path d="M7 16 13 6"/><circle cx="15.5" cy="5" r="3"/><path d="M18 6l7 6"/><circle cx="26" cy="14" r="2.5"/><path d="M26 16v3m-2 0h4"/></g>',
 }

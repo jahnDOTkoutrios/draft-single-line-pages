@@ -333,6 +333,34 @@ main.legacy-switch:not(.compact) #openExport { top: var(--gutter); bottom: auto;
   border-radius: 26px;
   padding: 7px;
 }
+
+/* The open menu draws each icon from the trigger up. Only the moving part
+   of each machine travels on hover. */
+@media (prefers-reduced-motion: no-preference) {
+  #machineMenu:not([inert]) #machineOptions svg :is(path, circle, rect) {
+    stroke-dasharray: 1 1;
+    animation: machine-trace 345ms cubic-bezier(.32, .02, .21, 1) var(--trace-wait, 0ms) backwards;
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  #machineOptions [data-model=plotter]:hover g { animation: machine-pass .52s ease-in-out; }
+  #machineOptions [data-model=printer]:hover g { animation: machine-lay .55s ease-in-out; }
+  #machineOptions [data-model=mirror]:hover g {
+    transform-origin: 7px 18px;
+    animation: machine-tip .54s ease-in-out;
+  }
+  #machineOptions [data-model=gel]:hover g { animation: machine-dip .46s ease-in-out; }
+}
+@keyframes machine-trace {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  14% { opacity: 1; }
+  100% { stroke-dashoffset: 0; }
+}
+@keyframes machine-pass { 40% { transform: translateX(-5px); } 74% { transform: translateX(1px); } }
+@keyframes machine-lay { 28% { transform: translateX(-3px); } 70% { transform: translateX(3px); } }
+@keyframes machine-tip { 48% { transform: rotate(10deg); } }
+@keyframes machine-dip { 50% { transform: translateY(3.6px); } }
+
 #machineMenu {
   position: absolute;
   bottom: calc(100% + 9px);

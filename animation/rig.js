@@ -600,13 +600,14 @@ function plaque({ parent, x, y, z, width, height, machine, dark }) {
   return nameplate
 }
 
-function machineParts(model, paper, bed, detail, machine, components) {
+function machineParts(model, paper, bed, detail, machine, components, chassis) {
   const group = new THREE.Group()
   group.name = 'Workhead'
   group.position.y = 0.326
   model.add(group)
   components.head = group
-  const base = { model, bed, group, detail, plaque, components }
+  // Replacement chassis carry their own panel legends.
+  const base = { model, bed, group, detail, plaque: chassis ? () => {} : plaque, components }
   const move = { drill, printer, sewing, mirror, gel }[machine](base)
   const panel = machine === 'drill' || machine === 'gel' ? machinePanel(model, bed, machine) : null
   let dial = model.getObjectByName('Feed_dial')
@@ -847,14 +848,14 @@ export async function openMachineDisplay(
   return display
 }
 
-export async function makeRig(element, paper, redraw = () => {}, wideGamut = false) {
+export async function makeRig(element, paper, redraw = () => {}, wideGamut = false, chassis = {}) {
   const [gltf, shadowMap] = await Promise.all([
     new THREE.GLTFLoader().loadAsync(new URL('../plotter.glb?v=3', import.meta.url).href),
     new THREE.TextureLoader().loadAsync(new URL('../shadow.png', import.meta.url).href),
   ])
   const display = await openMachineDisplay(element)
   const { canvas, context } = display
-  const renderer = display.renderer ?? (await import('./software.js?v=20')).softwareRenderer(canvas, paper)
+  const renderer = display.renderer ?? (await import('./software.js?v=21')).softwareRenderer(canvas, paper)
   // WebKit with P3 drawing buffers but no unpackColorSpace converts WebGL
   // to sRGB in both drawImage and toBlob. Remember this before Three assigns it.
   const nativeUpload = context && 'unpackColorSpace' in context
@@ -938,7 +939,10 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     const width = bed.width + 1.23, depth = bed.depth + .9
     scene.userData.baked = !!baked?.active()
     bakedFloor.map = baked?.floorMap() ?? null
-    if (!scene.userData.baked) floorMaterial.map = floorMaps[machine] ??= chassisShadow(machine)
+    if (!scene.userData.baked) {
+      floorMaps[machine] ??= chassis[machine]?.shadow(machine) ?? chassisShadow(machine)
+      floorMaterial.map = floorMaps[machine]
+    }
     shadow.material = scene.userData.baked ? bakedFloor : floorMaterial
     fitShadow(shadow, width, depth, machine, scene.userData.baked)
     setLighting?.(width, depth, qualityLevels[currentQuality], preview)
@@ -976,7 +980,8 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     const rig =
       machine === 'plotter'
         ? parts(model, paper, offline || scene.environment, bed, detail, components)
-        : machineParts(model, paper, bed, detail, machine, components)
+        : machineParts(model, paper, bed, detail, machine, components, chassis[machine])
+    chassis[machine]?.mount({ model, rig, components, bed, machine })
     return { model, rig, components }
   }
   function compileGel(model, throughBath) {
@@ -1005,7 +1010,7 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
   function prepareGel(next) {
     const incoming = buildBed(next, context ? 'high' : 'draft', 'gel')
     incoming.lighting = makeLighting()
-    incoming.lighting?.attach(incoming.model, 'gel', next)
+    if (!chassis.gel) incoming.lighting?.attach(incoming.model, 'gel', next)
     if (!context) return incoming
     let frame, timer, pending = true
     function prime() {
@@ -1057,7 +1062,8 @@ export async function makeRig(element, paper, redraw = () => {}, wideGamut = fal
     components = built.components
     if (preview) rig.setPreview(true)
     scene.add(model)
-    if (!incoming) baked?.attach(model, machine, bed, rig.stock)
+    // Baked lighting indexes the original meshes and cannot follow new geometry.
+    if (!incoming && !chassis[machine]) baked?.attach(model, machine, bed, rig.stock)
     return model
   }
   function resize(w, h, quick = false) {

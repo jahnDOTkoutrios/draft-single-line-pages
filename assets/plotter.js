@@ -2,11 +2,12 @@ import { surfaceChange } from './clear-surface.js?v=4'
 import { penExchange } from './pen-exchange.js?v=9'
 import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=12'
-import { makeRig } from '../animation/rig.js?v=81'
+import { makeRig } from '../animation/rig.js?v=82'
+import { plotterModels } from '../animation/plotter-models.js'
 import { machineEntrance, machineExit } from './assembly.js?v=11'
 import { clamp, paperRenderer, trace } from '../animation/sequence.js?v=21'
 import { machines, doublePen } from '../animation/machines.js?v=36'
-import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=7'
+import { machineArt, nozzleArt, toolArt } from '../animation/tool-art.js?v=9'
 import { layout, readText, defaultGap, setGelForm } from './type.js?v=21'
 import { selectFamily, familyName, offgridSource, keepPrintedGlyphs } from './families.js'
 import { fontDrop } from './font-drop.js?v=11'
@@ -717,6 +718,14 @@ for (const [id, model] of Object.entries(machines)) {
   }
   el('machineOptions').append(row)
 }
+// Draw the nearest icon first as the menu opens upwards.
+const machineRows = [...el('machineOptions').children].reverse()
+machineRows.forEach((row, i) => {
+  row.querySelectorAll('path,circle,rect').forEach((path, j) => {
+    path.setAttribute('pathLength', '1')
+    path.style.setProperty('--trace-wait', (i * 34 + j * 13) + 'ms')
+  })
+})
 // Number the cartridges, since their left/right order changes as they turn.
 const channels = el('penChannels')
 let second = false
@@ -1095,7 +1104,7 @@ async function init() {
     }
   }
   try {
-    rig = await makeRig(el('machine'), paper, request, !useClassic)
+    rig = await makeRig(el('machine'), paper, request, !useClassic, plotterModels)
     paint = paperRenderer(paper, coarse ? 1400 : 2100, inkSpace())
     canvas = rig.canvas
     view = controls(
