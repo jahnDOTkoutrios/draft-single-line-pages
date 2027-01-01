@@ -1,6 +1,5 @@
 import { surfaceChange } from './clear-surface.js?v=4'
 import { penExchange } from './pen-exchange.js?v=9'
-import { toolLabel } from '../animation/silicone.js?v=2'
 import { machineSound } from './sound.js?v=12'
 import { makeRig } from '../animation/rig.js?v=83'
 import { plotterModels } from '../animation/plotter-models.js?v=2'
@@ -982,7 +981,7 @@ function showControls(next) {
     const row = document.createElement('button')
     row.value = tool
     if (gel) row.setAttribute('aria-description', gelProfiles[tool].label)
-    const label = gel ? gelProfiles[tool].name : toolLabel(tool)
+    const label = gel ? gelProfiles[tool].name : tool
     row.innerHTML = '<span class="tool">' + toolIcon(id, tool) + '</span>' + label
     row.onclick = () => {
       if (gel) nozzle.select(i)
