@@ -1,16 +1,16 @@
 import { CanvasTexture } from './vendor.js?v=6'
 import { kit } from './machine-kit.js'
-import { knobs } from './machine-knobs.js'
+import { knobs } from './machine-knobs.js?v=2'
 import { printerUnit } from './printer-unit.js'
 import { mirrorProfile } from './mirror-profile.js'
-import { gelSpan } from './gel-span.js'
+import { gelSpan } from './gel-span.js?v=2'
 
 // These chassis are matched to the fixed A4 bed of the interactive plotter.
 // The XY-008 and Studio's resizable rigs keep their native meshes and lightmaps.
 export const plotterModels = {
   printer: chassis('unit', printerUnit),
   mirror: chassis('profile', mirrorProfile),
-  gel: chassis('span', gelSpan),
+  gel: { ...chassis('span', gelSpan), compactPanel: true },
 }
 
 function chassis(name, build) {

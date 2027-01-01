@@ -9,7 +9,7 @@ import { drill } from './drill.js?v=5'
 import { printer } from './printer.js?v=7'
 import { gel } from './gel.js?v=30'
 import { cyclesLighting } from './cycles.js?v=6'
-import { machinePanel } from './panel.js?v=4'
+import { machinePanel } from './panel.js?v=5'
 import { gelKey } from './gel-light.js?v=3'
 import { mirror, armSize } from './mirror.js?v=10'
 import { sewing } from './sewing.js?v=4'
@@ -609,7 +609,7 @@ function machineParts(model, paper, bed, detail, machine, components, chassis) {
   // Replacement chassis carry their own panel legends.
   const base = { model, bed, group, detail, plaque: chassis ? () => {} : plaque, components }
   const move = { drill, printer, sewing, mirror, gel }[machine](base)
-  const panel = machine === 'drill' || machine === 'gel' ? machinePanel(model, bed, machine) : null
+  const panel = machine === 'drill' || machine === 'gel' ? machinePanel(model, bed, machine, chassis?.compactPanel) : null
   let dial = model.getObjectByName('Feed_dial')
   if (!dial) {
     const graphite = new THREE.MeshStandardMaterial({ color: 0x343632, roughness: 0.43 })

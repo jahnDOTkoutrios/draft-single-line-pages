@@ -73,21 +73,35 @@ function encoder(parent, x, name, orange = false) {
   return dial
 }
 
-function drainSwitch(parent, x) {
+// The compact chassis supplies its own grips. Retain the same moving
+// pivots for assembly, dial rotation and the projected touch targets.
+function spindle(parent, x, name) {
+  const dial = new T.Group()
+  dial.name = name
+  dial.position.set(x, 0.032, 0)
+  parent.add(dial)
+  return dial
+}
+
+function drainSwitch(parent, x, compact) {
   const mark = legend(parent, x, true, 0)
-  block(parent, 0.222, 0.022, 0.133, material(0x425060), x, 0.007)
-  const cap = block(parent, 0.192, 0.046, 0.11, material(0x227ca8), x, 0.035)
+  if (!compact) block(parent, 0.222, 0.022, 0.133, material(0x425060), x, 0.007)
+  const cap = compact
+    ? part(parent, new T.CylinderGeometry(0.076, 0.08, 0.022, 56), material(0x303539), x, 0.018)
+    : block(parent, 0.192, 0.046, 0.11, material(0x227ca8), x, 0.035)
   cap.name = 'Drain_key'
   cap.castShadow = true
-  const lamp = part(parent, new T.CylinderGeometry(0.018, 0.018, 0.012, 24), material(0x38c6ff), x - 0.17, 0.007)
+  const lamp = compact
+    ? part(cap, new T.BoxGeometry(0.06, 0.002, 0.009), material(0x38c6ff), 0, 0.011)
+    : part(parent, new T.CylinderGeometry(0.018, 0.018, 0.012, 24), material(0x38c6ff), x - 0.17, 0.007)
   return (level, drained) => {
-    cap.position.y = 0.019 + 0.016 * level
+    cap.position.y = (compact ? 0.002 : 0.019) + 0.016 * level
     lamp.material.color.setHex(level > 0.5 ? 0x38c6ff : 0x879baa)
     mark(drained ? 'REFILL' : 'DRAIN')
   }
 }
 
-export function machinePanel(model, bed, machine) {
+export function machinePanel(model, bed, machine, compact = false) {
   const gel = machine === 'gel'
   const panel = new T.Group()
   // The gel controls sit directly on the shell. The mill needs a small
@@ -106,8 +120,9 @@ export function machinePanel(model, bed, machine) {
   }
 
   const feedX = (width - pitch) / 2
-  encoder(panel, feedX, 'Feed_dial')
-  legend(panel, feedX, gel, 5)('SPEED')
+  const dial = compact ? spindle : encoder
+  dial(panel, feedX, 'Feed_dial')
+  legend(panel, feedX, gel, compact ? 0 : 5)('SPEED')
   if (!gel) {
     const depth = encoder(panel, -pitch / 2, 'Depth_dial', true)
     legend(panel, -pitch / 2, false, 9)('DEPTH')
@@ -116,11 +131,11 @@ export function machinePanel(model, bed, machine) {
     }
   }
 
-  const selector = encoder(panel, -feedX, 'Nozzle_dial')
-  legend(panel, -feedX, true, forms.length)('NOZZLE')
-  const adjust = encoder(panel, -pitch / 2, 'Amount_dial')
-  const mark = legend(panel, -pitch / 2, true, 9)
-  const drain = drainSwitch(panel, pitch / 2)
+  const selector = dial(panel, -feedX, 'Nozzle_dial')
+  legend(panel, -feedX, true, compact ? 0 : forms.length)('NOZZLE')
+  const adjust = dial(panel, -pitch / 2, 'Amount_dial')
+  const mark = legend(panel, -pitch / 2, true, compact ? 0 : 9)
+  const drain = drainSwitch(panel, pitch / 2, compact)
   return shot => {
     const form = shot.gelForm ?? defaultGelForm
     const { setting } = gelProfiles[form]

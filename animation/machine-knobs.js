@@ -9,8 +9,8 @@ export function knobs({ machine, model }, kit) {
   for (const id of dials) {
     const dial = model.getObjectByName(id)
     if (!dial) continue
-    const r = gel ? 0.091 : panel ? 0.099 : 0.112
-    const base = gel ? -0.021 : panel ? -0.02 : -0.033
+    const r = gel ? 0.078 : panel ? 0.099 : 0.112
+    const base = gel ? -0.032 : panel ? -0.02 : -0.033
     const ref = group(dial.parent, ...dial.position.toArray(), 'Bezel')
     if (panel) ref.rotation.x = Math.PI / 2
     const scale = group(ref, 0, base, 0, 'Graduation')
@@ -21,9 +21,11 @@ export function knobs({ machine, model }, kit) {
     }
     const knob = group(dial, 0, 0, 0, 'Encoder')
     if (panel) knob.rotation.x = Math.PI / 2
-    cyl(scale, m.void, 0, 0.003, 0, r + 0.012, 0.011)
-    ring(scale, m.steel, 0, 0.009, 0, r + 0.007, 0.003)
-    if (!gel) {
+    if (gel) {
+      cyl(scale, m.edge, 0, 0.006, 0, r + 0.005, 0.012)
+    } else {
+      cyl(scale, m.void, 0, 0.003, 0, r + 0.012, 0.011)
+      ring(scale, m.steel, 0, 0.009, 0, r + 0.007, 0.003)
       const stops = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
       for (const rate of stops) {
         const angle = Math.log2(rate) * 0.95 * (panel ? -1 : 1)
@@ -42,18 +44,18 @@ export function knobs({ machine, model }, kit) {
       }
     }
 
-    const h = gel ? 0.066 : panel ? 0.065 : 0.084
+    const h = gel ? 0.022 : panel ? 0.065 : 0.084
     const rotor = group(knob, 0, base + 0.012, 0, 'Grip')
     const amount = id === 'Amount_dial'
-    const accent = amount ? m.edge.clone() : m.accent
-    if (amount) refresh = () => accent.color.setHex(dial.userData.enabled ? m.edge.color.getHex() : 0x77808a)
+    const accent = amount ? m.accent.clone() : m.accent
+    if (amount) refresh = () => accent.color.copy(dial.userData.enabled ? m.accent.color : m.soft.color)
     encoder(rotor, accent, r, h, kit)
   }
   return refresh
 }
 
 // Zero points to -Z. The finger grip turns with the spindle.
-function encoder(p, a, r, h, { m, key, add, T, cyl, slab, ring, group, box, mat, tau }) {
+function encoder(p, a, r, h, { m, key, add, T, cyl, slab, group, box, mat, tau }) {
   const disc = (mat, y, radius, height, top = radius, n = 72) =>
     cyl(p, mat, 0, h * y, 0, r * radius, h * height, r * top, n)
   const pin = (mat, y, z, radius, height) => cyl(p, mat, 0, h * y, r * z, r * radius, h * height)
@@ -86,21 +88,9 @@ function encoder(p, a, r, h, { m, key, add, T, cyl, slab, ring, group, box, mat,
     spec(m.ink, 0.849, -0.507, 0.061, 0.693)
     pin(a, 0.859, 0, 0.226, 0.059)
   } else if (key === 'span') {
-    // Flush negative finger cup. Its shadow rotates with the aluminium disc.
-    const disk = new T.Shape()
-    disk.absarc(0, 0, 0.975 * r, 0, tau, false)
-    const cup = new T.Shape()
-    cup.absarc(0, 0.533 * r, 0.247 * r, 0, tau, true)
-    disk.holes.push(cup)
-    const geo = new T.ExtrudeGeometry(disk, {
-      depth: h * 0.366,
-      bevelSize: 0.001,
-      bevelThickness: 0.001,
-      curveSegments: 48,
-    })
-    add(p, m.body, geo, 0, h * 0.121, 0).rotation.x = -Math.PI / 2
-    pin(a, 0.137, -0.533, 0.254, 0.063)
-    spec(m.edge, 0.501, 0.816, 0.012, 0.296)
+    disc(m.steel, 0.42, 1, 0.75, 0.975)
+    disc(m.body, 0.86, 0.975, 0.24, 0.939)
+    spec(a, 1, -0.57, 0.109, 0.54, 0.075)
   } else if (key === 'profile') {
     disc(m.soft, 0.192, 0.957, 0.127)
     disc(m.edge, 0.259, 0.795, 0.078)
