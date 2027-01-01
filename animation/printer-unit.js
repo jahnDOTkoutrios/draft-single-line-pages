@@ -1,5 +1,3 @@
-import { machines } from './machines.js?v=36'
-
 // The Unit chassis uses the printer's existing motors, filament, tool dies
 // and encoder. All dimensions use the rig's 100 mm units.
 export function printerUnit({ model, bed, components: c }, kit) {
@@ -244,20 +242,10 @@ export function printerUnit({ model, bed, components: c }, kit) {
         rod(fixed, m.steel, [u, 0.259, -1.601], [u, 0.259, 1.19], 0.024)
       })
     }
-    // The right cabinet displays the selected nozzle slot.
     face(portal, m.body, -x, 0.643, -0.365, 0.332, 0.534, 0.284, 0.013)
     box(portal, m.black, -x, 0.643, -0.221, 0.311, 0.502, 0.008)
     drill(portal, m.body, -x, 0.643, -0.209, 0.322, 0.521, 6, 10, 0.0154)
     face(portal, m.edge, x, 0.664, -0.334, 0.289, 0.484, 0.204, 0.012)
-    label(portal, 'FDM', x, 0.725, -0.228, 0.228, 0.086, light, 'front')
-    const dies = machines.printer.tools
-    const cells = dies.map((_, i) =>
-      label(portal, '0' + (i + 1), x, 0.587, -0.228, 0.231, 0.189, light, 'front'),
-    )
-    follow.push((shot) => {
-      const id = Math.max(0, dies.indexOf(shot.tool))
-      for (let n = 0; n < cells.length; n++) cells[n].visible = n === id
-    })
     face(shoe, m.soft, 0, 1.064, -0.196, 0.443, 0.38, 0.132, 0.023)
     for (const s of sides)
       for (const h of [0.925, 1.131]) {

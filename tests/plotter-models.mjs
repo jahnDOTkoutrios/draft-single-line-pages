@@ -51,13 +51,14 @@ test('the plotter keeps its original XY-008 and the printer changes silver dies 
   // GLB masks the clear pixels around the readout and engraved legends.
   for (const name of ['Nozzle and speed', 'XY-010'])
     assert.ok(components.panel.getObjectByName(name).material.alphaTest > 0)
+  assert.equal(components.portal.getObjectByName('FDM'), undefined)
   for (const [i, tool] of machines.printer.tools.entries()) {
     move(i / 4, { tool })
     const visible = components.dies.filter((die) => die.visible)
     assert.equal(visible.length, 1)
     assert.equal(visible[0].children[0].material.name, 'Satin silver nozzle')
     assert.notEqual(visible[0].children.at(-1).material, visible[0].children[0].material)
-    assert.ok(components.portal.getObjectByName('0' + (i + 1)).visible)
+    assert.equal(components.portal.getObjectByName('0' + (i + 1)), undefined)
   }
 })
 
